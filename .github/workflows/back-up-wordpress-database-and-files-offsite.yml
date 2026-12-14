@@ -1,0 +1,168 @@
+# Copies the database and the files of one WordPress site, read over SSH, into an encrypted restic
+# repository in any S3-compatible storage. Nothing is written on the server of the site.
+#
+# In the repository of the site:
+#
+#   name: Back up WordPress database and files offsite
+#   on:
+#     schedule: [{ cron: "23 3 * * *" }]
+#     workflow_dispatch:
+#   permissions:
+#     contents: read
+#   jobs:
+#     back-up:
+#       uses: cocreiamo/platform/.github/workflows/back-up-wordpress-database-and-files-offsite.yml@<commit>
+#       secrets: inherit
+#
+# The GitHub Environment `production` of that repository holds the secrets listed in the first step.
+# A second run on the same day stores only what changed, and the day keeps one copy.
+name: Back up WordPress database and files offsite
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: The GitHub Environment that holds the secrets of the site
+        type: string
+        default: production
+      keep-daily:
+        description: How many days keep their last copy
+        type: number
+        default: 30
+      keep-monthly:
+        description: How many months keep their last copy
+        type: number
+        default: 12
+
+permissions: {}
+
+jobs:
+  back-up:
+    name: Back up WordPress database and files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: wordpress-offsite-backup-${{ github.repository }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check that every secret is set
+        env:
+          WORDPRESS_SSH_HOST: ${{ secrets.WORDPRESS_SSH_HOST }}
+          WORDPRESS_SSH_PORT: ${{ secrets.WORDPRESS_SSH_PORT }}
+          WORDPRESS_SSH_USER: ${{ secrets.WORDPRESS_SSH_USER }}
+          WORDPRESS_SSH_PRIVATE_KEY: ${{ secrets.WORDPRESS_SSH_PRIVATE_KEY }}
+          WORDPRESS_SSH_KNOWN_HOSTS: ${{ secrets.WORDPRESS_SSH_KNOWN_HOSTS }}
+          WORDPRESS_PATH: ${{ secrets.WORDPRESS_PATH }}
+          BACKUP_REPOSITORY: ${{ secrets.BACKUP_REPOSITORY }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          missing=()
+          for name in WORDPRESS_SSH_{HOST,PORT,USER,PRIVATE_KEY,KNOWN_HOSTS} WORDPRESS_PATH \
+                      BACKUP_{REPOSITORY,PASSWORD,ACCESS_KEY_ID,SECRET_ACCESS_KEY}; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Add these secrets to the Environment '$ENVIRONMENT' of this repository: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Install restic
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: 2026.11.14
+          cache: false
+          mise_toml: |
+            [tools]
+            restic = "0.20.0"
+
+      - name: Prepare the connection to the site
+        env:
+          WORDPRESS_SSH_HOST: ${{ secrets.WORDPRESS_SSH_HOST }}
+          WORDPRESS_SSH_PORT: ${{ secrets.WORDPRESS_SSH_PORT }}
+          WORDPRESS_SSH_USER: ${{ secrets.WORDPRESS_SSH_USER }}
+          WORDPRESS_SSH_PRIVATE_KEY: ${{ secrets.WORDPRESS_SSH_PRIVATE_KEY }}
+          WORDPRESS_SSH_KNOWN_HOSTS: ${{ secrets.WORDPRESS_SSH_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$WORDPRESS_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/key"
+          printf '%s\n' "$WORDPRESS_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+          cat > "$RUNNER_TEMP/ssh/config" <<CONFIG
+          Host wordpress
+            HostName $WORDPRESS_SSH_HOST
+            Port $WORDPRESS_SSH_PORT
+            User $WORDPRESS_SSH_USER
+            IdentityFile $RUNNER_TEMP/ssh/key
+            IdentitiesOnly yes
+            BatchMode yes
+            UserKnownHostsFile $RUNNER_TEMP/ssh/known_hosts
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          CONFIG
+
+      - name: Open the encrypted repository, or create it the first time
+        env: &storage
+          RESTIC_REPOSITORY: ${{ secrets.BACKUP_REPOSITORY }}
+          RESTIC_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+          WORDPRESS_PATH: ${{ secrets.WORDPRESS_PATH }}
+          SITE: ${{ github.event.repository.name }}
+          KEEP_DAILY: ${{ inputs.keep-daily }}
+          KEEP_MONTHLY: ${{ inputs.keep-monthly }}
+        run: |
+          status=0
+          restic cat config > /dev/null || status=$?
+          case $status in
+            0) ;;
+            10) restic init ;; # 10: the repository does not exist
+            *) exit "$status" ;;
+          esac
+
+      - name: Store the database
+        env: *storage
+        run: |
+          # restic stores nothing when the export fails.
+          restic backup --host "$SITE" --tag database --stdin-filename wordpress-database.sql \
+            --stdin-from-command -- ssh -F "$RUNNER_TEMP/ssh/config" wordpress \
+            "cd $(printf %q "$WORDPRESS_PATH") && wp db export - --single-transaction --quick --default-character-set=utf8mb4 --skip-plugins --skip-themes"
+
+      - name: Store the files
+        env: *storage
+        run: |
+          files="$RUNNER_TEMP/wordpress-files"
+          mkdir -p "$files"
+          status=0
+          rsync --archive --compress --no-owner --no-group \
+            --exclude=/wp-content/cache/ --exclude=/wp-content/litespeed/ --exclude=/wp-content/upgrade/ \
+            --rsh="ssh -F $RUNNER_TEMP/ssh/config" "wordpress:$WORDPRESS_PATH/" "$files/" || status=$?
+          # 24: a file was deleted while it was read, which a live site does.
+          [[ $status == 0 || $status == 24 ]] || exit "$status"
+          [[ -f "$files/wp-config.php" ]] || { echo "::error::WORDPRESS_PATH holds no wp-config.php"; exit 1; }
+          cd "$files"
+          restic backup --host "$SITE" --tag files --ignore-inode --ignore-ctime .
+
+      - name: Read the copies back
+        env: *storage
+        run: |
+          # mysqldump writes this line only when the export is whole.
+          restic dump --host "$SITE" --tag database latest wordpress-database.sql | tail -n 5 | grep -q '^-- Dump completed' ||
+            { echo "::error::The stored database is not complete"; exit 1; }
+          restic check --read-data-subset=5%
+
+      - name: Remove the copies that are too old
+        env: *storage
+        run: |
+          restic forget --host "$SITE" --group-by host,tags --prune \
+            --keep-daily "$KEEP_DAILY" --keep-monthly "$KEEP_MONTHLY"
+
+      - name: Remove the key of the site
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh" "$RUNNER_TEMP/wordpress-files"
