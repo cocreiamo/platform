@@ -1,0 +1,6 @@
+production.yaml
+.terraform/
+*.tfvars.json
+backend.tf.json
+*.planfile
+.atmos/

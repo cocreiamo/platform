@@ -23,6 +23,11 @@ run = ["npx tsc", "npx tsc -p serve-tag-manager-from-site-subdomain", "npx tsc -
 description = "Run the tests"
 run = "node --test '*/*.test.ts'"
 
+[tasks."test:provide-resources"]
+description = "Test the resources with the real OpenTofu and Atmos, and a simulated Cloudflare"
+tools = { atmos = "1.235.1", opentofu = "1.13.11" }
+run = ["node provide-resources/prove.ts", "cd provide-resources/components/domain && tofu init -backend=false -input=false && tofu test"]
+
 # The commands that the workflows call, each in the workflow or action of the same name.
 
 [tasks."publish-static-site"]

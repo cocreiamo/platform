@@ -7,7 +7,9 @@ export async function task(body: () => void | Promise<void>): Promise<void> {
     try {
         await body();
     } catch (error) {
-        console.error(`${process.env.GITHUB_ACTIONS ? "::error::" : ""}${error instanceof Failure ? error.message : (error as Error).stack}`);
+        const text = (error instanceof Failure ? error.message : (error as Error).stack) ?? "";
+        // GitHub reads one line: %0A is a new line inside it.
+        console.error(process.env.GITHUB_ACTIONS ? `::error::${text.replaceAll("%", "%25").replaceAll("\n", "%0A")}` : text);
         process.exitCode = 1;
     }
 }
