@@ -1,0 +1,68 @@
+# Publishes the built files of a static site. The repository of the site builds them, in a job of its own
+# that holds no credential; this job holds one and runs no code of the site.
+#
+# In the repository of the site:
+#
+#   jobs:
+#     build:
+#       runs-on: ubuntu-latest
+#       steps:
+#         - ... build the site in _site/
+#         - uses: actions/upload-artifact@<commit>
+#           with: { name: site, path: _site, include-hidden-files: true }
+#     publish:
+#       if: github.ref == 'refs/heads/main'
+#       needs: build
+#       permissions: { id-token: write }
+#       uses: cocreiamo/platform/.github/workflows/publish-static-site.yml@<version>
+#
+# Headers and redirects go in the files _headers and _redirects of the site.
+# The Worker of the site, named like its repository, and its domain must exist already.
+name: Publish static site
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    concurrency:
+      group: publish-static-site-${{ github.repository }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: platform/publish-static-site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: platform
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: platform/publish-static-site/site
+      - name: Check that there is a site
+        run: |
+          test -s site/index.html || { echo "::error::The artifact 'site' has no index.html: upload the folder the build writes"; exit 1; }
+      # Asked last: nothing is installed while the token exists.
+      - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://credential-broker.cocreiamo.workers.dev
+          scopes: deploy-${{ github.event.repository.name }}
+      - name: Publish
+        env:
+          SITE: ${{ github.event.repository.name }}
+          COMMIT: ${{ github.sha }}
+        run: node_modules/.bin/wrangler deploy --name "$SITE" --message "$COMMIT"
