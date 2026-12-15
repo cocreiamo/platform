@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: project
+          path: request
           sparse-checkout: resources.yaml
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -54,8 +54,14 @@ jobs:
           cache: false
       - run: mise run setup
       - run: mise install --cd provide-resources
+      # GitHub gives the access to the artifacts, where the reviewed plan is, to actions only: this hands it to Atmos.
       - id: github
-        uses: cloudposse/atmos/actions/github-runtime@263b5ed74ffc8e08ec4f686b782f3cd15a9dda6b # v1.235.1
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_RUNTIME_TOKEN);
+            core.setOutput("runtime-token", process.env.ACTIONS_RUNTIME_TOKEN);
+            core.setOutput("results-url", process.env.ACTIONS_RESULTS_URL);
       # Asked last: nothing is installed while the credentials exist.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:
@@ -63,7 +69,7 @@ jobs:
           scopes: resources-state-${{ env.ACCESS }} resources-${{ github.event.repository.name }}-${{ env.ACCESS }}
       - name: ${{ env.ACCESS == 'write' && 'Apply' || 'Plan' }}
         env:
-          PROJECT: ${{ github.workspace }}/project
+          PROJECT: ${{ github.workspace }}/request
           GITHUB_TOKEN: ${{ github.token }}
           ACTIONS_RUNTIME_TOKEN: ${{ steps.github.outputs.runtime-token }}
           ACTIONS_RESULTS_URL: ${{ steps.github.outputs.results-url }}
