@@ -1,0 +1,6 @@
+style = "conventional"
+subject_capitalized = false
+subject_length = 100
+imperative_subject = false
+line_length = 0
+merge_commit = true

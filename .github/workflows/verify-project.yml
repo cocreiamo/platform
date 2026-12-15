@@ -1,12 +1,6 @@
 # Verifies a project, the same way for all of them: installs its tools, turns on the shared build cache and runs
-# `mise run ci`. What that does is up to the project, with the usual names:
+# `mise run ci`. That command and the others every project inherits are explained in project/README.md.
 #
-#   setup   prepares a fresh clone          check   lint, format and types
-#   update  refreshes it after a pull       test    the tests
-#   dev     starts it on your computer      build   what will be published
-#                                           ci      everything a pull request must pass
-#
-# The names are those of "Scripts to Rule Them All"; a command with logic is a file in mise-tasks/.
 # In the repository of the project:
 #
 #   jobs:

@@ -9,5 +9,5 @@
     "erasableSyntaxOnly": true,
     "types": ["node"]
   },
-  "include": ["mise-tasks", "lib", "tests"]
+  "include": ["*/*.ts", "project/**/*.ts"]
 }

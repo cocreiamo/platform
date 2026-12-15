@@ -1,0 +1,39 @@
+# What every project inherits
+
+A project says only what is different. Its `mise.toml` starts like this, and it needs `mise` 2026.12.5 or newer:
+
+```toml
+min_version = "2026.12.5"
+include = [
+  "git::https://github.com/cocreiamo/platform.git//project/mise.toml?ref=<commit>", # <version>
+]
+
+[settings]
+experimental = true
+
+[task_config]
+includes = [
+  "mise-tasks",
+  "git::https://github.com/cocreiamo/platform.git//project/tasks?ref=<commit>", # <version>
+]
+```
+
+With this and the six lines of `verify-project.yml` in its `ci.yml`, it has:
+
+| Command | What it does | The project |
+| --- | --- | --- |
+| `mise run setup` | Prepares a fresh clone: the dependencies and the git hooks | |
+| `mise run update` | Refreshes the dependencies after a pull | replaces it when they are not in its root |
+| `mise run dev` | Starts it on your computer | defines it |
+| `mise run check` | Secrets in any commit, workflows, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
+| `mise run build` | What will be published | defines it |
+| `mise run test` | The tests | defines it |
+| `mise run ci` | Those of the above that exist, in this order, as a pull request does | |
+
+The names are those of [Scripts to Rule Them All](https://github.com/github/scripts-to-rule-them-all). To replace an
+inherited command, define one with the same name. A command with logic is a TypeScript file in `mise-tasks/`.
+
+- **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
+- **Pages** are measured with Lighthouse in every pull request when the project has a `lighthouserc.json` with its limits.
+- **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
+  to add an exception.
