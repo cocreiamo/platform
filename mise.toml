@@ -17,7 +17,7 @@ restic = "0.20.0"
 
 [tasks."check:types"]
 description = "The TypeScript of the commands is correct"
-run = ["npx tsc", "npx tsc -p serve-tag-manager-from-site-subdomain"]
+run = ["npx tsc", "npx tsc -p serve-tag-manager-from-site-subdomain", "npx tsc -p receive-browser-telemetry", "npx tsc -p receive-browser-telemetry/tsconfig.worker.json"]
 
 [tasks.test]
 description = "Run the tests"
@@ -65,3 +65,12 @@ run = "node advance-branch-to-tested-commit/advance.ts"
 [tasks."propose-updates-from-upstream"]
 description = "Open a pull request in each fork that is behind its upstream"
 run = "node propose-updates-from-upstream/propose.ts"
+
+# A person calls this one, signed in with `wrangler login`.
+[tasks."receive-browser-telemetry:deploy"]
+description = "Deploy the service that receives the speed and the errors of our sites and shows them behind Access"
+raw = true
+run = [
+  "npx wrangler d1 execute browser-telemetry --remote --yes --config receive-browser-telemetry/wrangler.jsonc --file receive-browser-telemetry/schema.sql",
+  "npx wrangler deploy --config receive-browser-telemetry/wrangler.jsonc",
+]

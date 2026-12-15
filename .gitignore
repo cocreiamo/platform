@@ -3,3 +3,4 @@ node_modules/
 publish-static-site/site/
 serve-tag-manager-from-site-subdomain/wrangler.*.jsonc
 /use-shared-build-cache/bazel-project/bazel-*
+receive-browser-telemetry/public/
