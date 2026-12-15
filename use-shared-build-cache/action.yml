@@ -24,15 +24,19 @@ runs:
         ttl: 1h
     - if: hashFiles(format('{0}/MODULE.bazel', inputs.project)) != ''
       shell: bash
-      env: &platform
-        PROJECT: ${{ github.workspace }}/${{ inputs.project }}
+      env:
         PLATFORM: ${{ github.action_path }}/..
         MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
-        MISE_TASK_RUN_AUTO_INSTALL: "false"
       run: mise install --cd "$PLATFORM" github:buchgr/bazel-remote
     - shell: bash
-      env: *platform
+      env:
+        PLATFORM: ${{ github.action_path }}/..
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
       run: mise install --cd "$PLATFORM" node
     - shell: bash
-      env: *platform
+      env:
+        PLATFORM: ${{ github.action_path }}/..
+        PROJECT: ${{ github.workspace }}/${{ inputs.project }}
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
+        MISE_TASK_RUN_AUTO_INSTALL: "false"
       run: mise run --cd "$PLATFORM" use-shared-build-cache
