@@ -35,8 +35,17 @@ export function sshSettings(folder: string, { host, port, user }: Server): strin
     ].join("\n");
 }
 
-export const exportDatabase = (path: string): string =>
-    `cd ${quote(path)} && wp db export - --single-transaction --quick --default-character-set=utf8mb4 --skip-plugins --skip-themes`;
+/**
+ * The command that writes the whole database. WordPress says how to reach it and mysqldump reads it: `wp db export` starts
+ * mysqldump from PHP, which shared hosting often forbids. The password stays out of the arguments, which other users can see.
+ */
+export const exportDatabase = (path: string): string => [
+    `cd ${quote(path)}`,
+    ...["DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME"].map((name) => `${name}=$(wp config get ${name} --skip-plugins --skip-themes)`),
+    // DB_HOST is a host, host:port or host:/path/of/socket.
+    'case "$DB_HOST" in *:/*) at="--socket=${DB_HOST#*:}";; *:*) at="--port=${DB_HOST##*:}";; *) at="--host=$DB_HOST";; esac',
+    'MYSQL_PWD="$DB_PASSWORD" mysqldump --host="${DB_HOST%%:*}" "$at" --user="$DB_USER" --single-transaction --quick --no-tablespaces --default-character-set=utf8mb4 "$DB_NAME"',
+].join(" && ");
 
 /** mysqldump writes this line only when the export is whole. */
 export const isWhole = (end: string): boolean => end.trimEnd().split("\n").slice(-5).some((line) => line.startsWith("-- Dump completed"));

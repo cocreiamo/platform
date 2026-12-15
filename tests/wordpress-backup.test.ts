@@ -10,7 +10,7 @@ test("a path reaches the server as it is, whatever it holds", () => {
     for (const path of ["/home/a b", "/it's", "/$(id)", '/"x";id', "/a\\b"]) {
         assert.equal(execFileSync("sh", ["-c", `printf %s ${quote(path)}`], { encoding: "utf8" }), path);
     }
-    assert.match(exportDatabase("/home/a b"), /^cd '\/home\/a b' && wp db export - /);
+    assert.match(exportDatabase("/home/a b"), /^cd '\/home\/a b' && /);
 });
 test("reads the address of a site", () => {
     assert.deepEqual(readAddress("ssh://site@203.0.113.7:2222/home/site/public_html/"), { host: "203.0.113.7", port: "2222", user: "site", path: "/home/site/public_html" });
@@ -41,7 +41,7 @@ test("the copies go in the space the broker names", () => {
     assert.throws(() => storageSettings({ WEBSITE_BACKUP_PASSWORD: "p" }), /CLOUDFLARE_R2_ACCESS_KEY_ID/);
 });
 
-/** A site on a pretended server: ssh runs the command here, and wp prints an export. restic and rsync are the real ones. */
+/** A site on a pretended server: ssh runs the command here, and mysqldump prints an export. restic and rsync are the real ones. */
 function pretendSite(t: { after(body: () => void): void }) {
     const root = mkdtempSync(join(tmpdir(), "wordpress-backup-test-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -54,7 +54,9 @@ function pretendSite(t: { after(body: () => void): void }) {
     };
     // ssh -F <settings> wordpress <command>
     program("ssh", `cd "${home}"; shift 3; exec sh -c "$*"`);
-    program("wp", `cat "${root}/database.sql"`);
+    // wp config get <name>
+    program("wp", `case "$3" in DB_HOST) echo 127.0.0.1:3307;; DB_PASSWORD) echo "it's \\$ecret";; *) echo "the $3";; esac`);
+    program("mysqldump", `[ "$MYSQL_PWD" = "it's \\$ecret" ] && printf '%s\\n' "$@" > "${root}/arguments" && cat "${root}/database.sql"`);
     writeFileSync(join(root, "database.sql"), "INSERT 'città';\n-- Dump completed on 2026-12-15\n");
     writeFileSync(join(site, "wp-config.php"), "<?php // settings");
     writeFileSync(join(site, "wp-content/uploads/a photo.jpg"), "photo");
@@ -86,6 +88,9 @@ test("what is stored comes back the same, beside the site", (t) => {
         const { status, output } = backUp();
         assert.equal(status, 0, output);
     }
+    const given = readFileSync(join(root, "arguments"), "utf8").split("\n");
+    for (const argument of ["--host=127.0.0.1", "--port=3307", "--user=the DB_USER", "the DB_NAME"]) assert.ok(given.includes(argument), argument);
+    assert.doesNotMatch(given.join(), /ecret/, "the password is not an argument");
     writeFileSync(join(site, "wp-config.php"), "changed after the copy");
 
     const { status, output } = restore();
