@@ -12,6 +12,7 @@ await task(() => {
     const text = stringify({ version: 1, domain: { name: "example.com", records: { mail: { type: "TXT", content } } } });
     writeFileSync(join(import.meta.dirname, "production.yaml"), stringify(stackOf(text, { repository: "cocreiamo/example", id: "42" })));
     const read = run("atmos", ["describe", "component", "domain", "--stack", "production", "--format", "json"], { capture: true, cwd: import.meta.dirname }).output;
+    console.log(read);
     const { vars, backend, backend_type, command } = JSON.parse(read) as Record<string, unknown>;
     assert.deepEqual(vars, { name: "example.com", owner: "cocreiamo/example", records: { mail: { type: "TXT", content } } });
     assert.equal(backend_type, "s3");
