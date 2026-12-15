@@ -23,3 +23,10 @@ jobs:
         working-directory: serve-tag-manager-from-site-subdomain
       - run: npm ci --ignore-scripts
         working-directory: publish-static-site
+
+  advance:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [test]
+    permissions:
+      id-token: write
+    uses: cocreiamo/platform/.github/workflows/advance-branch-to-tested-commit.yml@5585e4716c8f4cc99b178a3cf642439d5b628b8b # v0.3.0
