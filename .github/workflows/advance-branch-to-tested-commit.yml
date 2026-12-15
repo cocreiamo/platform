@@ -1,0 +1,60 @@
+# Moves a branch forward to the commit of main that has just passed every test. Releases and
+# environments start from that branch, so they never see a commit that nobody tested.
+#
+# In the repository of the project:
+#
+#   jobs:
+#     test: ...
+#     advance:
+#       if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+#       needs: [test] # every job that must pass
+#       permissions: { id-token: write }
+#       uses: cocreiamo/platform/.github/workflows/advance-branch-to-tested-commit.yml@<commit> # <version>
+#
+# Let only the GitHub App cocreiamo-credentials update the branch, with a ruleset.
+name: Advance a branch to the tested commit
+
+on:
+  workflow_call:
+    inputs:
+      branch:
+        description: The branch to move
+        type: string
+        default: main-green
+
+permissions: {}
+
+jobs:
+  advance:
+    name: Advance the branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    concurrency:
+      group: advance-${{ github.repository }}-${{ inputs.branch }}
+      cancel-in-progress: false
+    steps:
+      - id: token
+        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+        with:
+          domain: github-credential-broker.cocreiamo.workers.dev
+          scope: cocreiamo
+          identity: advance-branch-to-tested-commit
+      - env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BRANCH: ${{ inputs.branch }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [ "$BRANCH" != main ] || { echo "::error::main moves by pull request, not by this workflow"; exit 1; }
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" >/dev/null 2>&1; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$COMMIT" --jq .object.sha
+            exit 0
+          fi
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BRANCH...$COMMIT" --jq .status)
+          case "$status" in
+            ahead) gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" -f sha="$COMMIT" -F force=false --jq .object.sha ;;
+            identical | behind) echo "$BRANCH already holds this commit" ;;
+            *) echo "::error::$BRANCH holds commits that are not on main: nothing was moved"; exit 1 ;;
+          esac

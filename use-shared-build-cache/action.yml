@@ -1,0 +1,37 @@
+name: Use the shared build cache
+description: >-
+  Gives the job S3 credentials, valid for one hour, for the space of its repository in the build cache:
+  read and write on a push or schedule of main, read only otherwise. The job needs `permissions: id-token: write`.
+# sccache:       SCCACHE_BUCKET=$BUILD_CACHE_BUCKET SCCACHE_S3_KEY_PREFIX=$BUILD_CACHE_PREFIX SCCACHE_ENDPOINT=$AWS_ENDPOINT_URL_S3 SCCACHE_REGION=auto
+# Docker Buildx: type=s3,bucket=$BUILD_CACHE_BUCKET,prefix=$BUILD_CACHE_PREFIX,endpoint_url=$AWS_ENDPOINT_URL_S3,region=auto
+# Bazel:         bazel-remote in the job, with --s3.endpoint, --s3.bucket and --s3.prefix from the same values
+# When the job only reads, a write by the tool fails: tools count it as a miss and go on.
+outputs:
+  permission:
+    description: read or write
+    value: ${{ steps.permission.outputs.permission }}
+runs:
+  using: composite
+  steps:
+    - id: permission
+      shell: bash
+      env:
+        WRITES: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+      run: if [ "$WRITES" = true ]; then echo permission=write; else echo permission=read; fi >> "$GITHUB_OUTPUT"
+    # The broker decides, not this step: a job that asks to write without the right is refused.
+    - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+      with:
+        url: https://credential-broker.cocreiamo.workers.dev
+        scopes: build-cache-${{ steps.permission.outputs.permission }}
+        ttl: 1h
+    - shell: bash
+      run: |
+        {
+          echo "AWS_ACCESS_KEY_ID=$CLOUDFLARE_R2_ACCESS_KEY_ID"
+          echo "AWS_SECRET_ACCESS_KEY=$CLOUDFLARE_R2_SECRET_ACCESS_KEY"
+          echo "AWS_SESSION_TOKEN=$CLOUDFLARE_R2_SESSION_TOKEN"
+          echo "AWS_ENDPOINT_URL_S3=$CLOUDFLARE_R2_ENDPOINT"
+          echo "AWS_REGION=auto"
+          echo "BUILD_CACHE_BUCKET=$CLOUDFLARE_R2_BUCKET"
+          echo "BUILD_CACHE_PREFIX=$CLOUDFLARE_R2_PREFIX"
+        } >> "$GITHUB_ENV"

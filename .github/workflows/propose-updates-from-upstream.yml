@@ -1,0 +1,53 @@
+# Opens, once a week, a pull request in each of our forks that is behind its upstream. Merge it with a merge
+# commit: squashed, the next one would bring the same commits again.
+# Which forks: cocreiamo/credential-broker, .github/chainguard/propose-updates-from-upstream.sts.yaml.
+name: Propose updates from upstream
+
+on:
+  schedule: [{ cron: "37 3 * * 1" }]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: propose-updates-from-upstream
+
+jobs:
+  propose:
+    name: Open the pull requests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    steps:
+      - id: token
+        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+        with:
+          domain: github-credential-broker.cocreiamo.workers.dev
+          scope: cocreiamo
+          identity: propose-updates-from-upstream
+      - env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BRANCH: update-from-upstream
+        run: |
+          set -euo pipefail
+          failed=0
+          forks=$(gh api --paginate installation/repositories --jq '.repositories[] | select(.fork and (.archived | not)) | .full_name')
+          for fork in $forks; do
+            IFS=$'\t' read -r ours upstream theirs < <(gh api "repos/$fork" --jq '[.default_branch, .parent.full_name, .parent.default_branch] | @tsv')
+            behind=$(gh api "repos/$fork/compare/$ours...${upstream%%/*}:$theirs" --jq .ahead_by) || { echo "::error::$fork: cannot compare with $upstream"; failed=1; continue; }
+            if [ "$behind" = 0 ]; then echo "$fork: up to date"; continue; fi
+            commit=$(gh api "repos/$upstream/commits/$theirs" --jq .sha)
+            # A fork shares its objects with the upstream, so the branch needs no clone.
+            gh api -X PATCH "repos/$fork/git/refs/heads/$BRANCH" -f sha="$commit" -F force=true >/dev/null 2>&1 ||
+              gh api -X POST "repos/$fork/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$commit" >/dev/null ||
+              { echo "::error::$fork: cannot write the branch $BRANCH"; failed=1; continue; }
+            if [ "$(gh api "repos/$fork/pulls?state=open&head=${fork%%/*}:$BRANCH" --jq length)" = 0 ]; then
+              gh api -X POST "repos/$fork/pulls" -f title="Update from $upstream" -f head="$BRANCH" -f base="$ours" \
+                -f body="$behind commits of $upstream are not here yet. Merge with a merge commit." --jq .html_url || { failed=1; continue; }
+            else
+              echo "$fork: the open pull request now holds $behind commits"
+            fi
+          done
+          exit "$failed"
