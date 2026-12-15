@@ -27,6 +27,8 @@ variable "records" {
     content = string
     ttl     = optional(number, 1)
     proxied = optional(bool, false)
+    # Only for MX.
+    priority = optional(number)
     # The record is in Cloudflare already, made by hand: take it over as it is.
     existing = optional(bool, false)
   }))
@@ -37,10 +39,12 @@ locals {
   mark = "Managed by ${var.owner}"
   records = { for key, record in var.records : key => merge(record, {
     fqdn = record.host == "@" ? var.name : "${record.host}.${var.name}"
+    # A text goes between quotes, in pieces of 255 characters at most: the keys of the mail are longer.
+    written = record.type == "TXT" ? join(" ", [for piece in regexall(".{1,255}", record.content) : "\"${piece}\""]) : record.content
   }) }
   online = { for key, record in local.records : key => [
     for found in module.online.records : found
-    if found.name == record.fqdn && found.type == record.type && (!contains(["TXT", "MX"], record.type) || trim(found.content, "\"") == record.content)
+    if found.name == record.fqdn && found.type == record.type && (!contains(["TXT", "MX"], record.type) || trim(replace(found.content, "\" \"", ""), "\"") == record.content)
   ] }
 }
 
@@ -62,7 +66,8 @@ resource "cloudflare_dns_record" "this" {
   zone_id  = module.online.zone_id
   name     = each.value.fqdn
   type     = each.value.type
-  content  = each.value.type == "TXT" ? "\"${each.value.content}\"" : each.value.content
+  content  = each.value.written
+  priority = each.value.priority
   ttl      = each.value.ttl
   proxied  = each.value.proxied
   comment  = local.mark

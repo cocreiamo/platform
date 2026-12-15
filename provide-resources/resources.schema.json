@@ -22,10 +22,14 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["type", "content"],
+            "if": { "properties": { "type": { "const": "MX" } } },
+            "then": { "required": ["priority"] },
+            "else": { "properties": { "priority": false } },
             "properties": {
               "host": { "description": "What goes before the domain; the domain itself when left out.", "type": "string", "pattern": "^(@|[A-Za-z0-9_*-]+(\\.[A-Za-z0-9_*-]+)*)$" },
-              "type": { "enum": ["A", "AAAA", "CNAME", "TXT"] },
+              "type": { "enum": ["A", "AAAA", "CNAME", "MX", "TXT"] },
               "content": { "type": "string", "minLength": 1 },
+              "priority": { "description": "Only for MX: the lowest number is tried first.", "type": "integer", "minimum": 0, "maximum": 65535 },
               "ttl": { "description": "Seconds; 1 lets Cloudflare choose.", "type": "integer", "minimum": 1, "maximum": 86400 },
               "proxied": { "type": "boolean" },
               "existing": { "description": "The record was made by hand: take it over as it is.", "type": "boolean" }

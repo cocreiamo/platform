@@ -66,3 +66,39 @@ run "refuses_to_take_over_what_is_not_there" {
   }
   expect_failures = [cloudflare_dns_record.this["shop"]]
 }
+
+run "writes_the_mail_of_a_domain" {
+  command = plan
+  variables {
+    records = {
+      mail  = { type = "MX", content = "mx1.example.net", priority = 1 }
+      spare = { type = "MX", content = "mx2.example.net", priority = 5 }
+      key   = { host = "key._domainkey", type = "TXT", content = format("%0300d", 0) }
+    }
+  }
+  # One server more, made by hand for another reason, is not in the way.
+  override_module {
+    target  = module.online
+    outputs = { zone_id = "zone", records = [{ id = "1", name = "example.com", type = "MX", content = "mx3.example.net", comment = "" }] }
+  }
+  assert {
+    condition     = cloudflare_dns_record.this["mail"].priority == 1 && cloudflare_dns_record.this["spare"].priority == 5
+    error_message = "Each server keeps its priority."
+  }
+  assert {
+    condition     = cloudflare_dns_record.this["key"].content == "\"${format("%0255d", 0)}\" \"${format("%045d", 0)}\""
+    error_message = "A long text goes in pieces."
+  }
+}
+
+run "recognizes_a_long_text_written_in_pieces" {
+  command = plan
+  variables {
+    records = { key = { host = "key", type = "TXT", content = "first second" } }
+  }
+  override_module {
+    target  = module.online
+    outputs = { zone_id = "zone", records = [{ id = "1", name = "key.example.com", type = "TXT", content = "\"first \" \"second\"", comment = "" }] }
+  }
+  expect_failures = [cloudflare_dns_record.this["key"]]
+}

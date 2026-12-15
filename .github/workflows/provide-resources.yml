@@ -59,7 +59,9 @@ jobs:
       - run: mise run setup
       - run: mise install --cd provide-resources
       # GitHub gives the access to the artifacts, where the reviewed plan is, to actions only: this hands it to Atmos.
+      # Not at night: that plan has no reviewer, and must not be kept as if it had one.
       - id: github
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
