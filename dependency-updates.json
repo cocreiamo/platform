@@ -1,0 +1,14 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "How the projects of the organization update their dependencies. In renovate.json: {\"extends\": [\"github>cocreiamo/platform:dependency-updates\"]}",
+  "extends": ["config:recommended", ":semanticCommitTypeAll(chore)", "helpers:pinGitHubActionDigests"],
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "description": "The credential broker recognizes the platform by its version tag, never by a commit",
+      "matchPackageNames": ["cocreiamo/platform"],
+      "pinDigests": false,
+      "minimumReleaseAge": null
+    }
+  ]
+}
