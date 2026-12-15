@@ -14,7 +14,7 @@
 #       if: github.ref == 'refs/heads/main'
 #       needs: build
 #       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/publish-static-site.yml@<version>
+#       uses: cocreiamo/platform/.github/workflows/publish-static-site.yml@<commit> # <version>
 #
 # Headers and redirects go in the files _headers and _redirects of the site.
 # The Worker of the site, named like its repository, and its domain must exist already.
