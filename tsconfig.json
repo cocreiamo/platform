@@ -7,7 +7,18 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["*/*.ts", "project/**/*.ts"]
+  "include": [
+    "*/*.ts",
+    "project/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "receive-browser-telemetry/browser.ts",
+    "receive-browser-telemetry/worker.ts",
+    "receive-browser-telemetry/*.test.ts"
+  ]
 }
