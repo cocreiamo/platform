@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - id: cache
-        uses: ./use-shared-build-cache
+        uses: $/use-shared-build-cache
       - name: Read and write as the permission says
         env:
           PERMISSION: ${{ steps.cache.outputs.permission }}
