@@ -1,0 +1,37 @@
+# How the resources that a project asks for in its resources.yaml become real. A project does not see this file.
+# production.yaml is written by request.ts, from values that were checked.
+base_path: .
+components:
+  terraform:
+    base_path: components
+    command: tofu
+    apply_auto_approve: false
+    init_run_reconfigure: true
+    auto_generate_backend_file: true
+    # One state file for each component, not a workspace.
+    workspaces_enabled: false
+    # What is applied on main is what the pull request showed: otherwise it stops.
+    planfiles:
+      verify: fail
+      required: true
+      default: github
+      stores:
+        github:
+          type: github/artifacts
+          options:
+            retention_days: 30
+stacks:
+  base_path: .
+  included_paths: [production.yaml]
+ci:
+  enabled: true
+  summary:
+    enabled: true
+  comments:
+    enabled: true
+    behavior: upsert
+logs:
+  level: Warning
+settings:
+  telemetry:
+    enabled: false

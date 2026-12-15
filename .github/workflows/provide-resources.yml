@@ -1,0 +1,72 @@
+# Gives a project the resources that its resources.yaml asks for: a pull request shows what would change, main changes it,
+# and only if it is still what the pull request showed. This job runs no code of the project.
+#
+# In the repository of the project:
+#
+#   on:
+#     pull_request: { paths: [resources.yaml, .github/workflows/resources.yml] }
+#     push: { branches: [main], paths: [resources.yaml, .github/workflows/resources.yml] }
+#   jobs:
+#     provide:
+#       permissions: { contents: read, id-token: write, pull-requests: write, actions: read }
+#       uses: cocreiamo/platform/.github/workflows/provide-resources.yml@<commit> # <version>
+#
+# The project belongs to a tenant of the credential broker, which opens only the domains of that tenant.
+name: Provide resources
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  provide:
+    name: Provide
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write # the plan, as a comment
+      actions: read # the plan of the pull request, on main
+    concurrency:
+      group: provide-resources-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+      ACCESS: ${{ github.ref == 'refs/heads/main' && 'write' || 'read' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: project
+          sparse-checkout: resources.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          install_args: node
+          cache: false
+      - run: mise run setup
+      - run: mise install --cd provide-resources
+      - id: github
+        uses: cloudposse/atmos/actions/github-runtime@263b5ed74ffc8e08ec4f686b782f3cd15a9dda6b # v1.235.1
+      # Asked last: nothing is installed while the credentials exist.
+      - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://credential-broker.cocreiamo.workers.dev
+          scopes: resources-state-${{ env.ACCESS }} resources-${{ github.event.repository.name }}-${{ env.ACCESS }}
+      - name: ${{ env.ACCESS == 'write' && 'Apply' || 'Plan' }}
+        env:
+          PROJECT: ${{ github.workspace }}/project
+          GITHUB_TOKEN: ${{ github.token }}
+          ACTIONS_RUNTIME_TOKEN: ${{ steps.github.outputs.runtime-token }}
+          ACTIONS_RESULTS_URL: ${{ steps.github.outputs.results-url }}
+          # A pull request cannot write the lock: its credential only reads.
+          TF_CLI_ARGS_plan: ${{ env.ACCESS == 'read' && '-lock=false' || '' }}
+        run: mise run provide-resources

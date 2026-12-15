@@ -1,0 +1,4 @@
+# Only for this folder: Atmos weighs 331 MB and nothing else needs it.
+[tools]
+atmos = "1.235.1"
+opentofu = "1.13.11"

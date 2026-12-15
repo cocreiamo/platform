@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { stackOf } from "./request.ts";
+
+const project = { repository: "cocreiamo/example", id: "42" };
+const RIGHT = "version: 1\ndomain:\n  name: example.com\n  records:\n    shop: { host: shop, type: CNAME, content: shops.example.net }\n";
+
+test("the values reach the component, with the owner and a state of the repository", () => {
+    const { components } = stackOf(RIGHT, project) as { components: { terraform: { domain: { vars: object; backend: object } } } };
+    assert.deepEqual(components.terraform.domain, {
+        vars: { name: "example.com", owner: "cocreiamo/example", records: { shop: { host: "shop", type: "CNAME", content: "shops.example.net" } } },
+        backend: { s3: { key: "42/domain.tfstate" } },
+    });
+});
+test("a file that is empty, broken or asks for nothing plans nothing", () => {
+    for (const text of ["", "version: 1\n", "version: 1\ndomain: [", "domain: {}"]) assert.throws(() => stackOf(text, project), /resources.yaml is not right/);
+});
+test("a name written wrong is said, not ignored", () => {
+    assert.throws(() => stackOf(RIGHT.replace("host:", "hots:"), project), /domain\.records\.shop: .*\(hots\)/);
+    assert.throws(() => stackOf(RIGHT.replace("CNAME", "CNAMES"), project), /CNAME/);
+    assert.throws(() => stackOf(`${RIGHT}  owner: cocreiamo/other\n`, project), /\(owner\)/);
+});
+test("no instruction for Atmos goes through", () => {
+    for (const value of ["!exec whoami", '"!exec whoami"', '"{{ env \\"AWS_SECRET_ACCESS_KEY\\" }}"', '"a !env b {{ . }}"']) {
+        assert.throws(() => stackOf(RIGHT.replace("shops.example.net", value), project), /resources.yaml is not right/, value);
+    }
+    for (const part of ["components: {}", "import: [a]", "terraform: {}", "hooks: {}"]) assert.throws(() => stackOf(`${RIGHT}${part}\n`, project), /not right/, part);
+});

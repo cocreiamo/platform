@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "resources.yaml: what a project needs",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "minProperties": 2,
+  "properties": {
+    "version": { "const": 1 },
+    "domain": {
+      "description": "The DNS records of a domain of the client.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "records"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$" },
+        "records": {
+          "description": "The records, each under a name of your choice.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "content"],
+            "properties": {
+              "host": { "description": "What goes before the domain; the domain itself when left out.", "type": "string", "pattern": "^(@|[A-Za-z0-9_*-]+(\\.[A-Za-z0-9_*-]+)*)$" },
+              "type": { "enum": ["A", "AAAA", "CNAME", "TXT"] },
+              "content": { "type": "string", "minLength": 1 },
+              "ttl": { "description": "Seconds; 1 lets Cloudflare choose.", "type": "integer", "minimum": 1, "maximum": 86400 },
+              "proxied": { "type": "boolean" },
+              "existing": { "description": "The record was made by hand: take it over as it is.", "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
