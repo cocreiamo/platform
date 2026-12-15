@@ -2,14 +2,16 @@
 //MISE description="Put a stored copy of a WordPress site in a new folder beside the site (called by the workflow)"
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { Failure, required, run, task } from "../lib/task.ts";
-import { quote, step, withSite } from "../lib/wordpress-backup.ts";
+import { Failure, required, run, task, type RunOptions } from "../lib/task.ts";
+import { quote, step, withHosting } from "../lib/website-hosting.ts";
+import { storageSettings } from "../lib/wordpress-backup.ts";
 
-await task(() => withSite(async ({ name, folder, sshSettings, restic }) => {
+await task(() => withHosting(async ({ name, folder, remote, copy }) => {
+    const restic = (args: string[], options: RunOptions = {}) => run("restic", args, { env: storageSettings(process.env), ...options });
     const { RESTORE_DAY } = required(["RESTORE_DAY"]);
     if (RESTORE_DAY !== "latest" && !/^\d{4}-\d{2}-\d{2}$/.test(RESTORE_DAY)) throw new Failure("Write the day as 2026-12-31, or latest");
-    const copy = join(folder, "copy");
-    mkdirSync(copy);
+    const stored = join(folder, "copy");
+    mkdirSync(stored);
 
     // The credentials only read, and a lock is a file to write.
     const list = JSON.parse(restic(["snapshots", "--no-lock", "--json", "--host", name], { capture: true }).output) as { id: string; time: string; tags: string[] }[];
@@ -21,16 +23,16 @@ await task(() => withSite(async ({ name, folder, sshSettings, restic }) => {
     };
 
     await step("Read the copy", () => {
-        restic(["restore", "--no-lock", of("database"), "--target", copy]);
-        restic(["restore", "--no-lock", of("files"), "--target", join(copy, "files")]);
+        restic(["restore", "--no-lock", of("database"), "--target", stored]);
+        restic(["restore", "--no-lock", of("files"), "--target", join(stored, "files")]);
     });
     const beside = `restored-${name}-${RESTORE_DAY}`;
     await step("Write it on the server, outside the site", () => {
         // mkdir without -p: an earlier copy is never overwritten.
-        run("ssh", ["-F", sshSettings, "wordpress", `mkdir -m 700 ${quote(beside)}`]);
-        run("rsync", ["--archive", "--compress", "--no-owner", "--no-group", `--rsh=ssh -F ${sshSettings}`, `${copy}/`, `wordpress:${beside}/`]);
+        remote(`mkdir -m 700 ${quote(beside)}`);
+        copy(["--archive", "--no-owner", "--no-group", `${stored}/`, `wordpress:${beside}/`]);
         // rsync gave the folder the permissions of the one it came from.
-        run("ssh", ["-F", sshSettings, "wordpress", `chmod 700 ${quote(beside)}`]);
+        remote(`chmod 700 ${quote(beside)}`);
     });
     console.log(`The copy is in the home folder of the hosting: ${beside}. The site was not touched.`);
 }));

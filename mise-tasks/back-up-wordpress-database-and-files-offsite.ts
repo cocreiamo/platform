@@ -3,8 +3,9 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { Failure, required, run, task } from "../lib/task.ts";
-import { exportDatabase, isWhole, step, withSite } from "../lib/wordpress-backup.ts";
+import { Failure, required, run, task, type RunOptions } from "../lib/task.ts";
+import { step, withHosting } from "../lib/website-hosting.ts";
+import { exportDatabase, isWhole, storageSettings } from "../lib/wordpress-backup.ts";
 
 /** The last characters a program writes, however much it writes. */
 async function endOf(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
@@ -16,7 +17,9 @@ async function endOf(program: string, args: string[], env: NodeJS.ProcessEnv): P
     return end;
 }
 
-await task(() => withSite(async ({ name, server, folder, sshSettings, storage, restic }) => {
+await task(() => withHosting(async ({ name, server, folder, sshSettings, copy }) => {
+    const storage = storageSettings(process.env);
+    const restic = (args: string[], options: RunOptions = {}) => run("restic", args, { env: storage, ...options });
     const { KEEP_DAILY, KEEP_MONTHLY } = required(["KEEP_DAILY", "KEEP_MONTHLY"]);
     const files = join(folder, "files");
     mkdirSync(files);
@@ -32,9 +35,9 @@ await task(() => withSite(async ({ name, server, folder, sshSettings, storage, r
     });
     await step("Store the files", () => {
         // 24: a file was deleted while it was read, which a live site does.
-        run("rsync", ["--archive", "--compress", "--no-owner", "--no-group",
+        copy(["--archive", "--no-owner", "--no-group",
             "--exclude=/wp-content/cache/", "--exclude=/wp-content/litespeed/", "--exclude=/wp-content/upgrade/",
-            `--rsh=ssh -F ${sshSettings}`, `wordpress:${server.path}/`, `${files}/`], { accept: [0, 24] });
+            `wordpress:${server.path}/`, `${files}/`], { accept: [0, 24] });
         if (!statSync(join(files, "wp-config.php"), { throwIfNoEntry: false })) throw new Failure("The folder of the address holds no wp-config.php");
         restic(["backup", "--host", name, "--tag", "files", "--ignore-inode", "--ignore-ctime", "."], { cwd: files });
     });
