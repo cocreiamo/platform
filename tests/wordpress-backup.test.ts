@@ -4,7 +4,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { exportDatabase, isWhole, quote, readAddress, sshSettings, storageSettings } from "../lib/wordpress-backup.ts";
+import { quote, readAddress, sshSettings } from "../lib/website-hosting.ts";
+import { exportDatabase, isWhole, storageSettings } from "../lib/wordpress-backup.ts";
 
 test("a path reaches the server as it is, whatever it holds", () => {
     for (const path of ["/home/a b", "/it's", "/$(id)", '/"x";id', "/a\\b"]) {
