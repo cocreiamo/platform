@@ -10,9 +10,26 @@ components:
     auto_generate_backend_file: true
     # One state file for each component, not a workspace.
     workspaces_enabled: false
+    # What is applied on main is what the pull request showed: otherwise it stops.
+    planfiles:
+      verify: fail
+      required: true
+      default: github
+      stores:
+        github:
+          type: github/artifacts
+          options:
+            retention_days: 30
 stacks:
   base_path: .
   included_paths: [production.yaml]
+ci:
+  enabled: true
+  summary:
+    enabled: true
+  comments:
+    enabled: true
+    behavior: upsert
 logs:
   level: Warning
 settings:
