@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the tagging server of one site to Cloudflare.
+# Deploys the tagging server of one site to Cloudflare. A site calls it through action.yml.
 #   ./deploy.sh <worker name> <tagging hostname> <preview hostname>
 # CLOUDFLARE_ACCOUNT_ID names the account. The container configuration of the site
 # is read from standard input when it is given, and kept as a secret of the Worker;
