@@ -19,7 +19,7 @@ const KEPT_DAYS = 30;
 const LARGEST = 64 * 1024;
 
 async function collect(request: Request, env: Env, site: string): Promise<Response> {
-    const headers = { "Access-Control-Allow-Origin": site, "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST", "Access-Control-Max-Age": "86400", Vary: "Origin" };
+    const headers = { "Access-Control-Allow-Origin": site, "Access-Control-Allow-Headers": "content-type, idempotency-key", "Access-Control-Allow-Methods": "POST", "Access-Control-Max-Age": "86400", Vary: "Origin" };
     const answer = (status: number) => new Response(null, { status, headers });
     if (request.headers.get("Origin") !== site) return new Response(null, { status: 403 });
     if (request.method === "OPTIONS") return answer(204);

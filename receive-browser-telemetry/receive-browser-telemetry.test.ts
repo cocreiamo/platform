@@ -50,7 +50,9 @@ test("takes only from its own site, in small pieces and not too often", async ()
     assert.equal((await send("not JSON")).status, 400);
     assert.equal((await send("x".repeat(70_000))).status, 413);
     assert.equal((await call("/collect", { headers: { Origin: SITE } })).status, 405);
-    assert.equal((await call("/collect", { method: "OPTIONS", headers: { Origin: SITE } })).headers.get("Access-Control-Allow-Origin"), SITE);
+    const allowed = (await call("/collect", { method: "OPTIONS", headers: { Origin: SITE } })).headers;
+    assert.equal(allowed.get("Access-Control-Allow-Origin"), SITE);
+    assert.equal(allowed.get("Access-Control-Allow-Headers"), "content-type, idempotency-key", "a browser sends nothing when a header of the library is missing here");
     assert.equal((await service({ mayWrite: false }).send(JSON.stringify(visit(lcp(900))))).status, 429);
     assert.equal(rows().length, 1);
 });
