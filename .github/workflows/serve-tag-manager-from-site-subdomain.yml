@@ -1,0 +1,69 @@
+# Deploys the Tag Manager server of one site: metrics.<domain> and metrics-preview.<domain>.
+# No code of the site runs here, and the site holds no credential.
+#
+# In the repository of the site:
+#
+#   jobs:
+#     serve:
+#       permissions: { id-token: write }
+#       uses: cocreiamo/platform/.github/workflows/serve-tag-manager-from-site-subdomain.yml@<version>
+#       with: { domain: example.com }
+#
+# The Worker, named tag-manager-server-<first label of the domain>, its domains and its secret
+# CONTAINER_CONFIG must exist already: deploy.sh creates them, once, by hand.
+name: Serve Tag Manager from a subdomain of the site
+
+on:
+  workflow_call:
+    inputs:
+      domain:
+        description: The domain of the site, for example example.com
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  serve:
+    name: Serve Tag Manager
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    concurrency:
+      group: serve-tag-manager-${{ inputs.domain }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: platform/serve-tag-manager-from-site-subdomain
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: platform
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - id: worker
+        env:
+          DOMAIN: ${{ inputs.domain }}
+        run: echo "name=tag-manager-server-${DOMAIN%%.*}" >> "$GITHUB_OUTPUT"
+      # Asked last: nothing is installed while the token exists.
+      - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://credential-broker.cocreiamo.workers.dev
+          scopes: deploy-${{ steps.worker.outputs.name }}
+      - name: Deploy
+        env:
+          DOMAIN: ${{ inputs.domain }}
+          WORKER: ${{ steps.worker.outputs.name }}
+          KEEP_DOMAINS: "1"
+        run: ./deploy.sh "$WORKER" "metrics.$DOMAIN" "metrics-preview.$DOMAIN" < /dev/null
+      - name: Check that it answers
+        env:
+          DOMAIN: ${{ inputs.domain }}
+        run: curl --fail --silent --show-error --output /dev/null --retry 8 --retry-all-errors --max-time 30 "https://metrics.$DOMAIN/healthz"
