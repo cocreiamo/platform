@@ -1,0 +1,65 @@
+# Puts a stored copy of a WordPress site in a new folder of its hosting, outside the site, which is not touched.
+# A person then decides what to take from it: runbooks/wordpress-backup.md
+# It is called like back-up-wordpress-database-and-files-offsite.yml, with the day as well.
+name: Restore WordPress database and files beside the site
+
+on:
+  workflow_call:
+    inputs:
+      address:
+        description: Where WordPress lives, as ssh://user@host:port/folder
+        type: string
+        required: true
+      host-key:
+        description: The public key of that server, as shown by its provider or checked against it
+        type: string
+        required: true
+      day:
+        description: The day of the copy, for example 2026-12-31, or latest
+        type: string
+        default: latest
+    secrets:
+      WEBSITE_HOSTING_SSH_KEY:
+        required: true
+      WEBSITE_BACKUP_PASSWORD:
+        required: true
+
+permissions: {}
+
+jobs:
+  restore:
+    name: Restore WordPress database and files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55 # the credentials of the storage last one hour
+    permissions:
+      id-token: write
+    concurrency:
+      group: wordpress-backup-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          install_args: node restic
+          cache: false
+      # These credentials only read: a restore can never damage the copies.
+      - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://credential-broker.cocreiamo.workers.dev
+          scopes: website-backup-read
+          ttl: 1h
+      - name: Read the copy and write it beside the site
+        env:
+          WEBSITE_ADDRESS: ${{ inputs.address }}
+          WEBSITE_HOST_KEY: ${{ inputs.host-key }}
+          WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
+          WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
+          RESTORE_DAY: ${{ inputs.day }}
+        run: mise run restore-wordpress-database-and-files-beside-site

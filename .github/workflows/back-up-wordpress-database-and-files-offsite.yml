@@ -1,30 +1,33 @@
-# Copies the database and the files of one WordPress site, read over SSH, into an encrypted restic
-# repository in any S3-compatible storage. Nothing is written on the server of the site.
+# Copies the database and the files of one WordPress site, read over SSH, into encrypted storage.
+# Nothing is written on the server of the site. How to activate it, restore and change the keys: runbooks/wordpress-backup.md
 #
 # In the repository of the site:
 #
-#   name: Back up WordPress database and files offsite
-#   on:
-#     schedule: [{ cron: "23 3 * * *" }]
-#     workflow_dispatch:
-#   permissions:
-#     contents: read
 #   jobs:
 #     back-up:
-#       uses: cocreiamo/platform/.github/workflows/back-up-wordpress-database-and-files-offsite.yml@<commit>
-#       secrets: inherit
+#       permissions: { id-token: write }
+#       uses: cocreiamo/platform/.github/workflows/back-up-wordpress-database-and-files-offsite.yml@<commit> # <version>
+#       with:
+#         address: ssh://user@host:port/folder/of/wordpress
+#         host-key: ssh-ed25519 AAAA...
+#       secrets:
+#         WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
+#         WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
 #
-# The GitHub Environment `production` of that repository holds the secrets listed in the first step.
 # A second run on the same day stores only what changed, and the day keeps one copy.
 name: Back up WordPress database and files offsite
 
 on:
   workflow_call:
     inputs:
-      environment:
-        description: The GitHub Environment that holds the secrets of the site
+      address:
+        description: Where WordPress lives, as ssh://user@host:port/folder
         type: string
-        default: production
+        required: true
+      host-key:
+        description: The public key of that server, as shown by its provider or checked against it
+        type: string
+        required: true
       keep-daily:
         description: How many days keep their last copy
         type: number
@@ -33,6 +36,11 @@ on:
         description: How many months keep their last copy
         type: number
         default: 12
+    secrets:
+      WEBSITE_HOSTING_SSH_KEY:
+        required: true
+      WEBSITE_BACKUP_PASSWORD:
+        required: true
 
 permissions: {}
 
@@ -40,10 +48,11 @@ jobs:
   back-up:
     name: Back up WordPress database and files
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    environment: ${{ inputs.environment }}
+    timeout-minutes: 55 # the credentials of the storage last one hour
+    permissions:
+      id-token: write
     concurrency:
-      group: wordpress-offsite-backup-${{ github.repository }}-${{ inputs.environment }}
+      group: wordpress-backup-${{ github.repository }}
       cancel-in-progress: false
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -58,20 +67,18 @@ jobs:
           version: 2026.12.5
           install_args: node restic
           cache: false
+      # The space of this repository and no other: the broker names it from the number of the repository.
+      - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://credential-broker.cocreiamo.workers.dev
+          scopes: website-backup-write
+          ttl: 1h
       - name: Store a copy, read it back and remove the old ones
         env:
-          WORDPRESS_SSH_HOST: ${{ secrets.WORDPRESS_SSH_HOST }}
-          WORDPRESS_SSH_PORT: ${{ secrets.WORDPRESS_SSH_PORT }}
-          WORDPRESS_SSH_USER: ${{ secrets.WORDPRESS_SSH_USER }}
-          WORDPRESS_SSH_PRIVATE_KEY: ${{ secrets.WORDPRESS_SSH_PRIVATE_KEY }}
-          WORDPRESS_SSH_KNOWN_HOSTS: ${{ secrets.WORDPRESS_SSH_KNOWN_HOSTS }}
-          WORDPRESS_PATH: ${{ secrets.WORDPRESS_PATH }}
-          BACKUP_REPOSITORY: ${{ secrets.BACKUP_REPOSITORY }}
-          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
-          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
-          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
-          ENVIRONMENT: ${{ inputs.environment }}
-          SITE: ${{ github.event.repository.name }}
+          WEBSITE_ADDRESS: ${{ inputs.address }}
+          WEBSITE_HOST_KEY: ${{ inputs.host-key }}
+          WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
+          WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
           KEEP_DAILY: ${{ inputs.keep-daily }}
           KEEP_MONTHLY: ${{ inputs.keep-monthly }}
         run: mise run back-up-wordpress-database-and-files-offsite
