@@ -1,3 +1,5 @@
 node_modules/
 .wrangler/
 publish-static-site/site/
+serve-tag-manager-from-site-subdomain/wrangler.*.jsonc
+/tests/bazel-project/bazel-*

@@ -1,5 +1,34 @@
+# Every command of this repository: `mise tasks` lists them. One that only calls tools is here;
+# one with logic is a TypeScript file in mise-tasks/, with its tests in tests/. No shell scripts.
 [tools]
 actionlint = "1.7.12"
+bazelisk = "1.31.0"
+"github:buchgr/bazel-remote" = "2.6.4"
 node = "24"
-shellcheck = "0.11.0"
+restic = "0.20.0"
 zizmor = "1.30.0"
+
+[tasks.setup]
+description = "Prepare a fresh clone"
+run = [{ task = "update" }]
+
+[tasks.update]
+description = "Refresh the dependencies after a pull"
+run = "npm ci --ignore-scripts"
+
+[tasks.check]
+description = "Check the workflows and the types"
+run = [
+  "actionlint",
+  "zizmor --offline .",
+  "npx tsc",
+  "npx tsc -p serve-tag-manager-from-site-subdomain",
+]
+
+[tasks.test]
+description = "Run the tests"
+run = "node --test 'tests/*.test.ts'"
+
+[tasks.ci]
+description = "Everything a pull request must pass"
+run = [{ task = "setup" }, { task = "check" }, { task = "test" }]

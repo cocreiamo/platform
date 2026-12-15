@@ -1,15 +1,11 @@
 {
-  "name": "serve-tag-manager-from-site-subdomain",
+  "name": "platform",
   "private": true,
   "type": "module",
-  "scripts": {
-    "test": "vitest run",
-    "types": "tsc --noEmit"
-  },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261211.1",
+    "@types/node": "24.19.5",
     "typescript": "5.9.3",
-    "vitest": "5.1.2",
     "wrangler": "4.173.1"
   }
 }

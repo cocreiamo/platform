@@ -7,22 +7,11 @@ on:
 permissions: {}
 
 jobs:
-  test:
-    runs-on: ubuntu-24.04
+  verify:
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-      - run: actionlint
-      - run: zizmor --offline .
-      - run: shellcheck serve-tag-manager-from-site-subdomain/deploy.sh
-      - run: npm ci --ignore-scripts && npm test && npm run types
-        working-directory: serve-tag-manager-from-site-subdomain
-      - run: npm ci --ignore-scripts
-        working-directory: publish-static-site
+      id-token: write
+    uses: $/.github/workflows/verify-project.yml
 
   # A real job against the real cache: a pull request only reads, main writes and reads back.
   use-the-cache:
@@ -34,28 +23,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
       - id: cache
         uses: $/use-shared-build-cache
-      - name: Read and write as the permission says
-        env:
+        with:
+          project: tests/bazel-project
+      - env:
           PERMISSION: ${{ steps.cache.outputs.permission }}
-        run: |
-          set -euo pipefail
-          key="s3://$BUILD_CACHE_BUCKET/${BUILD_CACHE_PREFIX}ci/probe"
-          echo "$GITHUB_SHA" > probe
-          if [ "$PERMISSION" = write ]; then
-            aws s3 cp probe "$key"
-            aws s3 cp "$key" back
-            cmp probe back
-          elif aws s3 cp probe "$key" 2>/dev/null; then
-            echo "::error::a job that may only read could write"; exit 1
-          fi
-          if aws s3 cp probe "s3://$BUILD_CACHE_BUCKET/1/ci/probe" 2>/dev/null; then echo "::error::the job could write in the space of another repository"; exit 1; fi
-          if aws s3 ls "s3://$BUILD_CACHE_BUCKET/" >/dev/null 2>&1; then echo "::error::the job could list the whole bucket"; exit 1; fi
+        run: mise run prove-build-cache
 
   advance:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [test, use-the-cache]
+    needs: [verify, use-the-cache]
     permissions:
       id-token: write
     uses: cocreiamo/platform/.github/workflows/advance-branch-to-tested-commit.yml@5585e4716c8f4cc99b178a3cf642439d5b628b8b # v0.3.0

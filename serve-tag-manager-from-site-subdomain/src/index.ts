@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { environmentOf, serverFor, type Server } from "./servers";
+import { environmentOf, serverFor, type Server } from "./servers.ts";
 
 interface Env {
     TAGGING: DurableObjectNamespace<TaggingServer>;

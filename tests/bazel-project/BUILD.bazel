@@ -1,0 +1,6 @@
+# The smallest build: it proves that Bazel reaches the shared cache.
+genrule(
+    name = "probe",
+    outs = ["probe.txt"],
+    cmd = "echo $$PROBE > $@",
+)
