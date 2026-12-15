@@ -20,6 +20,12 @@ test("a name written wrong is said, not ignored", () => {
     assert.throws(() => stackOf(RIGHT.replace("CNAME", "CNAMES"), project), /CNAME/);
     assert.throws(() => stackOf(`${RIGHT}  owner: cocreiamo/other\n`, project), /\(owner\)/);
 });
+test("only a mail server has a priority, and always", () => {
+    const mail = RIGHT.replace("type: CNAME", "type: MX");
+    assert.throws(() => stackOf(mail, project), /priority/);
+    assert.throws(() => stackOf(RIGHT.replace("type:", "priority: 1, type:"), project), /priority/);
+    stackOf(mail.replace("type:", "priority: 1, type:"), project);
+});
 test("no instruction for Atmos goes through", () => {
     for (const value of ["!exec whoami", '"!exec whoami"', '"{{ env \\"AWS_SECRET_ACCESS_KEY\\" }}"', '"a !env b {{ . }}"']) {
         assert.throws(() => stackOf(RIGHT.replace("shops.example.net", value), project), /resources.yaml is not right/, value);
