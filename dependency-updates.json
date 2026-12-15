@@ -9,11 +9,10 @@
   "minimumReleaseAge": "7 days",
   "packageRules": [
     {
-      "description": "The credential broker recognizes the platform by its version tag, never by a commit",
+      "description": "Our own releases need no waiting",
       "matchPackageNames": [
         "cocreiamo/platform"
       ],
-      "pinDigests": false,
       "minimumReleaseAge": null
     }
   ],

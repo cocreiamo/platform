@@ -6,7 +6,7 @@
 #   jobs:
 #     serve:
 #       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/serve-tag-manager-from-site-subdomain.yml@<version>
+#       uses: cocreiamo/platform/.github/workflows/serve-tag-manager-from-site-subdomain.yml@<commit> # <version>
 #       with: { domain: example.com }
 #
 # The Worker, named tag-manager-server-<first label of the domain>, its domains and its secret
