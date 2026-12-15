@@ -1,0 +1,36 @@
+# Opens, once a week, the pull requests that update the dependencies of the projects that have a renovate.json.
+# The token lasts one hour. Which repositories it reaches is in cocreiamo/credential-broker, .github/chainguard/renovate.sts.yaml.
+name: Update dependencies
+
+on:
+  schedule: [{ cron: "17 3 * * 1" }]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: update-dependencies
+
+jobs:
+  update:
+    name: Open the pull requests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      id-token: write
+    steps:
+      - id: token
+        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+        with:
+          domain: github-credential-broker.cocreiamo.workers.dev
+          scope: cocreiamo
+          identity: renovate
+      - uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
+        with:
+          token: ${{ steps.token.outputs.token }}
+          renovate-version: 45.36.0
+        env:
+          RENOVATE_AUTODISCOVER: "true"
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
