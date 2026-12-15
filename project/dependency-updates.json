@@ -1,0 +1,45 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "How every project of the organization updates its dependencies, without a file of its own: update-dependencies.yml makes Renovate read this one first. A renovate.json in a project only adds a real exception.",
+  "extends": [
+    "config:recommended",
+    ":semanticCommitTypeAll(chore)",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "minimumReleaseAge": "7 days",
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/vendor/**",
+    "wp-admin/**",
+    "wp-includes/**",
+    "wp-content/plugins/**",
+    "wp-content/themes/twenty*/**"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The shared commands that a mise.toml includes: Renovate reads only the shared tools by itself",
+      "managerFilePatterns": ["/(^|/)mise\\.toml$/"],
+      "matchStrings": ["github\\.com/(?<depName>cocreiamo/platform)\\.git//project/tasks\\?ref=(?<currentDigest>[a-f0-9]{40})\",? # (?<currentValue>v\\S+)"],
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "customType": "regex",
+      "description": "The tools that only one shared command needs",
+      "managerFilePatterns": ["/^project/tasks/.+\\.ts$/"],
+      "matchStrings": ["//MISE tools=\\{\"npm:(?<depName>[^\"]+)\"=\"(?<currentValue>[^\"]+)\"\\}"],
+      "datasourceTemplate": "npm"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Our own releases need no waiting, and come in one pull request: workflows, tools and commands of the same version",
+      "matchPackageNames": ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"],
+      "minimumReleaseAge": null,
+      "groupName": "platform"
+    }
+  ],
+  "postUpdateOptions": [
+    "composerWithAll"
+  ]
+}

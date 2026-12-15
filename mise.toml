@@ -1,34 +1,67 @@
-# Every command of this repository: `mise tasks` lists them. One that only calls tools is here;
-# one with logic is a TypeScript file in mise-tasks/, with its tests in tests/. No shell scripts.
+# Every command of this repository: `mise tasks` lists them.
+# Each capability has its folder, with its command, its logic and its tests. What two of them share is in lib/,
+# and what every project inherits is in project/. No shell scripts.
+# This repository inherits project/ like the others, from here instead of from a release.
+include = ["project/mise.toml"]
+
+[settings]
+experimental = true
+
+[task_config]
+includes = ["project/tasks"]
+
 [tools]
-actionlint = "1.7.12"
 bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
-node = "24"
 restic = "0.20.0"
-zizmor = "1.30.0"
 
-[tasks.setup]
-description = "Prepare a fresh clone"
-run = [{ task = "update" }]
-
-[tasks.update]
-description = "Refresh the dependencies after a pull"
-run = "npm ci --ignore-scripts"
-
-[tasks.check]
-description = "Check the workflows and the types"
-run = [
-  "actionlint",
-  "zizmor --offline .",
-  "npx tsc",
-  "npx tsc -p serve-tag-manager-from-site-subdomain",
-]
+[tasks."check:types"]
+description = "The TypeScript of the commands is correct"
+run = ["npx tsc", "npx tsc -p serve-tag-manager-from-site-subdomain"]
 
 [tasks.test]
 description = "Run the tests"
-run = "node --test 'tests/*.test.ts'"
+run = "node --test '*/*.test.ts'"
 
-[tasks.ci]
-description = "Everything a pull request must pass"
-run = [{ task = "setup" }, { task = "check" }, { task = "test" }]
+# The commands that the workflows call, each in the workflow or action of the same name.
+
+[tasks."publish-static-site"]
+description = "Publish the files in publish-static-site/site as the Worker of the site"
+run = "node publish-static-site/publish.ts"
+
+[tasks."publish-wordpress-theme"]
+description = "Publish the built theme of a WordPress site, and put the previous one back if the site stops answering"
+run = "node publish-wordpress-theme/publish.ts"
+
+[tasks."back-up-wordpress-database-and-files-offsite"]
+description = "Store an encrypted copy of a WordPress site and read it back"
+run = "node back-up-wordpress/back-up-offsite.ts"
+
+[tasks."restore-wordpress-database-and-files-beside-site"]
+description = "Put a stored copy of a WordPress site in a new folder beside the site"
+run = "node back-up-wordpress/restore-beside-site.ts"
+
+[tasks."serve-tag-manager-from-site-subdomain:deploy"]
+description = "Deploy the Tag Manager server of a site and wait until it answers; a person creates it with --create"
+raw = true
+run = "node serve-tag-manager-from-site-subdomain/deploy.ts"
+
+[tasks."serve-tag-manager-from-site-subdomain:name-worker"]
+description = "Tell the next steps of the job the name of the Worker of a domain"
+run = "node serve-tag-manager-from-site-subdomain/name-worker.ts"
+
+[tasks."use-shared-build-cache"]
+description = "Point the build tools of the job at the shared cache"
+run = "node use-shared-build-cache/use.ts"
+
+[tasks."prove-build-cache"]
+description = "Prove the rules of the shared build cache with the credentials of this job"
+run = "node use-shared-build-cache/prove.ts"
+
+[tasks."advance-branch-to-tested-commit"]
+description = "Move a branch forward to the commit that has just passed every test"
+run = "node advance-branch-to-tested-commit/advance.ts"
+
+[tasks."propose-updates-from-upstream"]
+description = "Open a pull request in each fork that is behind its upstream"
+run = "node propose-updates-from-upstream/propose.ts"

@@ -2,7 +2,9 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Failure, required, run, type RunOptions } from "./task.ts";
+import { required } from "./inputs.ts";
+import { run, type RunOptions } from "./run.ts";
+import { Failure } from "./task.ts";
 
 /** Quotes a value for the shell of the server: ssh has no other way to pass it. */
 export const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;

@@ -29,7 +29,7 @@ jobs:
       - id: cache
         uses: $/use-shared-build-cache
         with:
-          project: tests/bazel-project
+          project: use-shared-build-cache/bazel-project
       - env:
           PERMISSION: ${{ steps.cache.outputs.permission }}
         run: mise run prove-build-cache

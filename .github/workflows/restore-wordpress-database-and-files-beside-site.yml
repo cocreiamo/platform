@@ -1,5 +1,5 @@
 # Puts a stored copy of a WordPress site in a new folder of its hosting, outside the site, which is not touched.
-# A person then decides what to take from it: runbooks/wordpress-backup.md
+# A person then decides what to take from it: back-up-wordpress/runbook.md
 # It is called like back-up-wordpress-database-and-files-offsite.yml, with the day as well.
 name: Restore WordPress database and files beside the site
 

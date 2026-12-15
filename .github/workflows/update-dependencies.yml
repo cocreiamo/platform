@@ -1,4 +1,5 @@
-# Opens, once a week, the pull requests that update the dependencies of the projects that have a renovate.json.
+# Opens, once a week, the pull requests that update the dependencies of the projects. The rules are in
+# project/dependency-updates.json, for all of them: a project needs a renovate.json only for an exception of its own.
 # The token lasts one hour. Which repositories it reaches is in cocreiamo/credential-broker, .github/chainguard/renovate.sts.yaml.
 name: Update dependencies
 
@@ -33,4 +34,8 @@ jobs:
         env:
           RENOVATE_AUTODISCOVER: "true"
           RENOVATE_ONBOARDING: "false"
-          RENOVATE_REQUIRE_CONFIG: required
+          RENOVATE_REQUIRE_CONFIG: optional
+          RENOVATE_INHERIT_CONFIG: "true"
+          RENOVATE_INHERIT_CONFIG_STRICT: "true"
+          RENOVATE_INHERIT_CONFIG_REPO_NAME: "{{parentOrg}}/platform"
+          RENOVATE_INHERIT_CONFIG_FILE_NAME: project/dependency-updates.json
