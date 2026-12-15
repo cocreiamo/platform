@@ -31,7 +31,8 @@ ci:
     enabled: true
     behavior: upsert
 logs:
-  level: Warning
+  # Says whether the reviewed plan was found and is still true.
+  level: Info
 settings:
   telemetry:
     enabled: false
