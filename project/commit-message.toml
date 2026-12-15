@@ -4,3 +4,4 @@ subject_length = 100
 imperative_subject = false
 line_length = 0
 merge_commit = true
+allowed_types = ["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"]
