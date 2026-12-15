@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: project
+          path: request
           sparse-checkout: resources.yaml
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -69,7 +69,7 @@ jobs:
           scopes: resources-state-${{ env.ACCESS }} resources-${{ github.event.repository.name }}-${{ env.ACCESS }}
       - name: ${{ env.ACCESS == 'write' && 'Apply' || 'Plan' }}
         env:
-          PROJECT: ${{ github.workspace }}/project
+          PROJECT: ${{ github.workspace }}/request
           GITHUB_TOKEN: ${{ github.token }}
           ACTIONS_RUNTIME_TOKEN: ${{ steps.github.outputs.runtime-token }}
           ACTIONS_RESULTS_URL: ${{ steps.github.outputs.results-url }}
