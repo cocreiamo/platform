@@ -39,4 +39,4 @@ jobs:
     needs: [verify, use-the-cache]
     permissions:
       id-token: write
-    uses: cocreiamo/platform/.github/workflows/advance-branch-to-tested-commit.yml@5585e4716c8f4cc99b178a3cf642439d5b628b8b # v0.3.0
+    uses: cocreiamo/platform/.github/workflows/advance-branch-to-tested-commit.yml@d6326f51bc6aa0f12116c9dda73f1cae240462ce # v0.4.0
