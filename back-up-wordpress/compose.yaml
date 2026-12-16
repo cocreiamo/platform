@@ -23,10 +23,14 @@ services:
     user: ${COPY_OWNER}
     depends_on:
       database: { condition: service_healthy }
+    environment:
+      # The first colon keeps the settings of the image.
+      PHP_INI_SCAN_DIR: ":/tmp/php"
     volumes:
       - ${COPY}/files:/var/www/html
     # The settings of the hosting give way to those of here. The address is a number: `localhost` is also ::1, where nobody listens.
     # WordPress knows that there is no internet, so no page waits for an answer that cannot come.
+    # It also believes that a server in front of it speaks https, or a site that insists on it would send every visit away.
     command:
       - sh
       - -ec
@@ -36,12 +40,15 @@ services:
         set_to DB_USER root
         set_to DB_PASSWORD temporary
         set_to DB_NAME wordpress
-        set_to WP_HOME http://127.0.0.1:8080
-        set_to WP_SITEURL http://127.0.0.1:8080
+        set_to WP_HOME https://127.0.0.1:8080
+        set_to WP_SITEURL https://127.0.0.1:8080
         set_to WP_CACHE false --raw
         set_to WP_HTTP_BLOCK_EXTERNAL true --raw
         set_to DISABLE_WP_CRON true --raw
-        exec php -d memory_limit=512M "$$(command -v wp)" server --host=0.0.0.0 --port=8080
+        mkdir /tmp/php
+        echo "<?php \$$_SERVER['HTTPS'] = 'on';" > /tmp/php/https.php
+        printf 'memory_limit = 512M\nauto_prepend_file = /tmp/php/https.php\n' > /tmp/php/settings.ini
+        exec wp server --host=0.0.0.0 --port=8080
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/"]
       interval: 3s
