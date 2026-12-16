@@ -5,6 +5,7 @@
 //
 // It changes two things: the table `readers` of receive-browser-telemetry, which says which sites a person sees, and the
 // Access group that the policy of the dashboard lets in. Being in one only shows nothing.
+import { setTimeout as sleep } from "node:timers/promises";
 import { parse } from "yaml";
 import { Failure } from "../lib/task.ts";
 
@@ -33,14 +34,19 @@ export function readersOf(tenants: Record<string, string>, organization: string)
 }
 
 /** Brings Cloudflare in step with the list. Who leaves the list loses the sites first. */
-export async function share(readers: Reader[], account: string, token: string, send: typeof fetch = fetch): Promise<void> {
-    async function call<Result>(method: string, path: string, body?: object): Promise<Result> {
+export async function share(readers: Reader[], account: string, token: string, send: typeof fetch = fetch, pause = 3000): Promise<void> {
+    async function call<Result>(method: string, path: string, body?: object, attempts = 5): Promise<Result> {
         const response = await send(`https://api.cloudflare.com/client/v4/accounts/${account}/${path}`, {
             method,
             headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
             ...(body && { body: JSON.stringify(body) }),
         });
         const answer = (await response.json().catch(() => ({}))) as { success?: boolean; errors?: { message: string }[]; result: Result };
+        // Cloudflare takes a few seconds to honor a new token. What it refused, it did not do: asking again is safe.
+        if ([401, 403].includes(response.status) && attempts > 1) {
+            await sleep(pause);
+            return call(method, path, body, attempts - 1);
+        }
         if (!response.ok || !answer.success) throw new Failure(`Cloudflare refused ${method} ${path.split("?")[0]}: ${answer.errors?.map(({ message }) => message).join(", ") || response.status}`);
         return answer.result;
     }
