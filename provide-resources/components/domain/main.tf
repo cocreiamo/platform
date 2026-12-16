@@ -48,6 +48,12 @@ locals {
   ] }
 }
 
+locals {
+  declared = [for found in flatten(values(local.online)) : found.id]
+  undeclared = sort([for found in module.online.records : "${found.type} ${found.name}"
+  if !found.automatic && !startswith(found.comment, "Managed by ") && !contains(local.declared, found.id)])
+}
+
 module "online" {
   source = "./online"
   name   = var.name
@@ -85,5 +91,13 @@ resource "cloudflare_dns_record" "this" {
       condition     = !each.value.existing || length(local.online[each.key]) == 1
       error_message = "`existing: true` needs exactly one record ${each.value.type} ${each.value.fqdn} in Cloudflare; found ${length(local.online[each.key])}."
     }
+  }
+}
+
+# A warning on the plan, not an error: the record may be of somebody who has not declared it yet.
+check "every_record_is_declared" {
+  assert {
+    condition     = length(local.undeclared) == 0
+    error_message = "In Cloudflare, but in no resources.yaml: ${join(", ", local.undeclared)}."
   }
 }

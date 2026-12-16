@@ -42,7 +42,7 @@ run "refuses_a_record_of_another_repository" {
   }
   override_module {
     target  = module.online
-    outputs = { zone_id = "zone", records = [{ id = "1", name = "shop.example.com", type = "CNAME", content = "other.example.net", comment = "Managed by cocreiamo/other" }] }
+    outputs = { zone_id = "zone", records = [{ id = "1", name = "shop.example.com", type = "CNAME", content = "other.example.net", comment = "Managed by cocreiamo/other", automatic = false }] }
   }
   expect_failures = [cloudflare_dns_record.this["shop"]]
 }
@@ -54,7 +54,7 @@ run "refuses_a_record_made_by_hand_unless_told" {
   }
   override_module {
     target  = module.online
-    outputs = { zone_id = "zone", records = [{ id = "1", name = "shop.example.com", type = "CNAME", content = "shops.example.net", comment = "" }] }
+    outputs = { zone_id = "zone", records = [{ id = "1", name = "shop.example.com", type = "CNAME", content = "shops.example.net", comment = "", automatic = false }] }
   }
   expect_failures = [cloudflare_dns_record.this["shop"]]
 }
@@ -79,8 +79,9 @@ run "writes_the_mail_of_a_domain" {
   # One server more, made by hand for another reason, is not in the way.
   override_module {
     target  = module.online
-    outputs = { zone_id = "zone", records = [{ id = "1", name = "example.com", type = "MX", content = "mx3.example.net", comment = "" }] }
+    outputs = { zone_id = "zone", records = [{ id = "1", name = "example.com", type = "MX", content = "mx3.example.net", comment = "", automatic = false }] }
   }
+  expect_failures = [check.every_record_is_declared]
   assert {
     condition     = cloudflare_dns_record.this["mail"].priority == 1 && cloudflare_dns_record.this["spare"].priority == 5
     error_message = "Each server keeps its priority."
@@ -98,7 +99,18 @@ run "recognizes_a_long_text_written_in_pieces" {
   }
   override_module {
     target  = module.online
-    outputs = { zone_id = "zone", records = [{ id = "1", name = "key.example.com", type = "TXT", content = "\"first \" \"second\"", comment = "" }] }
+    outputs = { zone_id = "zone", records = [{ id = "1", name = "key.example.com", type = "TXT", content = "\"first \" \"second\"", comment = "", automatic = false }] }
   }
   expect_failures = [cloudflare_dns_record.this["key"]]
+}
+
+run "says_nothing_of_what_others_declare_or_cloudflare_writes" {
+  command = plan
+  override_module {
+    target = module.online
+    outputs = { zone_id = "zone", records = [
+      { id = "1", name = "example.com", type = "AAAA", content = "100::", comment = "", automatic = true },
+      { id = "2", name = "blog.example.com", type = "CNAME", content = "blogs.example.net", comment = "Managed by cocreiamo/blog", automatic = false },
+    ] }
+  }
 }

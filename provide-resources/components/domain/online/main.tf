@@ -30,5 +30,7 @@ output "records" {
     type    = record.type
     content = record.content
     comment = record.comment == null ? "" : record.comment
+    # Cloudflare writes it by itself, for example for the address of a Worker.
+    automatic = try(jsondecode(record.meta).read_only, false) == true
   }]
 }
