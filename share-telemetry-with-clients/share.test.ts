@@ -21,12 +21,12 @@ test("refuses a list that is wrong, or that would leave us out", () => {
 });
 
 /** A Cloudflare that answers from here and records what it was asked. */
-function cloudflare(groups: object[], refuse = "") {
+function cloudflare(groups: object[], refuse = "", times = Infinity) {
     const asked: { method: string; path: string; body?: { batch?: { sql: string; params?: string[] }[]; include?: object[] } }[] = [];
     const send = (async (url: string, init: RequestInit) => {
         const path = url.split("/accounts/account/")[1];
         asked.push({ method: init.method!, path, ...(init.body && { body: JSON.parse(String(init.body)) }) });
-        if (refuse && path.startsWith(refuse)) return Response.json({ success: false, errors: [{ message: "Not allowed" }] }, { status: 403 });
+        if (refuse && path.startsWith(refuse) && times-- > 0) return Response.json({ success: false, errors: [{ message: "Not allowed" }] }, { status: 403 });
         return Response.json({ success: true, result: path.startsWith("d1/database?") ? [{ uuid: "db", name: "browser-telemetry" }] : path.startsWith("access/groups?") ? groups : {} });
     }) as unknown as typeof fetch;
     return { asked, send };
@@ -52,6 +52,13 @@ test("makes the group the first time", async () => {
 
 test("stops at the first refusal and says why", async () => {
     const { asked, send } = cloudflare([], "d1/database/db");
-    await assert.rejects(share(readers, "account", "token", send), /refused POST .*Not allowed/);
+    await assert.rejects(share(readers, "account", "token", send, 0), /refused POST .*Not allowed/);
     assert.ok(!asked.some(({ path }) => path.startsWith("access")));
+});
+
+test("waits for a token that Cloudflare does not honor yet", async () => {
+    const { asked, send } = cloudflare([], "d1/database?", 2);
+    await share(readers, "account", "token", send, 0);
+    assert.equal(asked.filter(({ path }) => path.startsWith("d1/database?")).length, 3);
+    assert.equal(asked.at(-1)!.path, "access/groups");
 });
