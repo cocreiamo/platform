@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { quote, readAddress, sshSettings } from "../lib/website-hosting.ts";
-import { exportDatabase, isWhole, storageSettings } from "./wordpress-backup.ts";
+import { exportDatabase, isWhole, openStorage } from "./wordpress-backup.ts";
 
 test("a path reaches the server as it is, whatever it holds", () => {
     for (const path of ["/home/a b", "/it's", "/$(id)", '/"x";id', "/a\\b"]) {
@@ -33,13 +33,9 @@ test("tells a whole export from one cut short", () => {
     assert.equal(isWhole("INSERT INTO `wp_posts` VALUES (1,'-- Dump completed"), false);
     assert.equal(isWhole(""), false);
 });
-test("the copies go in the space the broker names", () => {
-    const settings = storageSettings({
-        WEBSITE_BACKUP_PASSWORD: "p", CLOUDFLARE_R2_ACCESS_KEY_ID: "a", CLOUDFLARE_R2_SECRET_ACCESS_KEY: "b", CLOUDFLARE_R2_SESSION_TOKEN: "c",
-        CLOUDFLARE_R2_ENDPOINT: "https://x.example", CLOUDFLARE_R2_BUCKET: "website-backups", CLOUDFLARE_R2_PREFIX: "42/",
-    });
-    assert.equal(settings.RESTIC_REPOSITORY, "s3:https://x.example/website-backups/42");
-    assert.throws(() => storageSettings({ WEBSITE_BACKUP_PASSWORD: "p" }), /CLOUDFLARE_R2_ACCESS_KEY_ID/);
+test("the storage is the one the broker names", () => {
+    assert.throws(() => openStorage({ WEBSITE_BACKUP_PASSWORD: "p" }), /CLOUDFLARE_R2_ACCESS_KEY_ID/);
+    assert.throws(() => openStorage({}), /WEBSITE_BACKUP_PASSWORD/);
 });
 
 /** A site on a pretended server: ssh runs the command here, and mysqldump prints an export. restic and rsync are the real ones. */
@@ -66,9 +62,9 @@ function pretendSite(t: { after(body: () => void): void }) {
         const done = spawnSync(process.execPath, [join(import.meta.dirname, name)], {
             encoding: "utf8",
             env: {
-                PATH: `${programs}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: job, RESTIC_REPOSITORY: join(root, "copies"),
+                PATH: `${programs}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: job, WEBSITE_BACKUP_FOLDER: join(root, "copies"), GITHUB_OUTPUT: join(root, "output"),
                 GITHUB_REPOSITORY: "example/site", WEBSITE_ADDRESS: `ssh://site@example.com${site.replace(" ", "%20")}`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
-                WEBSITE_HOSTING_SSH_KEY: "the-private-key", WEBSITE_BACKUP_PASSWORD: "the-password", KEEP_DAILY: "30", KEEP_MONTHLY: "12", RESTORE_DAY: "latest", ...more,
+                WEBSITE_HOSTING_SSH_KEY: "the-private-key", WEBSITE_BACKUP_PASSWORD: "the-password", RESTORE_DAY: "latest", ...more,
             },
         });
         const output = done.stdout + done.stderr;
@@ -89,6 +85,8 @@ test("what is stored comes back the same, beside the site", (t) => {
         const { status, output } = backUp();
         assert.equal(status, 0, output);
     }
+    assert.equal(readFileSync(join(root, "output"), "utf8"), "new-archive=true\nnew-archive=false\n");
+    assert.equal(readdirSync(join(root, "copies")).length, 1, "one archive a month");
     const given = readFileSync(join(root, "arguments"), "utf8").split("\n");
     for (const argument of ["--host=127.0.0.1", "--port=3307", "--user=the DB_USER", "the DB_NAME"]) assert.ok(given.includes(argument), argument);
     assert.doesNotMatch(given.join(), /ecret/, "the password is not an argument");
@@ -105,7 +103,7 @@ test("what is stored comes back the same, beside the site", (t) => {
     assert.equal(readFileSync(join(site, "wp-config.php"), "utf8"), "changed after the copy");
 
     assert.equal(restore().status, 1, "an earlier restored copy is not overwritten");
-    assert.match(restore("2001-01-01").output, /No copy of the database for 2001-01-01/);
+    assert.match(restore("2001-01-01").output, /No copy for 2001-01-01\. Months with copies: \d{4}-\d{2}/);
 });
 test("an export cut short is a failure", (t) => {
     const { root, backUp } = pretendSite(t);
@@ -120,4 +118,29 @@ test("a folder without WordPress is a failure", (t) => {
     const { status, output } = backUp();
     assert.equal(status, 1);
     assert.match(output, /holds no wp-config\.php/);
+});
+test("only adds to what is stored, and leaves no lock in it", (t) => {
+    const { root, site, backUp } = pretendSite(t);
+    assert.equal(backUp().status, 0);
+    const archive = join(root, "copies", readdirSync(join(root, "copies"))[0]!);
+    const stored = () => readdirSync(archive, { recursive: true, withFileTypes: true }).filter((each) => each.isFile()).map((each) => join(each.parentPath, each.name)).sort();
+    const first = stored();
+    const times = first.map((path) => statSync(path).mtimeMs);
+    writeFileSync(join(site, "wp-content/uploads/another.jpg"), "another");
+    assert.equal(backUp().status, 0);
+    const second = stored();
+    assert.ok(second.length > first.length);
+    assert.deepEqual(first.filter((path) => !second.includes(path)), []);
+    assert.deepEqual(first.map((path) => statSync(path).mtimeMs), times);
+    assert.ok(!second.some((path) => path.includes("/locks/")));
+});
+test("an archive whose first upload was cut short is left alone, and another begins", (t) => {
+    const { root, backUp, restore } = pretendSite(t);
+    const broken = join(root, "copies", `${new Date().toISOString().slice(0, 7)}-01T0000`);
+    mkdirSync(join(broken, "keys"), { recursive: true });
+    writeFileSync(join(broken, "keys/old"), "a key without its archive");
+    const { status, output } = backUp();
+    assert.equal(status, 0, output);
+    assert.equal(readdirSync(join(root, "copies")).length, 2);
+    assert.equal(restore().status, 0);
 });
