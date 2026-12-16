@@ -37,7 +37,9 @@ export function stackOf(text: string, project: Project): object {
     }
     // Nothing is planned from a file that is missing, empty or wrong: to OpenTofu it would look like "delete everything".
     if (problems.length > 0) throw new Failure(`resources.yaml is not right:\n${problems.map((each) => `  - ${each}`).join("\n")}`);
-    const { version: _, ...components } = request as Record<string, object>;
+    const { domain, telemetry } = request as { domain: { name: string }; telemetry?: object };
+    // Telemetry is always there, on or off: taking it out of the file takes it away, and the pull request shows it.
+    const components = { domain, telemetry: { name: domain.name, enabled: telemetry !== undefined } };
     return {
         terraform: {
             backend_type: "s3",

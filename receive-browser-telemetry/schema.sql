@@ -11,3 +11,9 @@ CREATE TABLE IF NOT EXISTS records (
 );
 CREATE INDEX IF NOT EXISTS records_by_site ON records (site, kind, time);
 CREATE INDEX IF NOT EXISTS records_by_time ON records (time);
+-- Who may see which site, as example.com, or "*" for all. Nobody sees a site by default.
+CREATE TABLE IF NOT EXISTS readers (
+    email TEXT NOT NULL,
+    site TEXT NOT NULL,
+    PRIMARY KEY (email, site)
+);

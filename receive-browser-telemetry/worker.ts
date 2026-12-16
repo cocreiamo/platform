@@ -1,9 +1,12 @@
 // Receives how fast the pages of a site are and which errors they have, and shows it to who may see it.
 //   faro.<domain>/faro.js   the script of the site, a file beside this Worker
 //   faro.<domain>/collect   open to every browser: it only takes
-//   faro.<domain>/dashboard behind Cloudflare Access: it only shows
+// On one host only, DASHBOARD, behind Cloudflare Access:
+//   /dashboard              the sites that the person may see
+//   /dashboard/<domain>     one of them
+// A project gets its host with `telemetry: {}` in its resources.yaml: no site is named here.
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { page, type Fault, type Speed } from "./page.ts";
+import { choice, page, type Fault, type Speed } from "./page.ts";
 import { recordsOf } from "./records.ts";
 
 interface Env {
@@ -12,6 +15,8 @@ interface Env {
     /** https://<team>.cloudflareaccess.com, and the tag of the Access application. */
     ACCESS_TEAM: string;
     ACCESS_APPLICATION: string;
+    /** The host that shows; the others only take. */
+    DASHBOARD: string;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -42,20 +47,43 @@ async function collect(request: Request, env: Env, site: string): Promise<Respon
 }
 
 /** Access stops strangers before this Worker; checked again here, so that a wrong setting there shows nothing. */
-async function mayRead(request: Request, env: Env): Promise<boolean> {
+async function reader(request: Request, env: Env): Promise<string | undefined> {
     const token = request.headers.get("Cf-Access-Jwt-Assertion");
-    if (!token || !env.ACCESS_TEAM || !env.ACCESS_APPLICATION) return false;
+    if (!token || !env.ACCESS_TEAM || !env.ACCESS_APPLICATION) return undefined;
     try {
-        await jwtVerify(token, createRemoteJWKSet(new URL(`${env.ACCESS_TEAM}/cdn-cgi/access/certs`)), { issuer: env.ACCESS_TEAM, audience: env.ACCESS_APPLICATION });
-        return true;
+        const { payload } = await jwtVerify(token, createRemoteJWKSet(new URL(`${env.ACCESS_TEAM}/cdn-cgi/access/certs`)), { issuer: env.ACCESS_TEAM, audience: env.ACCESS_APPLICATION });
+        return typeof payload.email === "string" ? payload.email.toLowerCase() : undefined;
     } catch {
-        return false;
+        return undefined;
     }
 }
 
-async function show(url: URL, env: Env, site: string): Promise<Response> {
+/** The sites of a person: those given to it in the table `readers`, or all of them with "*". Nobody sees a site by default. */
+async function sitesOf(email: string, env: Env): Promise<string[]> {
+    const { results } = await env.RECORDS.prepare(`SELECT DISTINCT records.site AS site FROM records JOIN readers ON readers.site = '*' OR 'https://' || readers.site = records.site
+        WHERE readers.email = ? ORDER BY site`).bind(email).run<{ site: string }>();
+    return results.map(({ site }) => new URL(site).hostname);
+}
+
+const html = (text: string, status = 200) => new Response(text, {
+    status,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", "Referrer-Policy": "no-referrer" },
+});
+
+async function dashboard(request: Request, url: URL, env: Env): Promise<Response> {
+    const email = await reader(request, env);
+    if (!email) return new Response("Accesso riservato", { status: 403 });
+    const sites = await sitesOf(email, env);
+    const asked = url.pathname.slice("/dashboard/".length);
+    if (!asked) return html(choice(sites));
+    // The same answer for a site of others and for one that is not there.
+    return sites.includes(asked) ? show(url, env, asked, sites) : new Response("Sito non trovato", { status: 404 });
+}
+
+async function show(url: URL, env: Env, name: string, sites: string[]): Promise<Response> {
     const days = Math.min(Math.max(Number.parseInt(url.searchParams.get("giorni") ?? "7", 10) || 7, 1), KEPT_DAYS);
     const since = Date.now() - days * DAY;
+    const site = `https://${name}`;
     const [speeds, faults] = await env.RECORDS.batch([
         // The 75th percentile, as Google measures it.
         env.RECORDS.prepare(`SELECT page, name, visits, value FROM (SELECT page, name, value, row_number() OVER (PARTITION BY page, name ORDER BY value) AS place, count(*) OVER (PARTITION BY page, name) AS visits
@@ -63,9 +91,7 @@ async function show(url: URL, env: Env, site: string): Promise<Response> {
         env.RECORDS.prepare(`SELECT page, name, place, group_concat(DISTINCT browser) AS browsers, count(*) AS times, max(time) AS last
             FROM records WHERE site = ? AND kind = 'error' AND time > ? GROUP BY page, name, place ORDER BY last DESC LIMIT 200`).bind(site, since),
     ]);
-    return new Response(page(new URL(site).hostname, days, (speeds?.results ?? []) as unknown as Speed[], (faults?.results ?? []) as unknown as Fault[]), {
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", "Referrer-Policy": "no-referrer" },
-    });
+    return html(page(name, sites, days, (speeds?.results ?? []) as unknown as Speed[], (faults?.results ?? []) as unknown as Fault[]));
 }
 
 export default {
@@ -73,9 +99,9 @@ export default {
         const url = new URL(request.url);
         const site = `https://${url.hostname.replace(/^faro\./, "")}`;
         if (url.pathname === "/collect") return collect(request, env, site);
+        if (url.host !== env.DASHBOARD) return new Response(null, { status: 404 });
         if (url.pathname === "/") return Response.redirect(`${url.origin}/dashboard`, 302);
-        if (url.pathname !== "/dashboard") return new Response(null, { status: 404 });
-        return (await mayRead(request, env)) ? show(url, env, site) : new Response("Accesso riservato", { status: 403 });
+        return /^\/dashboard(\/|$)/.test(url.pathname) ? dashboard(request, url, env) : new Response(null, { status: 404 });
     },
     async scheduled(_, env) {
         await env.RECORDS.prepare("DELETE FROM records WHERE time < ?").bind(Date.now() - KEPT_DAYS * DAY).run();
