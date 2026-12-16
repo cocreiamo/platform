@@ -1,0 +1,59 @@
+# Lets the people of each client see the telemetry of its own sites, and takes it from those no longer listed.
+# The lists are the files in tenants/ of the repository that calls: `domains` and `people`.
+#
+#   on:
+#     push: { branches: [main], paths: ["tenants/**"] }
+#   jobs:
+#     share:
+#       permissions: { contents: read, id-token: write }
+#       uses: cocreiamo/platform/.github/workflows/share-telemetry-with-clients.yml@<commit> # <version>
+#
+# The credential reaches the groups of Access, not its applications nor its policies: a mistake here locks nobody out
+# of Cloudflare. One policy of the dashboard lets the group telemetry-readers in: a person made it once.
+name: Share telemetry with clients
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  share:
+    name: Share
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: share-telemetry-with-clients
+      cancel-in-progress: false
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: request
+          sparse-checkout: tenants
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          install_args: node
+          cache: false
+      - run: mise run setup
+      # Asked last: nothing is installed while the token exists.
+      - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://credential-broker.cocreiamo.workers.dev
+          scopes: telemetry-readers-write
+      - name: Share
+        env:
+          TENANTS: ${{ github.workspace }}/request/tenants
+          ORGANIZATION: ${{ github.repository_owner }}
+        run: mise run share-telemetry-with-clients

@@ -64,6 +64,10 @@ run = "node serve-tag-manager-from-site-subdomain/name-worker.ts"
 description = "Plan (ACCESS=read) or apply (ACCESS=write) what the resources.yaml of a project asks for"
 run = "mise exec --cd provide-resources -- node provide.ts"
 
+[tasks."share-telemetry-with-clients"]
+description = "Let the people of each client see the telemetry of its own sites"
+run = "node share-telemetry-with-clients/run.ts"
+
 [tasks."use-shared-build-cache"]
 description = "Point the build tools of the job at the shared cache"
 run = "node use-shared-build-cache/use.ts"
