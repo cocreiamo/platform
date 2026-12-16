@@ -25,7 +25,8 @@ services:
       database: { condition: service_healthy }
     volumes:
       - ${COPY}/files:/var/www/html
-    # The settings of the hosting give way to those of here.
+    # The settings of the hosting give way to those of here. The address is a number: `localhost` is also ::1, where nobody listens.
+    # WordPress knows that there is no internet, so no page waits for an answer that cannot come.
     command:
       - sh
       - -ec
@@ -35,12 +36,14 @@ services:
         set_to DB_USER root
         set_to DB_PASSWORD temporary
         set_to DB_NAME wordpress
-        set_to WP_HOME http://localhost:8080
-        set_to WP_SITEURL http://localhost:8080
+        set_to WP_HOME http://127.0.0.1:8080
+        set_to WP_SITEURL http://127.0.0.1:8080
         set_to WP_CACHE false --raw
+        set_to WP_HTTP_BLOCK_EXTERNAL true --raw
+        set_to DISABLE_WP_CRON true --raw
         exec php -d memory_limit=512M "$$(command -v wp)" server --host=0.0.0.0 --port=8080
     healthcheck:
-      test: [CMD, wget, -q, -O, /dev/null, "http://localhost:8080/"]
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/"]
       interval: 3s
       start_period: 2m
       timeout: 60s

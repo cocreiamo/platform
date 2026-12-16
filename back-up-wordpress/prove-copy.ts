@@ -23,12 +23,13 @@ await task(async () => {
         await step("Look at the site", () => {
             const pages = Number(inSite("wp", "post", "list", "--post_type=any", "--post_status=publish", "--format=count", "--skip-plugins", "--skip-themes"));
             if (!(pages > 0)) throw new Failure("The restored database has no published page");
-            if (!/<\/html>/i.test(inSite("wget", "-q", "-O", "-", "http://localhost:8080/"))) throw new Failure("The restored site does not show its home page");
+            if (!/<\/html>/i.test(inSite("wget", "-q", "-O", "-", "http://127.0.0.1:8080/"))) throw new Failure("The restored site does not show its home page");
             console.log(`The copy works: ${pages} published pages, and the home page opens`);
         });
     } catch (error) {
         // What the programs say, for who has to look.
         compose(["logs", "--tail", "60"], { accept: [0, 1] });
+        compose(["exec", "--no-TTY", "website", "wget", "-S", "-O", "/dev/null", "http://127.0.0.1:8080/"], { accept: [0, 1] });
         throw error;
     }
 });
