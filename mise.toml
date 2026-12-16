@@ -39,6 +39,10 @@ run = [
 description = "Publish the files in publish-static-site/site as the Worker of the site"
 run = "node publish-static-site/publish.ts"
 
+[tasks."publish-status-page"]
+description = "Publish the built status page and its checker, from publish-status-page/site"
+run = "node publish-status-page/publish.ts"
+
 [tasks."publish-wordpress-theme"]
 description = "Publish the built theme of a WordPress site, and put the previous one back if the site stops answering"
 run = "node publish-wordpress-theme/publish.ts"
@@ -84,7 +88,7 @@ run = "node advance-branch-to-tested-commit/advance.ts"
 description = "Open a pull request in each fork that is behind its upstream"
 run = "node propose-updates-from-upstream/propose.ts"
 
-# A person calls this one, signed in with `wrangler login`.
+# publish-browser-telemetry.yml calls this one. A person can too, signed in with `wrangler login`.
 [tasks."receive-browser-telemetry:deploy"]
 description = "Deploy the service that receives the speed and the errors of our sites and shows them behind Access"
 raw = true

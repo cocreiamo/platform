@@ -1,0 +1,14 @@
+{
+  // Visits the sites every minute and sends the alerts. The address of the alerts is a secret of this Worker.
+  "name": "status-page-checker",
+  "main": "site/checker/index.js",
+  "compatibility_date": "2025-04-02",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "no_bundle": true,
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "REMOTE_CHECKER_DO", "class_name": "RemoteChecker" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RemoteChecker"] }],
+  "d1_databases": [{ "binding": "UPTIMEFLARE_D1", "database_name": "status-page" }]
+}
