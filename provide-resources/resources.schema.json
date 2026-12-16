@@ -3,10 +3,14 @@
   "title": "resources.yaml: what a project needs",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version"],
-  "minProperties": 2,
+  "required": ["version", "domain"],
   "properties": {
     "version": { "const": 1 },
+    "telemetry": {
+      "description": "Receives the speed and the errors of the site at faro.<domain>. There is nothing to choose: write {}.",
+      "type": "object",
+      "additionalProperties": false
+    },
     "domain": {
       "description": "The DNS records of a domain of the client.",
       "type": "object",

@@ -19,9 +19,9 @@ function service({ mayWrite = true } = {}) {
     const env = {
         RECORDS: { prepare, batch: (all: { run(): Promise<unknown> }[]) => Promise.all(all.map((each) => each.run())) },
         SENDERS: { limit: async () => ({ success: mayWrite }) },
-        ACCESS_TEAM: "https://team.example", ACCESS_APPLICATION: "this-application",
+        ACCESS_TEAM: "https://team.example", ACCESS_APPLICATION: "this-application", DASHBOARD: "faro.example.com",
     };
-    const call = (path: string, init?: RequestInit) => (worker as unknown as { fetch(request: Request, env: unknown): Promise<Response> }).fetch(new Request(`https://faro.example.com${path}`, init), env);
+    const call = (path: string, init?: RequestInit, host = "faro.example.com") => (worker as unknown as { fetch(request: Request, env: unknown): Promise<Response> }).fetch(new Request(`https://${host}${path}`, init), env);
     const send = (body: string, origin = SITE) => call("/collect", { method: "POST", body, headers: { Origin: origin, "Content-Length": String(body.length) } });
     return { database, env, call, send, rows: () => database.prepare("SELECT * FROM records").all() };
 }
@@ -57,13 +57,14 @@ test("takes only from its own site, in small pieces and not too often", async ()
     assert.equal(rows().length, 1);
 });
 test("shows the page only to who Access let in", async (t) => {
-    const { call, send, env } = service();
+    const { call, send, env, database } = service();
+    database.exec("INSERT INTO readers VALUES ('all@example.net', '*'), ('client@example.net', 'example.com'), ('other@example.net', 'other.example')");
     for (const value of [100, 200, 300, 4000]) await send(JSON.stringify(visit(lcp(value))));
     await send(JSON.stringify(visit({ exceptions: [{ type: "TypeError" }] })));
     const { publicKey, privateKey } = await generateKeyPair("RS256");
     t.mock.method(globalThis, "fetch", async () => Response.json({ keys: [{ ...(await exportJWK(publicKey)), kid: "1", alg: "RS256" }] }));
-    const token = (audience: string) => new SignJWT({}).setProtectedHeader({ alg: "RS256", kid: "1" }).setIssuer(env.ACCESS_TEAM).setAudience(audience).setExpirationTime("1m").sign(privateKey);
-    const open = async (given?: string) => call("/dashboard", given ? { headers: { "Cf-Access-Jwt-Assertion": given } } : {});
+    const token = (audience: string, email = "all@example.net") => new SignJWT({ email }).setProtectedHeader({ alg: "RS256", kid: "1" }).setIssuer(env.ACCESS_TEAM).setAudience(audience).setExpirationTime("1m").sign(privateKey);
+    const open = async (given?: string, path = "/dashboard/example.com", host?: string) => call(path, given ? { headers: { "Cf-Access-Jwt-Assertion": given } } : {}, host);
     assert.equal((await open()).status, 403);
     assert.equal((await open("made.up.token")).status, 403);
     assert.equal((await open(await token("another-application"))).status, 403);
@@ -72,6 +73,14 @@ test("shows the page only to who Access let in", async (t) => {
     const text = await answer.text();
     assert.match(text, /\/about\/.*300 ms/s, "three visits out of four");
     assert.match(text, /TypeError/);
+    assert.equal((await open(await token("this-application", "Client@example.net"))).status, 200, "a client sees its own site");
+    for (const email of ["other@example.net", "stranger@example.net"]) {
+        const own = await token("this-application", email);
+        assert.equal((await open(own)).status, 404, "and nobody the site of others");
+        assert.doesNotMatch(await (await open(own, "/dashboard")).text(), /example\.com/);
+    }
+    assert.match(await (await open(await token("this-application"), "/dashboard")).text(), /\/dashboard\/example\.com/);
+    assert.equal((await open(await token("this-application"), "/dashboard/example.com", "faro.other.example")).status, 404, "the other hosts only take");
     env.ACCESS_APPLICATION = "";
     assert.equal((await open(await token("this-application"))).status, 403, "without its settings it shows nothing");
 });
