@@ -1,7 +1,13 @@
 # Backup of a WordPress site
 
 Every night a job copies the database and the files of the site, encrypts them and stores them away from the hosting.
-It keeps one copy a day for 30 days and one a month for a year, and reads each new copy back before it trusts it.
+Each month has an archive of its own, which keeps a copy of every day for a year. Each new copy is read back before it is trusted.
+
+- **Nobody can change or delete a copy for 30 days**, not even the job that writes it: the bucket refuses. After a year the bucket lets it go.
+- **When a month begins, the copy is brought to life** on a machine of GitHub that lives for some minutes and has no way out to the
+  internet: database, WordPress, home page. The same happens at every run by hand. If it does not open, the run fails and GitHub writes.
+
+A person who asks to be forgotten stays in the copies until they expire: say so in the privacy notice of the site.
 
 | What | Where | If it is lost |
 | --- | --- | --- |
@@ -51,7 +57,7 @@ jobs:
       WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
 ```
 
-5. Run it once by hand, then restore that copy and look at it. A backup that nobody restored is a hope.
+5. Run it once by hand: it makes the copy and brings it to life. A backup that nobody restored is a hope.
 
 When a night fails, GitHub writes to the person who last changed the schedule.
 

@@ -14,6 +14,7 @@ includes = ["project/tasks"]
 bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"
+rclone = "1.73.5"
 
 [tasks."check:types"]
 description = "The TypeScript of the commands is correct"
@@ -50,6 +51,10 @@ run = "node publish-wordpress-theme/publish.ts"
 [tasks."back-up-wordpress-database-and-files-offsite"]
 description = "Store an encrypted copy of a WordPress site and read it back"
 run = "node back-up-wordpress/back-up-offsite.ts"
+
+[tasks."prove-wordpress-copy"]
+description = "Bring the latest copy of a WordPress site to life on this machine, and open its home page"
+run = "node back-up-wordpress/prove-copy.ts"
 
 [tasks."restore-wordpress-database-and-files-beside-site"]
 description = "Put a stored copy of a WordPress site in a new folder beside the site"
