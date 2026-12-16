@@ -40,8 +40,9 @@ export function openStorage(env: NodeJS.ProcessEnv): Storage {
     const rclone = (args: string[], options: RunOptions = {}) => run("rclone", args, { env: { RCLONE_CONFIG: "/dev/null", ...settings }, ...options });
     return {
         archives() {
+            // With the last slash rclone does not look for a file with the name of the space, which is outside of it and refused.
             // 3: the folder does not exist yet.
-            const { output } = rclone(["lsf", "--recursive", "--files-only", "--include", "/*/snapshots/*", rcloneAt], { capture: true, accept: [0, 3] });
+            const { output } = rclone(["lsf", "--recursive", "--files-only", "--include", "/*/snapshots/*", `${rcloneAt}/`], { capture: true, accept: [0, 3] });
             return [...new Set(output.split("\n").map((path) => path.split("/")[0] ?? ""))].filter((name) => /^\d{4}-\d{2}-\d{2}T\d{4}$/.test(name)).sort();
         },
         restic(archive, args, options = {}) {
@@ -50,10 +51,10 @@ export function openStorage(env: NodeJS.ProcessEnv): Storage {
             return run("restic", [...args, ...(typeof archive === "string" ? ["--no-lock"] : [])], { env: { RESTIC_PASSWORD, RESTIC_REPOSITORY: at, ...settings }, ...options });
         },
         fetch(archive, folder) {
-            rclone(["copy", `${rcloneAt}/${archive}`, folder]);
+            rclone(["copy", `${rcloneAt}/${archive}/`, folder]);
         },
         send(folder, archive) {
-            const copy = (...but: string[]) => rclone(["copy", "--ignore-existing", ...["/locks/**", ...but].flatMap((path) => ["--exclude", path]), folder, `${rcloneAt}/${archive}`]);
+            const copy = (...but: string[]) => rclone(["copy", "--ignore-existing", ...["/locks/**", ...but].flatMap((path) => ["--exclude", path]), folder, `${rcloneAt}/${archive}/`]);
             // The list of the copies goes last: a copy is there only when all its content is.
             copy("/snapshots/**");
             copy();
