@@ -14,7 +14,7 @@ includes = ["project/tasks"]
 bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"
-rclone = "1.73.5"
+rclone = "1.76.1"
 
 [tasks."check:types"]
 description = "The TypeScript of the commands is correct"
