@@ -10,5 +10,6 @@ import { Failure, task } from "../../lib/task.ts";
 await task(async () => {
     const [workflow, ...rest] = process.argv.slice(2);
     if (!workflow) throw new Failure("Name a workflow of copy.bara.sky: mise run copybara <workflow>");
-    run("java", ["-jar", await copybaraJar(), "migrate", "copy.bara.sky", workflow, ...rest]);
+    // 4: the copy already holds that version.
+    if (run("java", ["-jar", await copybaraJar(), "migrate", "copy.bara.sky", workflow, ...rest], { accept: [0, 4] }).status === 4) console.log("Nothing to copy: it is there already");
 });
