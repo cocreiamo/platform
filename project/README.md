@@ -28,6 +28,7 @@ With this and the six lines of `verify-project.yml` in its `ci.yml`, it has:
 | `mise run check` | Secrets in any commit, workflows, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
 | `mise run build` | What will be published | defines it |
 | `mise run test` | The tests | defines it |
+| `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
 | `mise run ci` | Those of the above that exist, in this order, as a pull request does | |
 
 The names are those of [Scripts to Rule Them All](https://github.com/github/scripts-to-rule-them-all). To replace an
@@ -37,3 +38,8 @@ inherited command, define one with the same name. A command with logic is a Type
 - **Pages** are measured with Lighthouse in every pull request when the project has a `lighthouserc.json` with its limits.
 - **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
   to add an exception.
+- **The code of others** is copied whole with [Copybara](https://github.com/google/copybara), pinned to a release in
+  `copy.bara.sky`, so that it can be read here and changes only when we choose. A `.copied` file lists the copied
+  folders, like a `.gitignore`: the secrets and workflows checks skip them, since that code is theirs. Every week a pull
+  request proposes the latest release of each copy, for the repositories in
+  `cocreiamo/credential-broker/.github/chainguard/propose-new-copies.sts.yaml`.

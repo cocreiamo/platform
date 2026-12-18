@@ -15,6 +15,7 @@ bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"
 rclone = "1.76.1"
+java = "temurin-25.0.5+8.0.LTS"
 
 [tasks."check:types"]
 description = "The TypeScript of the commands is correct"
@@ -92,6 +93,10 @@ run = "node advance-branch-to-tested-commit/advance.ts"
 [tasks."propose-updates-from-upstream"]
 description = "Open a pull request in each fork that is behind its upstream"
 run = "node propose-updates-from-upstream/propose.ts"
+
+[tasks."propose-new-copies"]
+description = "Open a pull request for each copy that Copybara keeps when it has a newer version"
+run = "node propose-new-copies/propose.ts"
 
 # publish-browser-telemetry.yml calls this one. A person can too, signed in with `wrangler login`.
 [tasks."receive-browser-telemetry:deploy"]

@@ -1,0 +1,45 @@
+# Opens, once a week, a pull request for each copy that Copybara keeps in our repositories when it has a newer
+# version: the latest release of the upstream, or the last commit of one of our repositories. The code stays as it
+# is until the pull request is merged, with a merge commit.
+# Which repositories: cocreiamo/credential-broker, .github/chainguard/propose-new-copies.sts.yaml.
+name: Propose new copies
+
+on:
+  schedule: [{ cron: "17 4 * * 1" }]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: propose-new-copies
+
+jobs:
+  propose:
+    name: Open the pull requests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: node java
+          cache: false
+      - id: token
+        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+        with:
+          domain: github-credential-broker.cocreiamo.workers.dev
+          scope: cocreiamo
+          identity: propose-new-copies
+      - env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: mise run propose-new-copies
