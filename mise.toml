@@ -16,6 +16,7 @@ bazelisk = "1.31.0"
 restic = "0.20.0"
 rclone = "1.76.1"
 java = "temurin-25.0.5+8.0.LTS"
+trivy = "0.77.0"
 
 [tasks."check:types"]
 description = "The TypeScript of the commands is correct"
@@ -81,6 +82,14 @@ run = "node share-telemetry-with-clients/run.ts"
 [tasks."analyze-code:find"]
 description = "Name the languages of a project that CodeQL reads, for verify-project.yml"
 run = "node analyze-code/find.ts"
+
+[tasks."release-project:prepare"]
+description = "Write the archive of the source at the tag and its SBOM, for release-project.yml"
+run = "node release-project/prepare.ts"
+
+[tasks."release-project:publish"]
+description = "Create the GitHub release of the tag with its files, signed in a public repository"
+run = "node release-project/publish.ts"
 
 [tasks."use-shared-build-cache"]
 description = "Point the build tools of the job at the shared cache"

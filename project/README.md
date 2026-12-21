@@ -37,6 +37,8 @@ inherited command, define one with the same name. A command with logic is a Type
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
 - **CodeQL** reads the code of a public project in every pull request and on main, in the languages it finds there
   (none, no job), leaving out what `.copied` lists. Its alerts are in the Security tab, and its check on the pull request.
+- **Releases** are made by pushing a `v1.2.3` tag, when the project calls `release-project.yml` (its header shows the
+  caller): the GitHub release holds the source and its SBOM, and in a public project a signed build provenance.
 - **Pages** are measured with Lighthouse in every pull request when the project has a `lighthouserc.json` with its limits.
 - **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
   to add an exception.
