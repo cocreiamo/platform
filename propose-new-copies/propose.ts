@@ -12,14 +12,21 @@ await task(async () => {
     const { GH_TOKEN } = required(["GH_TOKEN"]);
     const ask = github(GH_TOKEN);
     const jar = await copybaraJar();
-    // Git reads the token from the environment, so it is in no URL and no file.
+    // Git reads the token from the environment, so it is in no URL and no file. The committer is in git's configuration
+    // too: Copybara refuses to push unless `git config -l` shows user.name and user.email (GitDestination.java,
+    // verifyUserInfoConfigured), and a runner has neither.
     const basic = Buffer.from(`x-access-token:${GH_TOKEN}`).toString("base64");
+    const committer = { name: "Cocreiamo", email: "81918410+iambilotta@users.noreply.github.com" };
     const env = {
-        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_COUNT: "3",
         GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
         GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
-        GIT_COMMITTER_NAME: "Cocreiamo",
-        GIT_COMMITTER_EMAIL: "81918410+iambilotta@users.noreply.github.com",
+        GIT_CONFIG_KEY_1: "user.name",
+        GIT_CONFIG_VALUE_1: committer.name,
+        GIT_CONFIG_KEY_2: "user.email",
+        GIT_CONFIG_VALUE_2: committer.email,
+        GIT_COMMITTER_NAME: committer.name,
+        GIT_COMMITTER_EMAIL: committer.email,
     };
     const copy = (config: string, workflow: string, branch: string) => {
         const folder = mkdtempSync(join(tmpdir(), "copybara-"));
