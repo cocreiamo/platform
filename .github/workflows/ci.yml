@@ -11,6 +11,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      security-events: write
     uses: $/.github/workflows/verify-project.yml
 
   # A real job against the real cache: a pull request only reads, main writes and reads back.

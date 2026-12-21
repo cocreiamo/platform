@@ -78,6 +78,10 @@ run = "mise exec --cd provide-resources -- node provide.ts"
 description = "Let the people of each client see the telemetry of its own sites"
 run = "node share-telemetry-with-clients/run.ts"
 
+[tasks."analyze-code:find"]
+description = "Name the languages of a project that CodeQL reads, for verify-project.yml"
+run = "node analyze-code/find.ts"
+
 [tasks."use-shared-build-cache"]
 description = "Point the build tools of the job at the shared cache"
 run = "node use-shared-build-cache/use.ts"
