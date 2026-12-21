@@ -35,6 +35,9 @@ The names are those of [Scripts to Rule Them All](https://github.com/github/scri
 inherited command, define one with the same name. A command with logic is a TypeScript file in `mise-tasks/`.
 
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
+- **OpenSSF Scorecard** measures a public project every week and on main, and publishes the result on
+  [scorecard.dev](https://scorecard.dev) and in the Security tab. Its workflow cannot be called from here, so a project
+  keeps a copy of [`.github/workflows/scorecard.yml`](../.github/workflows/scorecard.yml), which cocreiamo/template brings.
 - **CodeQL** reads the code of a public project in every pull request and on main, in the languages it finds there
   (none, no job), leaving out what `.copied` lists. Its alerts are in the Security tab, and its check on the pull request.
 - **Pages** are measured with Lighthouse in every pull request when the project has a `lighthouserc.json` with its limits.
