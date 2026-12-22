@@ -68,3 +68,9 @@ inherited command, define one with the same name. A command with logic is a Type
   (`BAZELISK_VERIFY_SHA256`); and its tools as Bazel downloads pinned by sha256, never what the machine happens to have.
   Its `.bazelrc` holds only what is its own. A job that is not `verify` gets the same with the action
   `use-shared-build-cache` (see `ci.yml` here, job `use-the-cache`), which `use-shared-build-cache/bazel-project` proves.
+  A person's computer reads the same space, never writes it: once per project, `mise run build-cache:connect --account
+  <id>` takes from stdin a token of R2 issued to that person (Object Read on `build-cache`), keeps it in
+  `~/.config/cocreiamo/build-cache/`, readable by the person alone, runs bazel-remote as a service of the user on ports of
+  the project's own, and writes the config `build-cache-<repository>` in `~/.bazelrc`. The project's `.bazelrc` names it
+  (`common --config=build-cache-<repository>`) and defines it with a flag that changes nothing, so that CI and a computer
+  not connected run as before.
