@@ -1,0 +1,42 @@
+name: Release a project
+description: >-
+  prepare writes the archive of the source at the tag and its SBOM; publish creates the GitHub release with them, and
+  with the signature and provenance of a public repository. A project does not call it: release-project.yml does.
+inputs:
+  command:
+    description: prepare or publish
+    required: true
+  dry-run:
+    description: Prepare and name the files, without creating a release
+    default: "false"
+  bundle:
+    description: The Sigstore bundle of the provenance attestation, for publish in a public repository
+    default: ""
+outputs:
+  files:
+    description: The files that prepare wrote, as a pattern
+    value: ${{ steps.release.outputs.files }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PLATFORM: ${{ github.action_path }}/..
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
+      run: mise install --cd "$PLATFORM" node trivy
+    - id: release
+      shell: bash
+      env:
+        PLATFORM: ${{ github.action_path }}/..
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
+        MISE_TASK_RUN_AUTO_INSTALL: "false"
+        COMMAND: ${{ inputs.command }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        BUNDLE: ${{ inputs.bundle }}
+        REPOSITORY: ${{ github.repository }}
+        TAG: ${{ github.ref_name }}
+        PRIVATE: ${{ github.event.repository.private }}
+        PROJECT: ${{ github.workspace }}
+        OUT: ${{ runner.temp }}/release
+        GH_TOKEN: ${{ inputs.command == 'publish' && github.token || '' }}
+      run: mise run --cd "$PLATFORM" "release-project:$COMMAND"
