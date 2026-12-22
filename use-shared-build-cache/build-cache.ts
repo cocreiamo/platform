@@ -17,10 +17,15 @@ export function cacheSettings(env: Record<"CLOUDFLARE_R2_ACCESS_KEY_ID" | "CLOUD
 
 export const BAZEL_ADDRESS = "127.0.0.1:9092";
 
-/** Bazel cannot speak S3: bazel-remote, in the same job, stands between the two. The credentials stay out of the arguments. */
+/**
+ * Bazel cannot speak S3: bazel-remote, in the same job, stands between the two. The credentials stay out of the arguments.
+ * Its blobs are kept as they are (--storage_mode uncompressed), so that serve-build-cache/ hands them to a person's Bazel
+ * unchanged: in its default mode, zstd, a blob of the CAS is a file of its own format under cas.v2/
+ * (cache/s3proxy/s3proxy.go of bazel-remote 2.6.4, objectKeyV1 and objectKeyV2).
+ */
 export function bazelProxy(settings: ReturnType<typeof cacheSettings>, folder: string, grpc = BAZEL_ADDRESS, http = "127.0.0.1:9090") {
     return {
-        args: ["--dir", folder, "--max_size", "5", "--grpc_address", grpc, "--http_address", http, "--experimental_remote_asset_api"],
+        args: ["--dir", folder, "--max_size", "5", "--grpc_address", grpc, "--http_address", http, "--experimental_remote_asset_api", "--storage_mode", "uncompressed"],
         env: {
             BAZEL_REMOTE_S3_AUTH_METHOD: "access_key",
             BAZEL_REMOTE_S3_ENDPOINT: new URL(settings.AWS_ENDPOINT_URL_S3).host,
@@ -53,53 +58,39 @@ export const bazelSettings = [
 ].join("\n") + "\n";
 
 /**
- * A person's computer reaches the same space as CI, read only, with a key of R2 issued to that person (an API token of
- * Object Read on the bucket: https://developers.cloudflare.com/r2/api/tokens/). build-cache:connect runs bazel-remote
- * as a service of the user (systemd), one for each project, on a port of its own, and gives Bazel the settings below.
+ * A person's computer reads the same space as CI, never writes it, through serve-build-cache/: a Worker in front of the
+ * bucket that speaks Bazel's HTTP cache protocol (https://bazel.build/remote/caching#http-caching), behind Cloudflare
+ * Access. No key is kept: Bazel asks a credential helper (https://github.com/EngFlow/credential-helper-spec) for the
+ * token of Access of the person, which `cloudflared access login` made and which lasts the session of Access.
  */
-export interface Connection { owner: string; repository: string; id: number; account: string; bazelRemote: string }
+export const CACHE_HOST = "build-cache.cocreiamo.com";
+export const CACHE_URL = `https://${CACHE_HOST}`;
 
-/** The ports of a project on this computer: from its id, so that two projects never share one and nothing is kept. */
-export function portsOf(id: number): { grpc: number; http: number } {
-    const grpc = 20000 + (id % 20000) * 2;
-    return { grpc, http: grpc + 1 };
-}
+export interface Connection { owner: string; repository: string; id: number; helper: string }
 
 /** The name a project's .bazelrc gives the settings of its cache: its .bazelrc writes `common --config=<name>`. */
 export const configOf = (repository: string) => `build-cache-${repository}`;
 
-/** The file of systemd.exec(5) that gives bazel-remote the key; written with mode 0600, never shown. */
-export function environmentFile(connection: Connection, key: { id: string; secret: string }): string {
-    const settings = cacheSettings({
-        CLOUDFLARE_R2_ACCESS_KEY_ID: key.id, CLOUDFLARE_R2_SECRET_ACCESS_KEY: key.secret, CLOUDFLARE_R2_SESSION_TOKEN: "",
-        CLOUDFLARE_R2_ENDPOINT: `https://${connection.account}.r2.cloudflarestorage.com`, CLOUDFLARE_R2_BUCKET: "build-cache",
-        CLOUDFLARE_R2_PREFIX: `${connection.id}/`,
-    });
-    const { env } = bazelProxy(settings, "");
-    for (const [name, value] of Object.entries(env)) {
-        if (!/^[A-Za-z0-9._\/+=:-]*$/.test(value)) throw new Error(`${name}: a character systemd would read otherwise`);
-    }
-    return Object.entries(env).filter(([, value]) => value !== "").map(([name, value]) => `${name}=${value}\n`).join("");
-}
+/** Where a repository's space is: the Worker reads <id>/bazel/ of the bucket, as bazel-remote writes it in CI. */
+export const cacheUrlOf = (id: number) => `${CACHE_URL}/${id}`;
 
-/** The unit of systemd.service(5) that runs bazel-remote for one project; %h is the home folder. */
-export function serviceOf(connection: Connection): string {
-    const { grpc, http } = portsOf(connection.id);
-    const { args } = bazelProxy(cacheSettings({
-        CLOUDFLARE_R2_ACCESS_KEY_ID: "", CLOUDFLARE_R2_SECRET_ACCESS_KEY: "", CLOUDFLARE_R2_SESSION_TOKEN: "",
-        CLOUDFLARE_R2_ENDPOINT: "https://unused", CLOUDFLARE_R2_BUCKET: "", CLOUDFLARE_R2_PREFIX: "",
-    }), `%h/.cache/bazel-remote/${connection.id}`, `127.0.0.1:${grpc}`, `127.0.0.1:${http}`);
+/**
+ * The credential helper, a program of the spec's protocol: whatever it is asked, it answers with the header that Access
+ * reads from a program (cf-access-token: https://developers.cloudflare.com/cloudflare-one/tutorials/cli/).
+ * Without a session it answers no header and says why: Bazel then misses the cache and builds by itself.
+ */
+export function helperOf(cloudflared: string): string {
+    if (!/^\/[A-Za-z0-9._\/+-]+$/.test(cloudflared)) throw new Error(`${cloudflared}: not a plain absolute path`);
     return [
-        "[Unit]",
-        `Description=bazel-remote in front of the space of ${connection.owner}/${connection.repository} in the shared build cache, read only`,
-        "",
-        "[Service]",
-        `EnvironmentFile=%h/.config/cocreiamo/build-cache/${connection.id}.env`,
-        `ExecStart=${[connection.bazelRemote, ...args].join(" ")}`,
-        "Restart=on-failure",
-        "",
-        "[Install]",
-        "WantedBy=default.target",
+        "#!/bin/sh",
+        "# The token of Cloudflare Access for the build cache, as Bazel's credential helper (written by build-cache:connect).",
+        "cat >/dev/null",
+        `if token=$(${cloudflared} access token -app=${CACHE_URL} 2>/dev/null) && [ -n "$token" ]; then`,
+        `  printf '{"headers":{"cf-access-token":["%s"]}}\\n' "$token"`,
+        "else",
+        "  echo 'build cache: no session of Cloudflare Access; mise run build-cache:connect signs in again' >&2",
+        "  printf '{}\\n'",
+        "fi",
         "",
     ].join("\n");
 }
@@ -107,19 +98,19 @@ export function serviceOf(connection: Connection): string {
 /**
  * The settings of ~/.bazelrc for one project, between two marks so that connecting again replaces them. They live under
  * the project's config, which only its .bazelrc names: another project, and CI, never read them. Results come from the
- * cache and nothing is sent to it: only main writes (https://bazel.build/reference/command-line-reference#flag--remote_upload_local_results).
+ * cache and nothing is sent to it (https://bazel.build/reference/command-line-reference#flag--remote_upload_local_results);
+ * when the cache does not answer, Bazel builds by itself.
  */
 export function bazelrcOf(current: string, connection: Connection): string {
     const config = configOf(connection.repository);
     const begin = `# build-cache:connect ${connection.owner}/${connection.repository}`;
     const end = `# end of ${begin.slice(2)}`;
-    const { grpc } = portsOf(connection.id);
     const block = [
         begin,
-        `common:${config} --remote_cache=grpc://127.0.0.1:${grpc}`,
+        `common:${config} --remote_cache=${cacheUrlOf(connection.id)}`,
+        `common:${config} --credential_helper=${CACHE_HOST}=${connection.helper}`,
         `common:${config} --noremote_upload_local_results`,
-        `common:${config} --experimental_remote_downloader=grpc://127.0.0.1:${grpc}`,
-        `common:${config} --experimental_remote_downloader_local_fallback`,
+        `common:${config} --remote_local_fallback`,
         end,
     ].join("\n");
     const lines = current.split("\n");

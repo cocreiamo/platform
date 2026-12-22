@@ -23,7 +23,7 @@ trivy = "0.77.0"
 
 [tasks."check:types"]
 description = "The TypeScript of the commands is correct"
-run = ["npx tsc", "npx tsc -p serve-tag-manager-from-site-subdomain", "npx tsc -p receive-browser-telemetry", "npx tsc -p receive-browser-telemetry/tsconfig.worker.json"]
+run = ["npx tsc", "npx tsc -p serve-tag-manager-from-site-subdomain", "npx tsc -p receive-browser-telemetry", "npx tsc -p receive-browser-telemetry/tsconfig.worker.json", "npx tsc -p serve-build-cache"]
 
 [tasks.test]
 description = "Run the tests"
@@ -37,6 +37,8 @@ run = [
   "mise exec --cd provide-resources -- tofu -chdir=components/domain test",
   "mise exec --cd provide-resources -- tofu -chdir=components/telemetry init -backend=false -input=false",
   "mise exec --cd provide-resources -- tofu -chdir=components/telemetry test",
+  "mise exec --cd provide-resources -- tofu -chdir=../serve-build-cache/access init -backend=false -input=false",
+  "mise exec --cd provide-resources -- tofu -chdir=../serve-build-cache/access test",
 ]
 
 # The commands that the workflows call, each in the workflow or action of the same name.
@@ -119,3 +121,9 @@ run = "node propose-new-copies/propose.ts"
 description = "Deploy the service that receives the speed and the errors of our sites and shows them behind Access"
 raw = true
 run = "node receive-browser-telemetry/deploy.ts"
+
+# publish-build-cache.yml calls this one. A person can too, signed in with `wrangler login`: the first time, to create it.
+[tasks."serve-build-cache:deploy"]
+description = "Deploy the build cache for people: Bazel's HTTP cache, read only, on the bucket build-cache, behind Access"
+raw = true
+run = "node serve-build-cache/deploy.ts"
