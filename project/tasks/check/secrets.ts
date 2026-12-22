@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { copied } from "../../../lib/copied.ts";
 import { run } from "../../../lib/run.ts";
 import { task } from "../../../lib/task.ts";
+import { logOptions } from "../../secrets-scope.ts";
 
 await task(() => {
     let config = join(import.meta.dirname, "../../secrets.toml");
@@ -22,5 +23,5 @@ await task(() => {
         ].join("\n"));
         config = extended;
     }
-    run("gitleaks", ["git", "--no-banner", "--redact", "--config", config]);
+    run("gitleaks", ["git", "--no-banner", "--redact", "--config", config, `--log-opts=${logOptions(process.env.CI === "true")}`]);
 });
