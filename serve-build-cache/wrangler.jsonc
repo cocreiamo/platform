@@ -13,7 +13,9 @@
   // output `application` of access/ once applied; until then the Worker refuses everybody.
   "vars": {
     "ACCESS_TEAM": "https://cocreiamo.cloudflareaccess.com",
-    "ACCESS_APPLICATION": ""
+    // The tag (aud) of the Access application cache, made by hand on 22 Dec 2026 and imported by cocreiamo/organization,
+    // cloudflare/ (its output build_cache_application). Not a secret: every token of the application carries it.
+    "ACCESS_APPLICATION": "35c94d7dac922d517daa9fa2276ac28f7453d0101074af1068184f6604a87ae2" // gitleaks:allow
   },
   "observability": { "enabled": false }
 }
