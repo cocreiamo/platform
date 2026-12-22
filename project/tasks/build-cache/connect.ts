@@ -1,22 +1,20 @@
 #!/usr/bin/env node
-//MISE description="Once per person and project: Bazel on this computer reads the project's space of the shared build cache, as CI does"
-//MISE tools={"github:buchgr/bazel-remote"="2.6.4"}
-//USAGE flag "--account <id>" help="The Cloudflare account of the bucket build-cache: its R2 endpoint is https://<id>.r2.cloudflarestorage.com"
-// The key is a token of R2 issued to the person, Object Read only on the bucket build-cache
-// (https://developers.cloudflare.com/r2/api/tokens/). It is read from stdin, two lines: its Access Key ID, then its
-// Secret Access Key, as `pass show r2/build-cache | mise run build-cache:connect --account <id>`. It is kept in
-// ~/.config/cocreiamo/build-cache/<repository id>.env, readable by the person alone, and never shown.
-// bazel-remote runs as a service of the user (systemd); the project's .bazelrc names its settings with
-// `common --config=build-cache-<repository>`. To undo it: systemctl --user disable --now build-cache-<repository id>.
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+//MISE description="Once per person and project: Bazel on this computer reads the project's space of the shared build cache, as CI does, signed in with Cloudflare Access"
+//MISE tools={"aqua:cloudflare/cloudflared"="2026.12.2"}
+// Run it again when the session of Access has ended (24 hours): it signs in again in the browser.
+// The cache is served by serve-build-cache/ of the platform, read only, behind Cloudflare Access: no key is kept on this
+// computer. `cloudflared access login` keeps the token of the session in ~/.cloudflared; the credential helper written
+// here hands it to Bazel (https://github.com/EngFlow/credential-helper-spec). The project's .bazelrc names its settings
+// with `common --config=build-cache-<repository>`.
+// A computer connected before this version ran bazel-remote as a service of the user: it is stopped and removed.
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { bazelrcOf, configOf, environmentFile, portsOf, serviceOf } from "../../../use-shared-build-cache/build-cache.ts";
-import { required } from "../../../lib/inputs.ts";
+import { bazelrcOf, CACHE_URL, configOf, helperOf } from "../../../use-shared-build-cache/build-cache.ts";
 import { run } from "../../../lib/run.ts";
 import { Failure, task } from "../../../lib/task.ts";
 
-/** The program on PATH, by its full path: systemd starts it without mise. */
+/** The program on PATH, by its full path: Bazel starts the helper without mise. */
 function located(program: string): string {
     for (const folder of (process.env.PATH ?? "").split(delimiter)) {
         try {
@@ -27,30 +25,33 @@ function located(program: string): string {
     throw new Failure(`${program} is not installed`);
 }
 
-await task(() => {
-    const { usage_account: account } = required(["usage_account"], process.env, "Give --account");
-    if (!/^[a-f0-9]{32}$/.test(account)) throw new Failure("--account: the 32 hexadecimal characters of a Cloudflare account id");
-    const [id, secret] = readFileSync(0, "utf8").split("\n").map((line) => line.trim());
-    if (!id || !secret) throw new Failure("stdin: the Access Key ID, then the Secret Access Key, one per line");
-    const repository = JSON.parse(run("gh", ["api", "repos/{owner}/{repo}", "--jq", "{owner: .owner.login, repository: .name, id: .id}"], { capture: true }).output) as { owner: string; repository: string; id: number };
-    const connection = { ...repository, account, bazelRemote: located("bazel-remote") };
+/** The bazel-remote of the previous version, a systemd service of the user with a key of R2 beside it. */
+function removeOldService(id: number, config: string): void {
+    const unit = join(homedir(), ".config", "systemd", "user", `build-cache-${id}.service`);
+    if (existsSync(unit)) {
+        run("systemctl", ["--user", "disable", "--now", `build-cache-${id}.service`]);
+        rmSync(unit);
+        run("systemctl", ["--user", "daemon-reload"]);
+    }
+    rmSync(join(config, `${id}.env`), { force: true });
+    rmSync(join(homedir(), ".cache", "bazel-remote", String(id)), { recursive: true, force: true });
+}
 
+await task(() => {
+    const repository = JSON.parse(run("gh", ["api", "repos/{owner}/{repo}", "--jq", "{owner: .owner.login, repository: .name, id: .id}"], { capture: true }).output) as { owner: string; repository: string; id: number };
     const config = join(homedir(), ".config", "cocreiamo", "build-cache");
     mkdirSync(config, { recursive: true, mode: 0o700 });
-    const env = join(config, `${repository.id}.env`);
-    writeFileSync(env, environmentFile(connection, { id, secret }), { mode: 0o600 });
-    chmodSync(env, 0o600);
-    mkdirSync(join(homedir(), ".cache", "bazel-remote", String(repository.id)), { recursive: true });
-    const units = join(homedir(), ".config", "systemd", "user");
-    mkdirSync(units, { recursive: true });
-    const service = `build-cache-${repository.id}`;
-    writeFileSync(join(units, `${service}.service`), serviceOf(connection));
-    run("systemctl", ["--user", "daemon-reload"]);
-    run("systemctl", ["--user", "enable", "--now", `${service}.service`]);
-    run("systemctl", ["--user", "restart", `${service}.service`]);
+    removeOldService(repository.id, config);
 
+    // The browser opens on the sign-in of Access; the token stays in ~/.cloudflared until the session ends.
+    const cloudflared = located("cloudflared");
+    run("cloudflared", ["access", "login", CACHE_URL]);
+
+    const helper = join(config, "credential-helper");
+    writeFileSync(helper, helperOf(cloudflared));
+    chmodSync(helper, 0o755);
     const bazelrc = join(homedir(), ".bazelrc");
-    writeFileSync(bazelrc, bazelrcOf(existsSync(bazelrc) ? readFileSync(bazelrc, "utf8") : "", connection));
-    console.log(`bazel-remote listens on 127.0.0.1:${portsOf(repository.id).grpc} (systemctl --user status ${service});`
-        + ` ~/.bazelrc holds the config ${configOf(repository.repository)}, which the project's .bazelrc names.`);
+    writeFileSync(bazelrc, bazelrcOf(existsSync(bazelrc) ? readFileSync(bazelrc, "utf8") : "", { ...repository, helper }));
+    console.log(`~/.bazelrc holds the config ${configOf(repository.repository)}, which the project's .bazelrc names:`
+        + ` Bazel reads ${CACHE_URL}/${repository.id} with the session of Access, and builds by itself when it has ended.`);
 });
