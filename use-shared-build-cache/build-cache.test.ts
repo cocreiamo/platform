@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { bazelProxy, bazelrcOf, bazelSettings, CACHE_HOST, cacheSettings, configOf, helperOf } from "./build-cache.ts";
+import { bazelProxy, bazelrcOf, bazelSettings, CACHE_HOST, CACHE_URL, cacheSettings, cacheUrlOf, configOf, helperOf } from "./build-cache.ts";
 
 const settings = cacheSettings({
     CLOUDFLARE_R2_ACCESS_KEY_ID: "id",
@@ -37,9 +37,14 @@ test("CI keeps the blobs as they are, so that the Worker serves a person the sam
 
 const connection = { owner: "cocreiamo", repository: "anima", id: 1234567, helper: "/home/a/.config/cocreiamo/build-cache/credential-helper" };
 
+test("the cache of people is one host, and Bazel's space is under /bazel/", () => {
+    assert.equal(CACHE_HOST, "cache.cocreiamo.com");
+    assert.equal(CACHE_URL, "https://cache.cocreiamo.com");
+    assert.equal(cacheUrlOf(1234567), "https://cache.cocreiamo.com/bazel/1234567");
+});
 test("a computer reads the space of the project through the Worker, with the token of Access and no key", () => {
     const rc = bazelrcOf("", connection);
-    assert.match(rc, /^common:build-cache-anima --remote_cache=https:\/\/build-cache\.cocreiamo\.com\/1234567$/m);
+    assert.match(rc, /^common:build-cache-anima --remote_cache=https:\/\/cache\.cocreiamo\.com\/bazel\/1234567$/m);
     assert.ok(rc.split("\n").includes(`common:build-cache-anima --credential_helper=${CACHE_HOST}=/home/a/.config/cocreiamo/build-cache/credential-helper`));
     assert.match(rc, /^common:build-cache-anima --noremote_upload_local_results$/m);
     assert.match(rc, /^common:build-cache-anima --remote_local_fallback$/m);
@@ -48,7 +53,7 @@ test("a computer reads the space of the project through the Worker, with the tok
 test("the helper answers the header of Access, or none, and runs only the cloudflared it was given", () => {
     const helper = helperOf("/opt/cloudflared");
     assert.match(helper, /^#!\/bin\/sh\n/);
-    assert.match(helper, /\/opt\/cloudflared access token -app=https:\/\/build-cache\.cocreiamo\.com /);
+    assert.match(helper, /\/opt\/cloudflared access token -app=https:\/\/cache\.cocreiamo\.com /);
     assert.match(helper, /"cf-access-token"/);
     assert.match(helper, /printf '\{\}\\n'/);
     for (const wrong of ["cloudflared", "/opt/x; rm -rf ~", "/opt/$(id)", "/opt/a b"]) assert.throws(() => helperOf(wrong), wrong);
@@ -73,7 +78,7 @@ test("Bazel gets the token as a header when there is a session, and an empty ans
         const helper = join(folder, "helper");
         writeFileSync(helper, helperOf(fake));
         chmodSync(helper, 0o755);
-        const answer = spawnSync(helper, ["get"], { input: '{"uri":"https://build-cache.cocreiamo.com/1/ac/00"}', encoding: "utf8" });
+        const answer = spawnSync(helper, ["get"], { input: '{"uri":"https://cache.cocreiamo.com/bazel/1/ac/00"}', encoding: "utf8" });
         assert.equal(answer.status, 0);
         return JSON.parse(answer.stdout) as unknown;
     };

@@ -62,8 +62,9 @@ export const bazelSettings = [
  * bucket that speaks Bazel's HTTP cache protocol (https://bazel.build/remote/caching#http-caching), behind Cloudflare
  * Access. No key is kept: Bazel asks a credential helper (https://github.com/EngFlow/credential-helper-spec) for the
  * token of Access of the person, which `cloudflared access login` made and which lasts the session of Access.
+ * The host carries the caches for people, one namespace each by path: Bazel's is /bazel/.
  */
-export const CACHE_HOST = "build-cache.cocreiamo.com";
+export const CACHE_HOST = "cache.cocreiamo.com";
 export const CACHE_URL = `https://${CACHE_HOST}`;
 
 export interface Connection { owner: string; repository: string; id: number; helper: string }
@@ -71,8 +72,8 @@ export interface Connection { owner: string; repository: string; id: number; hel
 /** The name a project's .bazelrc gives the settings of its cache: its .bazelrc writes `common --config=<name>`. */
 export const configOf = (repository: string) => `build-cache-${repository}`;
 
-/** Where a repository's space is: the Worker reads <id>/bazel/ of the bucket, as bazel-remote writes it in CI. */
-export const cacheUrlOf = (id: number) => `${CACHE_URL}/${id}`;
+/** Where a repository's space is: /bazel/<id> of the host, which the Worker reads at <id>/bazel/ of the bucket, as bazel-remote writes it in CI. */
+export const cacheUrlOf = (id: number) => `${CACHE_URL}/bazel/${id}`;
 
 /**
  * The credential helper, a program of the spec's protocol: whatever it is asked, it answers with the header that Access

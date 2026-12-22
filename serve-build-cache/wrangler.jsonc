@@ -2,7 +2,10 @@
   "name": "build-cache",
   "main": "worker.ts",
   "compatibility_date": "2026-12-15",
-  // Its host, build-cache.cocreiamo.com, and the Access application in front of it are made by access/ (OpenTofu).
+  // Bazel's namespace of the host of the caches for people. The deploy makes the route itself, which needs the permission
+  // workers_routes on the zone (https://developers.cloudflare.com/workers/configuration/routing/routes/#set-up-a-route-in-the-wrangler-configuration-file).
+  // The record of the host and the Access application in front of it are access/ (OpenTofu).
+  "routes": [{ "pattern": "cache.cocreiamo.com/bazel/*", "zone_name": "cocreiamo.com" }],
   "workers_dev": false,
   "preview_urls": false,
   "r2_buckets": [{ "binding": "CACHE", "bucket_name": "build-cache" }],

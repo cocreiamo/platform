@@ -1,7 +1,9 @@
 // The shared build cache, read only, for the Bazel of a person: Bazel's HTTP cache protocol
-// (https://bazel.build/remote/caching#http-caching) on the bucket build-cache, behind Cloudflare Access.
-//   GET or HEAD /<repository id>/ac/<sha256>    a result of an action
-//   GET or HEAD /<repository id>/cas/<sha256>   a file, by the checksum of its content
+// (https://bazel.build/remote/caching#http-caching) on the bucket build-cache, behind Cloudflare Access. It answers the
+// namespace /bazel/ of cache.cocreiamo.com, the host of the caches for people (its route is in wrangler.jsonc):
+//   GET or HEAD /bazel/<repository id>/ac/<sha256>    a result of an action
+//   GET or HEAD /bazel/<repository id>/cas/<sha256>   a file, by the checksum of its content
+// Any other path is not found.
 // CI writes the bucket through bazel-remote (use-shared-build-cache/), under <repository id>/bazel/<ac|cas>/<first two>/<sha256>,
 // its blobs as they are (--storage_mode uncompressed). Everyone who passes Access reads every repository: the founder's choice.
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -13,7 +15,7 @@ interface Env {
     ACCESS_APPLICATION: string;
 }
 
-const PATH = /^\/(?<id>[1-9][0-9]{0,19})\/(?<kind>ac|cas)\/(?<hash>[a-f0-9]{64})$/;
+const PATH = /^\/bazel\/(?<id>[1-9][0-9]{0,19})\/(?<kind>ac|cas)\/(?<hash>[a-f0-9]{64})$/;
 
 /** Where bazel-remote keeps a blob in the bucket (objectKeyV1 of cache/s3proxy/s3proxy.go, bazel-remote 2.6.4). */
 export function keyOf(path: string): string | undefined {
