@@ -38,6 +38,9 @@ inherited command, define one with the same name. A command with logic is a Type
 - **OpenSSF Scorecard** measures a public project every week and on main, and publishes the result on
   [scorecard.dev](https://scorecard.dev) and in the Security tab. Its workflow cannot be called from here, so a project
   keeps a copy of [`.github/workflows/scorecard.yml`](../.github/workflows/scorecard.yml), which cocreiamo/template brings.
+- **Dependency review** fails a pull request of a public project that adds a dependency with a vulnerability of high
+  severity or more, or under a licence outside the list in `verify-project.yml`. A licence of others that a project
+  must accept by a recorded decision, such as the GPL of a theme, goes in its input `also-allow-licenses`.
 - **CodeQL** reads the code of a public project in every pull request and on main, in the languages it finds there
   (none, no job), leaving out what `.copied` lists. Its alerts are in the Security tab, and its check on the pull request.
 - **Releases** are made by pushing a `v1.2.3` tag, when the project calls `release-project.yml` (its header shows the
