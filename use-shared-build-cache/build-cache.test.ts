@@ -40,7 +40,7 @@ const connection = { owner: "cocreiamo", repository: "anima", id: 1234567, helpe
 test("a computer reads the space of the project through the Worker, with the token of Access and no key", () => {
     const rc = bazelrcOf("", connection);
     assert.match(rc, /^common:build-cache-anima --remote_cache=https:\/\/build-cache\.cocreiamo\.com\/1234567$/m);
-    assert.match(rc, new RegExp(`^common:build-cache-anima --credential_helper=${CACHE_HOST.replaceAll(".", "\\.")}=/home/a/\\.config/cocreiamo/build-cache/credential-helper$`, "m"));
+    assert.ok(rc.split("\n").includes(`common:build-cache-anima --credential_helper=${CACHE_HOST}=/home/a/.config/cocreiamo/build-cache/credential-helper`));
     assert.match(rc, /^common:build-cache-anima --noremote_upload_local_results$/m);
     assert.match(rc, /^common:build-cache-anima --remote_local_fallback$/m);
     assert.doesNotMatch(rc, /grpc|127\.0\.0\.1/);
