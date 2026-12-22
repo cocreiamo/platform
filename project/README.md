@@ -58,3 +58,13 @@ inherited command, define one with the same name. A command with logic is a Type
   folders, like a `.gitignore`: the secrets and workflows checks skip them, since that code is theirs. Every week a pull
   request proposes the latest release of each copy, for the repositories in
   `cocreiamo/credential-broker/.github/chainguard/propose-new-copies.sts.yaml`.
+- **Bazel** builds a project that has a `MODULE.bazel`. In CI, `verify-project.yml` starts
+  [bazel-remote](https://github.com/buchgr/bazel-remote) in the job, in front of the space of the repository in the shared
+  build cache, and appends to `~/.bazelrc` the settings of `bazelSettings` in `use-shared-build-cache/build-cache.ts`:
+  results come from the cache, every download is asked of the cache first by its checksum
+  ([Remote Asset API](https://github.com/bazelbuild/remote-apis/blob/main/build/bazel/remote/asset/v1/remote_asset.proto)),
+  with the internet as fallback, and `--lockfile_mode=error`. So a project commits its `MODULE.bazel.lock`, refreshed
+  by `bazel mod deps --lockfile_mode=update`; its `.bazelversion`, with the checksum of that Bazel in `.bazeliskrc`
+  (`BAZELISK_VERIFY_SHA256`); and its tools as Bazel downloads pinned by sha256, never what the machine happens to have.
+  Its `.bazelrc` holds only what is its own. A job that is not `verify` gets the same with the action
+  `use-shared-build-cache` (see `ci.yml` here, job `use-the-cache`), which `use-shared-build-cache/bazel-project` proves.

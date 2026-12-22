@@ -1,0 +1,2 @@
+# Bazelisk refuses a Bazel whose checksum differs: https://github.com/bazelbuild/bazelisk#ways-to-configure-bazelisk
+BAZELISK_VERIFY_SHA256=24f30faa845410547a4fdeaa8d083e2eb9e95438b996ca76a0102ff8ef171334

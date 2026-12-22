@@ -4,3 +4,11 @@ genrule(
     outs = ["probe.txt"],
     cmd = "echo $$PROBE > $@",
 )
+
+# Needs a download, which Bazel asks of the remote downloader (bazel-remote) before the internet.
+genrule(
+    name = "downloaded",
+    srcs = ["@downloaded//file"],
+    outs = ["downloaded.txt"],
+    cmd = "cp $< $@",
+)
