@@ -6,6 +6,9 @@ include = ["project/mise.toml"]
 
 [settings]
 experimental = true
+# mise.lock pins each tool to its download and checksum, for these platforms; check:tools keeps it whole.
+lockfile = true
+lockfile_platforms = ["linux-x64", "macos-arm64"]
 
 [task_config]
 includes = ["project/tasks"]

@@ -10,6 +10,8 @@ include = [
 
 [settings]
 experimental = true
+lockfile = true
+lockfile_platforms = ["linux-x64", "macos-arm64"]
 
 [task_config]
 includes = [
@@ -25,7 +27,7 @@ With this and the six lines of `verify-project.yml` in its `ci.yml` (its permiss
 | `mise run setup` | Prepares a fresh clone: the dependencies and the git hooks | |
 | `mise run update` | Refreshes the dependencies after a pull | replaces it when they are not in its root |
 | `mise run dev` | Starts it on your computer | defines it |
-| `mise run check` | Secrets in any commit, workflows, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
+| `mise run check` | Secrets in any commit, workflows, locked tools, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
 | `mise run build` | What will be published | defines it |
 | `mise run test` | The tests | defines it |
 | `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
@@ -34,6 +36,9 @@ With this and the six lines of `verify-project.yml` in its `ci.yml` (its permiss
 The names are those of [Scripts to Rule Them All](https://github.com/github/scripts-to-rule-them-all). To replace an
 inherited command, define one with the same name. A command with logic is a TypeScript file in `mise-tasks/`.
 
+- **Tools** are locked in `mise.lock`, its own and those inherited from here: each version with the address and the
+  checksum of its download, for Linux and macOS, so a download that changes no longer installs. `mise lock` writes it
+  (commit `.mise/locks` with it), and `check:tools` fails when it is missing or behind `mise.toml`.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
 - **OpenSSF Scorecard** measures a public project every week and on main, and publishes the result on
   [scorecard.dev](https://scorecard.dev) and in the Security tab. Its workflow cannot be called from here, so a project
