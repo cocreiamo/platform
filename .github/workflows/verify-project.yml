@@ -15,6 +15,11 @@
 # check, CodeQL, shows the new alerts. That check on every pull request is what OpenSSF Scorecard counts as SAST. A
 # private repository has no code scanning here, so the job is skipped there; the caller grants security-events all the same,
 # because GitHub refuses a called workflow that asks for more than its caller grants, even for a skipped job.
+#
+# On a pull request of a public project, Dependency review fails when it adds a dependency with a known vulnerability of
+# high or critical severity, or under a licence outside the list below: ours is all rights reserved, so we take the code
+# of others only under a licence that asks for no more than its notice. It reads the dependency graph of GitHub, and
+# needs no permission beyond contents: read. A private repository has no dependency review here, so the job is skipped.
 name: Verify project
 
 on:
@@ -22,6 +27,12 @@ on:
     inputs:
       built-files:
         description: The folder that `mise run ci` writes and a later job publishes, kept as the artifact 'site'
+        type: string
+        default: ""
+      also-allow-licenses:
+        description: >-
+          SPDX licences that this project may take beyond the list of Dependency review, comma-separated, each only by a
+          decision recorded in cocreiamo/knowledge, such as GPL-2.0-or-later for a theme built on a GPL theme
         type: string
         default: ""
 
@@ -102,3 +113,23 @@ jobs:
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}
+
+  dependencies:
+    name: Dependency review
+    if: ${{ github.event_name == 'pull_request' && !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # It compares the dependency graph of the base and of the head through the API: no checkout.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          # A tool that only builds or tests runs in our jobs too, with their tokens.
+          fail-on-scopes: runtime, development, unknown
+          # Permissive licences, those of fonts, data and texts that ask for attribution, and MPL-2.0, whose copyleft
+          # stays in the files of the library. No GPL, LGPL or AGPL: they would ask our code to take their licence.
+          allow-licenses: >-
+            0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, BSL-1.0, CC-BY-3.0, CC-BY-4.0, CC0-1.0, ISC,
+            MIT, MIT-0, MPL-2.0, OFL-1.1, Python-2.0, Unicode-3.0, Unicode-DFS-2016, Unlicense, Zlib${{ inputs.also-allow-licenses != '' && format(', {0}', inputs.also-allow-licenses) || '' }}
