@@ -71,7 +71,7 @@ inherited command, define one with the same name. A command with logic is a Type
   A person's computer reads the same space, never writes it, and keeps no key: once per project, `mise run
   build-cache:connect` signs the person in to Cloudflare Access (with Google, for 24 hours; run it again when the
   session ends), writes a credential helper that hands Bazel the token of that session, and writes the config
-  `build-cache-<repository>` in `~/.bazelrc`. Bazel then reads `https://build-cache.cocreiamo.com/<repository id>`, the
+  `build-cache-<repository>` in `~/.bazelrc`. Bazel then reads `https://cache.cocreiamo.com/bazel/<repository id>`, the
   Worker `serve-build-cache/`, Bazel's HTTP cache on the bucket, read only. Without a session Bazel misses the cache
   and builds by itself. Downloads come from the internet there, as the Remote Asset API is not served to people: the
   repository cache of the computer keeps them. The project's `.bazelrc` names the config

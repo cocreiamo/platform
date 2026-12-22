@@ -10,7 +10,7 @@
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { bazelrcOf, CACHE_URL, configOf, helperOf } from "../../../use-shared-build-cache/build-cache.ts";
+import { bazelrcOf, CACHE_URL, cacheUrlOf, configOf, helperOf } from "../../../use-shared-build-cache/build-cache.ts";
 import { run } from "../../../lib/run.ts";
 import { Failure, task } from "../../../lib/task.ts";
 
@@ -53,5 +53,5 @@ await task(() => {
     const bazelrc = join(homedir(), ".bazelrc");
     writeFileSync(bazelrc, bazelrcOf(existsSync(bazelrc) ? readFileSync(bazelrc, "utf8") : "", { ...repository, helper }));
     console.log(`~/.bazelrc holds the config ${configOf(repository.repository)}, which the project's .bazelrc names:`
-        + ` Bazel reads ${CACHE_URL}/${repository.id} with the session of Access, and builds by itself when it has ended.`);
+        + ` Bazel reads ${cacheUrlOf(repository.id)} with the session of Access, and builds by itself when it has ended.`);
 });
