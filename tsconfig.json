@@ -19,6 +19,8 @@
     "node_modules",
     "receive-browser-telemetry/browser.ts",
     "receive-browser-telemetry/worker.ts",
-    "receive-browser-telemetry/*.test.ts"
+    "receive-browser-telemetry/*.test.ts",
+    "serve-build-cache/worker.ts",
+    "serve-build-cache/*.test.ts"
   ]
 }
