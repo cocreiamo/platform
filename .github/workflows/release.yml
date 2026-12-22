@@ -1,0 +1,17 @@
+# Platform releases itself as every project does: a version tag, pushed by an administrator, makes a GitHub release
+# with the source, its SBOM and a signed provenance attestation (release-project.yml, which the tag carries).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    permissions:
+      contents: write # the release
+      id-token: write # the identity that Sigstore certifies
+      attestations: write # the attestation, kept by GitHub too
+    uses: $/.github/workflows/release-project.yml
