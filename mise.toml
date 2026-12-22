@@ -37,8 +37,6 @@ run = [
   "mise exec --cd provide-resources -- tofu -chdir=components/domain test",
   "mise exec --cd provide-resources -- tofu -chdir=components/telemetry init -backend=false -input=false",
   "mise exec --cd provide-resources -- tofu -chdir=components/telemetry test",
-  "mise exec --cd provide-resources -- tofu -chdir=../serve-build-cache/access init -backend=false -input=false",
-  "mise exec --cd provide-resources -- tofu -chdir=../serve-build-cache/access test",
 ]
 
 # The commands that the workflows call, each in the workflow or action of the same name.

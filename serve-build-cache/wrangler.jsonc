@@ -4,17 +4,17 @@
   "compatibility_date": "2026-12-15",
   // Bazel's namespace of the host of the caches for people. The deploy makes the route itself, which needs the permission
   // workers_routes on the zone (https://developers.cloudflare.com/workers/configuration/routing/routes/#set-up-a-route-in-the-wrangler-configuration-file).
-  // The record of the host and the Access application in front of it are access/ (OpenTofu).
+  // The record of the host and the Access application in front of it are made by hand (by-hand.yaml of cocreiamo/organization).
   "routes": [{ "pattern": "cache.cocreiamo.com/bazel/*", "zone_name": "cocreiamo.com" }],
   "workers_dev": false,
   "preview_urls": false,
   "r2_buckets": [{ "binding": "CACHE", "bucket_name": "build-cache" }],
-  // Both are public: Cloudflare shows them to anybody who opens the sign-in without being signed in. The tag is the
-  // output `application` of access/ once applied; until then the Worker refuses everybody.
+  // Both are public: Cloudflare shows them to anybody who opens the sign-in without being signed in. Without the tag the
+  // Worker refuses everybody.
   "vars": {
     "ACCESS_TEAM": "https://cocreiamo.cloudflareaccess.com",
-    // The tag (aud) of the Access application cache, made by hand on 22 Dec 2026 and imported by cocreiamo/organization,
-    // cloudflare/ (its output build_cache_application). Not a secret: every token of the application carries it.
+    // The tag (aud) of the Access application cache, made by hand on 22 Dec 2026: Additional settings > AUD tag in the
+    // dashboard. Not a secret: every token of the application carries it.
     "ACCESS_APPLICATION": "35c94d7dac922d517daa9fa2276ac28f7453d0101074af1068184f6604a87ae2" // gitleaks:allow
   },
   "observability": { "enabled": false }
