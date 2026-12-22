@@ -22,7 +22,10 @@ await task(async () => {
     if (aws("ls", bucket).status === 0) throw new Failure("The job could list the whole bucket");
 
     // Bazel: what it builds must reach the bucket, not only the proxy of this job.
-    run("bazelisk", ["build", `--action_env=PROBE=${GITHUB_SHA}`, "//:probe"], { cwd: "use-shared-build-cache/bazel-project" });
+    const project = { cwd: "use-shared-build-cache/bazel-project" };
+    // A download with no way around the cache: no repository cache of this machine, no fallback to the internet.
+    run("bazelisk", ["build", "--repository_cache=", "--noexperimental_remote_downloader_local_fallback", "//:downloaded"], project);
+    run("bazelisk", ["build", `--action_env=PROBE=${GITHUB_SHA}`, "//:probe"], project);
     if (!wrote) return;
     for (let attempt = 0; attempt < 15; attempt++) {
         if (aws("ls", "--recursive", `${ours}bazel/`).output.includes("/ac")) return console.log("Bazel saved its work in the shared cache");

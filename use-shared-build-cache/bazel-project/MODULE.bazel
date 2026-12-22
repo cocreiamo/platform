@@ -1,1 +1,10 @@
 module(name = "probe")
+
+# A small file fetched by its checksum: the proof that downloads go through the shared cache too.
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+http_file(
+    name = "downloaded",
+    sha256 = "127047075a36805e92be247d80cf582d0af324cc8f10bbaea2ac81d5e2e4badd",
+    url = "https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-linux-x86_64.sha256",
+)
