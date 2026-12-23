@@ -5,14 +5,14 @@
 #
 #   jobs:
 #     test: ...
-#     advance:
+#     promote:
 #       if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
 #       needs: [test] # every job that must pass
 #       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/advance-branch-to-tested-commit.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/promote.yml@<commit> # <version>
 #
 # Let only the GitHub App cocreiamo-credentials update the branch, with a ruleset.
-name: Advance a branch to the tested commit
+name: Promote
 
 on:
   workflow_call:
@@ -25,14 +25,14 @@ on:
 permissions: {}
 
 jobs:
-  advance:
-    name: Advance the branch
+  promote:
+    name: Promote
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       id-token: write
     concurrency:
-      group: advance-${{ github.repository }}-${{ inputs.branch }}
+      group: promote-${{ github.repository }}-${{ inputs.branch }}
       cancel-in-progress: false
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -42,9 +42,8 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node
           cache: false
       - id: token
@@ -52,7 +51,7 @@ jobs:
         with:
           domain: github-credential-broker.cocreiamo.workers.dev
           scope: cocreiamo
-          identity: advance-branch-to-tested-commit
+          identity: promote
       - env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           BRANCH: ${{ inputs.branch }}

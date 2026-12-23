@@ -32,15 +32,14 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.6
           install_args: node
           cache: false
       - run: mise run setup
       # Asked last: nothing is installed while the token exists.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:
-          url: https://credential-broker.cocreiamo.workers.dev
-          scopes: deploy-build-cache
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: build-cache:publish
       - run: mise run services:build-cache:publish

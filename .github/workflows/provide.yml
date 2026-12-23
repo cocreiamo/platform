@@ -1,20 +1,12 @@
-# Gives a project the resources that its resources.yaml asks for: a pull request shows what would change, main changes it,
+# Gives a repository the resources that its resources.yaml asks for: a pull request shows what would change, main changes it,
 # and only if it is still what the pull request showed. Every night it looks for what was changed by hand, and fails if
 # it finds something. This job runs no code of the project.
 #
-# In the repository of the project:
-#
-#   on:
-#     pull_request: { paths: [resources.yaml, .github/workflows/resources.yml] }
-#     push: { branches: [main], paths: [resources.yaml, .github/workflows/resources.yml] }
-#     schedule: [{ cron: "41 3 * * *" }]
-#   jobs:
-#     provide:
-#       permissions: { contents: read, id-token: write, pull-requests: write, actions: read }
-#       uses: cocreiamo/platform/.github/workflows/provide-resources.yml@<commit> # <version>
+# lifecycle.yml calls it when resources.yaml or the version of the platform changes, every night, and when a person
+# asks for `provide`.
 #
 # The credential broker opens only the domains that the file of this repository lists, in clients/ of cocreiamo/organization.
-name: Provide resources
+name: Provide
 
 on:
   workflow_call:
@@ -32,7 +24,7 @@ jobs:
       pull-requests: write # the plan, as a comment
       actions: read # the plan of the pull request, on main
     concurrency:
-      group: provide-resources-${{ github.repository }}-${{ github.ref }}
+      group: provide-${{ github.repository }}-${{ github.ref }}
       cancel-in-progress: false
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -51,9 +43,8 @@ jobs:
           sparse-checkout: resources.yaml
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node
           cache: false
       - run: mise run setup
@@ -71,8 +62,8 @@ jobs:
       # Asked last: nothing is installed while the credentials exist.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:
-          url: https://credential-broker.cocreiamo.workers.dev
-          scopes: resources-state-${{ env.ACCESS }} resources-${{ github.event.repository.name }}-${{ env.ACCESS }}
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: project:state-${{ env.ACCESS }} ${{ github.event.repository.name }}:provide-${{ env.ACCESS }}
       - name: ${{ env.ACCESS == 'write' && 'Apply' || 'Plan' }}
         env:
           PROJECT: ${{ github.workspace }}/request

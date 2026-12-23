@@ -1,11 +1,111 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "resources.yaml: what a project needs",
+  "title": "resources.yaml: what a repository declares",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "domain"],
+  "required": [
+    "version",
+    "domain"
+  ],
   "properties": {
-    "version": { "const": 1 },
+    "version": {
+      "const": 1
+    },
+    "verify": {
+      "description": "What is different in how this repository is verified.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "also-allow-licenses": {
+          "description": "SPDX licences taken beyond the list of Dependency review, each by a decision recorded in the README.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9.+-]+$"
+          }
+        }
+      }
+    },
+    "publish": {
+      "description": "What goes online after main is verified, each by the adapter that knows how.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "site": {
+          "description": "A static site, as a Worker that must exist already.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "built-files",
+            "worker"
+          ],
+          "properties": {
+            "built-files": {
+              "description": "A folder that `mise run ci` writes, from the root of the repository.",
+              "type": "string",
+              "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[A-Za-z0-9._/-]+$"
+            },
+            "worker": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            }
+          }
+        },
+        "wordpress-theme": {
+          "description": "The theme of a WordPress, sent to the hosting.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "built-files"
+          ],
+          "properties": {
+            "built-files": {
+              "description": "A folder that `mise run ci` writes, from the root of the repository.",
+              "type": "string",
+              "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[A-Za-z0-9._/-]+$"
+            }
+          }
+        }
+      }
+    },
+    "hosting": {
+      "description": "Where a WordPress lives. Written once: publishing and backups read it here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "address",
+        "host-key"
+      ],
+      "properties": {
+        "address": {
+          "description": "ssh://user@host:port/folder",
+          "type": "string",
+          "pattern": "^ssh://[A-Za-z0-9._-]+@[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._/-]+$"
+        },
+        "host-key": {
+          "description": "The public key of that server, as shown by its provider or checked against it.",
+          "type": "string",
+          "pattern": "^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$"
+        }
+      }
+    },
+    "back-up": {
+      "description": "What is backed up every night.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wordpress": {
+          "description": "The database and the files of the WordPress at `hosting`. There is nothing to choose: write {}.",
+          "type": "object",
+          "additionalProperties": false
+        }
+      }
+    },
+    "tag-manager": {
+      "description": "Serves Tag Manager from a subdomain of the site. There is nothing to choose: write {}.",
+      "type": "object",
+      "additionalProperties": false
+    },
     "telemetry": {
       "description": "Receives the speed and the errors of the site at faro.<domain>. There is nothing to choose: write {}.",
       "type": "object",
@@ -15,28 +115,83 @@
       "description": "The DNS records of a domain of the client.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "records"],
+      "required": [
+        "name",
+        "records"
+      ],
       "properties": {
-        "name": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$" },
+        "name": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$"
+        },
         "records": {
           "description": "The records, each under a name of your choice.",
           "type": "object",
-          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["type", "content"],
-            "if": { "properties": { "type": { "const": "MX" } } },
-            "then": { "required": ["priority"] },
-            "else": { "properties": { "priority": false } },
+            "required": [
+              "type",
+              "content"
+            ],
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "MX"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "priority"
+              ]
+            },
+            "else": {
+              "properties": {
+                "priority": false
+              }
+            },
             "properties": {
-              "host": { "description": "What goes before the domain; the domain itself when left out.", "type": "string", "pattern": "^(@|[A-Za-z0-9_*-]+(\\.[A-Za-z0-9_*-]+)*)$" },
-              "type": { "enum": ["A", "AAAA", "CNAME", "MX", "TXT"] },
-              "content": { "type": "string", "minLength": 1 },
-              "priority": { "description": "Only for MX: the lowest number is tried first.", "type": "integer", "minimum": 0, "maximum": 65535 },
-              "ttl": { "description": "Seconds; 1 lets Cloudflare choose.", "type": "integer", "minimum": 1, "maximum": 86400 },
-              "proxied": { "type": "boolean" },
-              "existing": { "description": "The record was made by hand: take it over as it is.", "type": "boolean" }
+              "host": {
+                "description": "What goes before the domain; the domain itself when left out.",
+                "type": "string",
+                "pattern": "^(@|[A-Za-z0-9_*-]+(\\.[A-Za-z0-9_*-]+)*)$"
+              },
+              "type": {
+                "enum": [
+                  "A",
+                  "AAAA",
+                  "CNAME",
+                  "MX",
+                  "TXT"
+                ]
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1
+              },
+              "priority": {
+                "description": "Only for MX: the lowest number is tried first.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "ttl": {
+                "description": "Seconds; 1 lets Cloudflare choose.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 86400
+              },
+              "proxied": {
+                "type": "boolean"
+              },
+              "existing": {
+                "description": "The record was made by hand: take it over as it is.",
+                "type": "boolean"
+              }
             }
           }
         }

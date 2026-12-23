@@ -2,7 +2,7 @@
   // The name is given by the workflow: the name of the repository of the site.
   "compatibility_date": "2026-12-15",
   "assets": {
-    "directory": "./site",
+    "directory": "./built/site",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },

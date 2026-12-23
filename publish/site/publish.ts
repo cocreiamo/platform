@@ -5,8 +5,8 @@ import { Failure, task } from "../../lib/task.ts";
 
 await task(() => {
     const { SITE, COMMIT } = required(["SITE", "COMMIT"]);
-    if (!statSync("publish/site/site/index.html", { throwIfNoEntry: false })?.size) {
-        throw new Failure("The artifact 'site' has no index.html: upload the folder the build writes");
+    if (!statSync("publish/site/built/site/index.html", { throwIfNoEntry: false })?.size) {
+        throw new Failure("The built site has no index.html: `publish.site.built-files` of resources.yaml names the folder the build writes");
     }
     run("node_modules/.bin/wrangler", ["deploy", "--config", "publish/site/wrangler.jsonc", "--name", SITE, "--message", COMMIT]);
 });

@@ -1,8 +1,8 @@
 # Opens, once a week, a pull request for each copy that Copybara keeps in our repositories when it has a newer
 # version: the latest release of the upstream, or the last commit of one of our repositories. The code stays as it
 # is until the pull request is merged, with a merge commit.
-# Which repositories: cocreiamo/organization, .github/chainguard/propose-new-copies.sts.yaml.
-name: Propose new copies
+# Which repositories: cocreiamo/organization, .github/chainguard/update-copies.sts.yaml.
+name: Update copies
 
 on:
   schedule: [{ cron: "17 4 * * 1" }]
@@ -11,10 +11,10 @@ on:
 permissions: {}
 
 concurrency:
-  group: propose-new-copies
+  group: update-copies
 
 jobs:
-  propose:
+  update:
     name: Open the pull requests
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -29,9 +29,8 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node java
           cache: false
       - id: token
@@ -39,7 +38,7 @@ jobs:
         with:
           domain: github-credential-broker.cocreiamo.workers.dev
           scope: cocreiamo
-          identity: propose-new-copies
+          identity: update-copies
       - env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: mise run update:copies

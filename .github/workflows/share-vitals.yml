@@ -1,4 +1,4 @@
-# Lets the people of each client see the telemetry of its own sites, and takes it from those no longer listed.
+# Lets the readers of each client see the telemetry of its own sites, and takes it from those no longer listed.
 # The lists are in the repository that calls: `domains` and `vitals-readers` in each file of clients/, and operators.yaml
 # for those who see every site.
 #
@@ -7,11 +7,11 @@
 #   jobs:
 #     share:
 #       permissions: { contents: read, id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/share-telemetry-with-clients.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/share-vitals.yml@<commit> # <version>
 #
 # The credential reaches the groups of Access, not its applications nor its policies: a mistake here locks nobody out
 # of Cloudflare. One policy of the dashboard lets the group telemetry-readers in: a person made it once.
-name: Share telemetry with clients
+name: Share vitals
 
 on:
   workflow_call:
@@ -27,7 +27,7 @@ jobs:
       contents: read
       id-token: write
     concurrency:
-      group: share-telemetry-with-clients
+      group: share-vitals
       cancel-in-progress: false
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -45,17 +45,16 @@ jobs:
             operators.yaml
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node
           cache: false
       - run: mise run setup
       # Asked last: nothing is installed while the token exists.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:
-          url: https://credential-broker.cocreiamo.workers.dev
-          scopes: telemetry-readers-write
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: vitals:share
       - name: Share
         env:
           CLIENTS: ${{ github.workspace }}/request/clients

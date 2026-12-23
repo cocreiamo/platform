@@ -1,13 +1,8 @@
 # Verifies a project, the same way for all of them: installs its tools, turns on the shared build cache and runs
-# `mise run ci`. That command and the others every project inherits are explained in project/README.md.
+# `mise run ci`. That command and the others every project inherits are explained in inherited/README.md.
 #
-# In the repository of the project:
-#
-#   jobs:
-#     verify:
-#       permissions: { contents: read, id-token: write, security-events: write }
-#       uses: cocreiamo/platform/.github/workflows/verify-project.yml@<commit> # <version>
-#       with: { built-files: _site } # only when a later job publishes them
+# lifecycle.yml calls it for every pull request and every push to main. What a later job publishes is named by
+# `publish` in the resources.yaml of the repository.
 #
 # This job runs code of the project, so the brokers never give it more than the build cache.
 #
@@ -20,15 +15,17 @@
 # high or critical severity, or under a licence outside the list below: ours is all rights reserved, so we take the code
 # of others only under a licence that asks for no more than its notice. It reads the dependency graph of GitHub, and
 # needs no permission beyond contents: read. A private repository has no dependency review here, so the job is skipped.
-name: Verify project
+name: Verify
 
 on:
   workflow_call:
     inputs:
       built-files:
-        description: The folder that `mise run ci` writes and a later job publishes, kept as the artifact 'site'
+        description: >-
+          The folders that `mise run ci` writes and a later job publishes, as a JSON object from the name of what
+          publishes to the folder: {"site":"_site"}. They are kept together as the artifact 'built', each under its name
         type: string
-        default: ""
+        default: "{}"
       also-allow-licenses:
         description: >-
           SPDX licences that this project may take beyond the list of Dependency review, comma-separated, each only by a
@@ -51,19 +48,22 @@ jobs:
         with:
           fetch-depth: 0 # some checks read every commit
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        with:
-          version: 2026.12.7
+      - uses: $/.github/actions/mise
       # A pull request from a fork gets no identity, hence no cache. Without the cache the build is slower, not broken.
       - if: github.event.pull_request.head.repo.fork != true
         continue-on-error: true
         uses: $/cache
       - run: mise run ci
-      - if: inputs.built-files != ''
+      - id: built
+        if: inputs.built-files != '{}'
+        uses: $/verify/built-files
+        with:
+          folders: ${{ inputs.built-files }}
+      - if: inputs.built-files != '{}'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: site
-          path: ${{ inputs.built-files }}
+          name: built
+          path: ${{ steps.built.outputs.path }}
           include-hidden-files: true
           if-no-files-found: error
 
@@ -81,9 +81,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.6
           install: false
       - id: find
         uses: $/verify/analyze-code

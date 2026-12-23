@@ -1,7 +1,7 @@
 name: Find the languages to analyze
 description: >-
   Names the languages of the project that CodeQL reads, and the CodeQL settings that skip the code of others that
-  .copied files list. A project does not call it: verify-project.yml does, after the checkout of the project.
+  .copied files list. A project does not call it: verify.yml does, after the checkout of the project.
 outputs:
   languages:
     description: A JSON list of {language, build-mode}, empty when CodeQL has nothing to read

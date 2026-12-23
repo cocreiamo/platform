@@ -1,9 +1,9 @@
 # Opens, once a week, a pull request in each of our forks that is behind its upstream. Merge it with a merge
 # commit: squashed, the next one would bring the same commits again.
-# Which forks: cocreiamo/organization, .github/chainguard/propose-updates-from-upstream.sts.yaml. No fork is kept up
+# Which forks: cocreiamo/organization, .github/chainguard/update-forks.sts.yaml. No fork is kept up
 # to date today, so that rule does not exist and this workflow is disabled on GitHub. A fork that needs it writes the
 # rule again and enables the workflow.
-name: Propose updates from upstream
+name: Update forks
 
 on:
   schedule: [{ cron: "37 3 * * 1" }]
@@ -12,10 +12,10 @@ on:
 permissions: {}
 
 concurrency:
-  group: propose-updates-from-upstream
+  group: update-forks
 
 jobs:
-  propose:
+  update:
     name: Open the pull requests
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -30,9 +30,8 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node
           cache: false
       - id: token
@@ -40,7 +39,7 @@ jobs:
         with:
           domain: github-credential-broker.cocreiamo.workers.dev
           scope: cocreiamo
-          identity: propose-updates-from-upstream
+          identity: update-forks
       - env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: mise run update:forks

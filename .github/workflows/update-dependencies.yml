@@ -1,6 +1,6 @@
 # Opens, once a week, the pull requests that update the dependencies of the projects. The rules are in
-# project/dependency-updates.json, for all of them: a project needs a renovate.json only for an exception of its own.
-# The token lasts one hour. Which repositories it reaches is in cocreiamo/organization, .github/chainguard/renovate.sts.yaml.
+# inherited/dependency-updates.json, for all of them: a project needs a renovate.json only for an exception of its own.
+# The token lasts one hour. Which repositories it reaches is in cocreiamo/organization, .github/chainguard/update-dependencies.sts.yaml.
 name: Update dependencies
 
 on:
@@ -26,7 +26,7 @@ jobs:
         with:
           domain: github-credential-broker.cocreiamo.workers.dev
           scope: cocreiamo
-          identity: renovate
+          identity: update-dependencies
       - uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
         with:
           token: ${{ steps.token.outputs.token }}
@@ -38,4 +38,4 @@ jobs:
           RENOVATE_INHERIT_CONFIG: "true"
           RENOVATE_INHERIT_CONFIG_STRICT: "true"
           RENOVATE_INHERIT_CONFIG_REPO_NAME: "{{parentOrg}}/platform"
-          RENOVATE_INHERIT_CONFIG_FILE_NAME: project/dependency-updates.json
+          RENOVATE_INHERIT_CONFIG_FILE_NAME: inherited/dependency-updates.json

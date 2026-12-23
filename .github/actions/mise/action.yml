@@ -1,0 +1,23 @@
+name: Install mise
+description: >-
+  Installs mise and the tools of the folder the job is in. The version of mise is written here and nowhere else:
+  every workflow of the platform installs it through this action.
+inputs:
+  install:
+    description: Install the tools that mise.toml names
+    default: "true"
+  install_args:
+    description: Only these tools
+    default: ""
+  cache:
+    description: Keep the tools between runs
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      with:
+        version: 2026.12.7
+        install: ${{ inputs.install }}
+        install_args: ${{ inputs.install_args }}
+        cache: ${{ inputs.cache }}

@@ -1,9 +1,9 @@
 # Every command of this repository: `mise tasks` lists them.
 # Each folder is named after what it does, and holds its command, its logic and its tests; the services that all the
-# projects share are in services/. What two of them share is in lib/, what every project inherits in project/.
+# projects share are in services/. What two of them share is in lib/, what every project inherits in inherited/.
 # A command is named after its folder: `publish:site`, `services:vitals:publish`. No shell scripts.
-# This repository inherits project/ like the others, from here instead of from a release.
-include = ["project/mise.toml"]
+# This repository inherits inherited/ like the others, from here instead of from a release.
+include = ["inherited/mise.toml"]
 
 [settings]
 experimental = true
@@ -12,7 +12,7 @@ lockfile = true
 lockfile_platforms = ["linux-x64", "macos-arm64"]
 
 [task_config]
-includes = ["project/tasks"]
+includes = ["inherited/tasks"]
 
 [tools]
 bazelisk = "1.31.0"
@@ -43,7 +43,7 @@ run = [
 # The commands that the workflows call, each in the workflow or action of the same name.
 
 [tasks."publish:site"]
-description = "Publish the files in publish/site/site as the Worker of the site"
+description = "Publish the files in publish/site/built/site as the Worker of the site"
 run = "node publish/site/publish.ts"
 
 [tasks."services:status:publish"]
@@ -83,12 +83,20 @@ run = "mise exec --cd provide -- node provide.ts"
 description = "Let the readers of each client see the telemetry of its own sites, and the operators every site"
 run = "node services/vitals/share-with-clients.ts"
 
+[tasks."lifecycle:read"]
+description = "Tell the jobs of lifecycle.yml which of them run, from the event and the resources.yaml of the repository"
+run = "node lifecycle/read.ts"
+
+[tasks."verify:keep-built-files"]
+description = "Put the built folders of a project in one place, for the artifact that publish.yml reads"
+run = "node verify/built-files/keep.ts"
+
 [tasks."verify:find-languages"]
-description = "Name the languages of a project that CodeQL reads, for verify-project.yml"
+description = "Name the languages of a project that CodeQL reads, for verify.yml"
 run = "node verify/analyze-code/find.ts"
 
 [tasks."release:prepare"]
-description = "Write the archive of the source at the tag and its SBOM, for release-project.yml"
+description = "Write the archive of the source at the tag and its SBOM, for release.yml"
 run = "node release/prepare.ts"
 
 [tasks."release:publish"]
@@ -115,7 +123,7 @@ run = "node update/update-forks.ts"
 description = "Open a pull request for each copy that Copybara keeps when it has a newer version"
 run = "node update/update-copies.ts"
 
-# publish-browser-telemetry.yml calls this one. A person can too, signed in with `wrangler login`.
+# publish-vitals.yml calls this one. A person can too, signed in with `wrangler login`.
 [tasks."services:vitals:publish"]
 description = "Deploy the service that receives the speed and the errors of our sites and shows them behind Access"
 raw = true

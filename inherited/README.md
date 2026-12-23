@@ -5,7 +5,7 @@ A project says only what is different. Its `mise.toml` starts like this, and it 
 ```toml
 min_version = "2026.12.5"
 include = [
-  "git::https://github.com/cocreiamo/platform.git//project/mise.toml?ref=<commit>", # <version>
+  "git::https://github.com/cocreiamo/platform.git//inherited/mise.toml?ref=<commit>", # <version>
 ]
 
 [settings]
@@ -16,11 +16,12 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 [task_config]
 includes = [
   "mise-tasks",
-  "git::https://github.com/cocreiamo/platform.git//project/tasks?ref=<commit>", # <version>
+  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=<commit>", # <version>
 ]
 ```
 
-With this and the six lines of `verify-project.yml` in its `ci.yml` (its permissions include `security-events: write`), it has:
+With this and its `.github/workflows/lifecycle.yml`, which is the same in every repository and is shown at the top of
+[`lifecycle.yml`](../.github/workflows/lifecycle.yml) here, it has:
 
 | Command | What it does | The project |
 | --- | --- | --- |
@@ -44,12 +45,12 @@ inherited command, define one with the same name. A command with logic is a Type
   [scorecard.dev](https://scorecard.dev) and in the Security tab. Its workflow cannot be called from here, so a project
   keeps a copy of [`.github/workflows/scorecard.yml`](../.github/workflows/scorecard.yml), which cocreiamo/template brings.
 - **Dependency review** fails a pull request of a public project that adds a dependency with a vulnerability of high
-  severity or more, or under a licence outside the list in `verify-project.yml`. A licence of others that a project
-  must accept by a recorded decision, such as the GPL of a theme, goes in its input `also-allow-licenses`.
+  severity or more, or under a licence outside the list in `verify.yml`. A licence of others that a project
+  must accept by a recorded decision, such as the GPL of a theme, goes in `verify: { also-allow-licenses: [...] }` of
+  its `resources.yaml`.
 - **CodeQL** reads the code of a public project in every pull request and on main, in the languages it finds there
   (none, no job), leaving out what `.copied` lists. Its alerts are in the Security tab, and its check on the pull request.
-- **Releases** are made by pushing a `v1.2.3` tag, when the project calls `release-project.yml` (its header shows the
-  caller): the GitHub release holds the source and its SBOM, and in a public project a signed build provenance.
+- **Releases** are made by pushing a `v1.2.3` tag: the GitHub release holds the source and its SBOM, and in a public project a signed build provenance.
 - **Pages** are measured with Lighthouse in every pull request when the project has a `lighthouserc.json` with its limits.
 - **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
   to add an exception.
@@ -57,8 +58,8 @@ inherited command, define one with the same name. A command with logic is a Type
   `copy.bara.sky`, so that it can be read here and changes only when we choose. A `.copied` file lists the copied
   folders, like a `.gitignore`: the secrets and workflows checks skip them, since that code is theirs. Every week a pull
   request proposes the latest release of each copy, for the repositories in
-  `cocreiamo/organization/.github/chainguard/propose-new-copies.sts.yaml`.
-- **Bazel** builds a project that has a `MODULE.bazel`. In CI, `verify-project.yml` starts
+  `cocreiamo/organization/.github/chainguard/update-copies.sts.yaml`.
+- **Bazel** builds a project that has a `MODULE.bazel`. In CI, `verify.yml` starts
   [bazel-remote](https://github.com/buchgr/bazel-remote) in the job, in front of the space of the repository in the shared
   build cache, and appends to `~/.bazelrc` the settings of `bazelSettings` in `cache/build-cache.ts`:
   results come from the cache, every download is asked of the cache first by its checksum

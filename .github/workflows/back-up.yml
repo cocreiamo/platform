@@ -1,23 +1,15 @@
 # Copies the database and the files of one WordPress site, read over SSH, into encrypted storage.
 # Nothing is written on the server of the site. How to activate it, restore and change the keys: back-up/wordpress/runbook.md
 #
-# In the repository of the site:
+# lifecycle.yml calls it every night, and when a person asks for `back-up`, for a repository whose resources.yaml says
 #
-#   jobs:
-#     back-up:
-#       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/back-up-wordpress-database-and-files-offsite.yml@<commit> # <version>
-#       with:
-#         address: ssh://user@host:port/folder/of/wordpress
-#         host-key: ssh-ed25519 AAAA...
-#       secrets:
-#         WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
-#         WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
+#   hosting: { address: "ssh://user@host:port/folder/of/wordpress", host-key: ssh-ed25519 AAAA... }
+#   back-up: { wordpress: {} }
 #
 # Each month begins an archive of its own, and each night adds what changed. For 30 days nobody can change what is stored,
 # this job included; after a year the storage lets it go. The bucket has both rules.
 # When a month begins, and at every run by hand, a second job brings the copy to life on a machine of its own and opens its home page.
-name: Back up WordPress database and files offsite
+name: Back up
 
 on:
   workflow_call:
@@ -58,16 +50,15 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node restic rclone
           cache: false
       # The space of this repository and no other: the broker names it from the number of the repository.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:
-          url: https://credential-broker.cocreiamo.workers.dev
-          scopes: website-backup-write
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: project:backup-write
           ttl: 1h
       - id: store
         name: Store a copy and read it back
@@ -79,7 +70,7 @@ jobs:
         run: mise run back-up:wordpress
 
   # Apart from the job above, because this one runs the code of the site: it holds no key of the hosting and can only read.
-  prove:
+  test:
     name: Bring the copy to life
     needs: back-up
     if: github.event_name == 'workflow_dispatch' || needs.back-up.outputs.new-archive == 'true'
@@ -95,15 +86,14 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node restic rclone
           cache: false
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:
-          url: https://credential-broker.cocreiamo.workers.dev
-          scopes: website-backup-read
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: project:backup-read
           ttl: 1h
       - name: Bring the copy to life
         env:

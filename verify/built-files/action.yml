@@ -1,0 +1,29 @@
+name: Keep the built files
+description: >-
+  Puts the folders that `mise run ci` wrote and a later job publishes in one place, each under the name of what
+  publishes it, for the artifact 'built'. A project does not call it: verify.yml does.
+inputs:
+  folders:
+    description: A JSON object, from the name of what publishes to the folder in the project
+    required: true
+outputs:
+  path:
+    description: The folder to keep as the artifact
+    value: ${{ runner.temp }}/built
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PLATFORM: ${{ github.action_path }}/../..
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/../..
+      run: mise install --cd "$PLATFORM" node
+    - shell: bash
+      env:
+        PLATFORM: ${{ github.action_path }}/../..
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/../..
+        MISE_TASK_RUN_AUTO_INSTALL: "false"
+        PROJECT: ${{ github.workspace }}
+        FOLDERS: ${{ inputs.folders }}
+        OUT: ${{ runner.temp }}/built
+      run: mise run --cd "$PLATFORM" verify:keep-built-files

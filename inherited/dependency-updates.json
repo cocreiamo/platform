@@ -20,13 +20,13 @@
       "customType": "regex",
       "description": "The shared commands that a mise.toml includes: Renovate reads only the shared tools by itself",
       "managerFilePatterns": ["/(^|/)mise\\.toml$/"],
-      "matchStrings": ["github\\.com/(?<depName>cocreiamo/platform)\\.git//project/tasks\\?ref=(?<currentDigest>[a-f0-9]{40})\",? # (?<currentValue>v\\S+)"],
+      "matchStrings": ["github\\.com/(?<depName>cocreiamo/platform)\\.git//inherited/tasks\\?ref=(?<currentDigest>[a-f0-9]{40})\",? # (?<currentValue>v\\S+)"],
       "datasourceTemplate": "github-tags"
     },
     {
       "customType": "regex",
       "description": "The tools that only one shared command needs",
-      "managerFilePatterns": ["/^project/tasks/.+\\.ts$/"],
+      "managerFilePatterns": ["/^inherited/tasks/.+\\.ts$/"],
       "matchStrings": ["//MISE tools=\\{\"npm:(?<depName>[^\"]+)\"=\"(?<currentValue>[^\"]+)\"\\}"],
       "datasourceTemplate": "npm"
     }

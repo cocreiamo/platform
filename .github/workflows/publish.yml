@@ -1,0 +1,115 @@
+# Puts online what a repository built, each thing by the adapter that knows how: a static site as a Worker, the theme
+# of a WordPress on its hosting. verify.yml built the files, in a job that holds no credential; these jobs hold one and
+# run no code of the project. lifecycle.yml calls it, on main, with what `publish` and `hosting` say in resources.yaml:
+#
+#   publish:
+#     site: { built-files: _site, worker: example-www }
+#     wordpress-theme: { built-files: _theme }
+#   hosting: { address: "ssh://user@host:port/folder/of/wordpress", host-key: ssh-ed25519 AAAA... }
+#
+# A site: headers and redirects go in its files _headers and _redirects. Its Worker and its domain must exist already.
+# A theme: nothing else is sent, WordPress and the plugins are updated by the hosting. The built files are what the
+# theme folder holds online: `theme`, and `vendor` when the theme needs it. For a repository named <name> the folder
+# is <name>-theme. When the site stops answering, the previous theme goes back by itself.
+name: Publish
+
+on:
+  workflow_call:
+    inputs:
+      site-worker:
+        description: The Worker of the static site; empty when there is none
+        type: string
+        default: ""
+      wordpress-theme:
+        description: Publish the theme of a WordPress
+        type: boolean
+        default: false
+      address:
+        description: Where WordPress lives, as ssh://user@host:port/folder
+        type: string
+        default: ""
+      host-key:
+        description: The public key of that server, as shown by its provider or checked against it
+        type: string
+        default: ""
+      preview:
+        description: Say which files of the theme would change and publish nothing
+        type: boolean
+        default: false
+    secrets:
+      WEBSITE_HOSTING_SSH_KEY:
+        required: false
+
+permissions: {}
+
+jobs:
+  site:
+    name: Site
+    if: inputs.site-worker != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    concurrency:
+      group: publish-site-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: $/.github/actions/mise
+        with:
+          install_args: node
+          cache: false
+      - run: mise run setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+          path: publish/site/built
+      # Asked last: nothing is installed while the token exists.
+      - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: ${{ github.event.repository.name }}:publish-site
+      - name: Publish
+        env:
+          SITE: ${{ inputs.site-worker }}
+          COMMIT: ${{ github.sha }}
+        run: mise run publish:site
+
+  wordpress-theme:
+    name: WordPress theme
+    if: inputs.wordpress-theme
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: publish-wordpress-theme-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: $/.github/actions/mise
+        with:
+          install_args: node
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+          path: built
+      - name: Publish
+        env:
+          WEBSITE_ADDRESS: ${{ inputs.address }}
+          WEBSITE_HOST_KEY: ${{ inputs.host-key }}
+          WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
+          THEME_FILES: ${{ github.workspace }}/built/wordpress-theme
+          PREVIEW: ${{ inputs.preview }}
+        run: mise run publish:wordpress-theme

@@ -1,4 +1,4 @@
-// Hands the next job of verify-project.yml the languages of the project and the CodeQL settings that skip the code of others.
+// Hands the next job of verify.yml the languages of the project and the CodeQL settings that skip the code of others.
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { codeqlLanguages, ignoredPaths } from "./languages.ts";

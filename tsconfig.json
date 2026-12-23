@@ -14,7 +14,7 @@
   "include": [
     "*/*.ts",
     "*/*/*.ts",
-    "project/**/*.ts"
+    "inherited/**/*.ts"
   ],
   "exclude": [
     "node_modules",

@@ -36,8 +36,8 @@ test("the provenance is the signed in-toto envelope of the Sigstore bundle, on o
     assert.throws(() => provenanceLine(JSON.stringify({ messageSignature: {} })), /in-toto/);
 });
 
-test("release-project.yml signs only public, real releases, and a dry run publishes nothing", () => {
-    const workflow = parse(readFileSync(new URL("../.github/workflows/release-project.yml", import.meta.url), "utf8"));
+test("release.yml signs only public, real releases, and a dry run publishes nothing", () => {
+    const workflow = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
     assert.equal(workflow.on.workflow_call.inputs["dry-run"].type, "boolean");
     const steps: { uses?: string; if?: string }[] = workflow.jobs.release.steps;
     const attest = steps.find((step) => step.uses?.startsWith("actions/attest-build-provenance@"));
