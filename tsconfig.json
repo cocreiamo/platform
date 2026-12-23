@@ -18,6 +18,7 @@
   ],
   "exclude": [
     "node_modules",
+    "services/status/uptime.config.ts",
     "services/vitals/browser.ts",
     "services/vitals/vitals.test.ts",
     "services/build-cache/*.test.ts",
