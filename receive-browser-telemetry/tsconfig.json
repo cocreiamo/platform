@@ -1,6 +1,0 @@
-{
-  "extends": "../serve-tag-manager-from-site-subdomain/tsconfig.json",
-  "compilerOptions": { "target": "es2024", "lib": ["es2024", "dom", "dom.iterable"], "types": [] },
-  "files": ["browser.ts"],
-  "include": []
-}

@@ -13,16 +13,14 @@
   },
   "include": [
     "*/*.ts",
-    "project/**/*.ts",
-    "services/*/*.ts"
+    "*/*/*.ts",
+    "project/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    "receive-browser-telemetry/browser.ts",
-    "receive-browser-telemetry/worker.ts",
-    "receive-browser-telemetry/*.test.ts",
-    "serve-build-cache/worker.ts",
-    "serve-build-cache/*.test.ts",
+    "services/vitals/browser.ts",
+    "services/vitals/vitals.test.ts",
+    "services/build-cache/*.test.ts",
     "services/*/worker.ts"
   ]
 }

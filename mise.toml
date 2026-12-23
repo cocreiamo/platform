@@ -1,6 +1,7 @@
 # Every command of this repository: `mise tasks` lists them.
-# Each capability has its folder, with its command, its logic and its tests. What two of them share is in lib/,
-# and what every project inherits is in project/. No shell scripts.
+# Each folder is named after what it does, and holds its command, its logic and its tests; the services that all the
+# projects share are in services/. What two of them share is in lib/, what every project inherits in project/.
+# A command is named after its folder: `publish:site`, `services:vitals:publish`. No shell scripts.
 # This repository inherits project/ like the others, from here instead of from a release.
 include = ["project/mise.toml"]
 
@@ -23,108 +24,108 @@ trivy = "0.77.0"
 
 [tasks."check:types"]
 description = "The TypeScript of the commands is correct"
-run = ["npx tsc", "npx tsc -p serve-tag-manager-from-site-subdomain", "npx tsc -p receive-browser-telemetry", "npx tsc -p receive-browser-telemetry/tsconfig.worker.json", "npx tsc -p serve-build-cache", "npx tsc -p services/github-credential-broker"]
+run = ["npx tsc", "npx tsc -p services/tag-manager", "npx tsc -p services/vitals", "npx tsc -p services/vitals/tsconfig.worker.json", "npx tsc -p services/build-cache", "npx tsc -p services/github-credential-broker"]
 
 [tasks.test]
 description = "Run the tests"
-run = "node --test '*/*.test.ts' 'services/*/*.test.ts'"
+run = "node --test '*/*.test.ts' '*/*/*.test.ts'"
 
-[tasks."test:provide-resources"]
+[tasks."test:provide"]
 description = "Test the resources with the real OpenTofu and Atmos, and a simulated Cloudflare"
 run = [
-  "mise exec --cd provide-resources -- node prove.ts",
-  "mise exec --cd provide-resources -- tofu -chdir=components/domain init -backend=false -input=false",
-  "mise exec --cd provide-resources -- tofu -chdir=components/domain test",
-  "mise exec --cd provide-resources -- tofu -chdir=components/telemetry init -backend=false -input=false",
-  "mise exec --cd provide-resources -- tofu -chdir=components/telemetry test",
+  "mise exec --cd provide -- node test.ts",
+  "mise exec --cd provide -- tofu -chdir=components/domain init -backend=false -input=false",
+  "mise exec --cd provide -- tofu -chdir=components/domain test",
+  "mise exec --cd provide -- tofu -chdir=components/telemetry init -backend=false -input=false",
+  "mise exec --cd provide -- tofu -chdir=components/telemetry test",
 ]
 
 # The commands that the workflows call, each in the workflow or action of the same name.
 
-[tasks."publish-static-site"]
-description = "Publish the files in publish-static-site/site as the Worker of the site"
-run = "node publish-static-site/publish.ts"
+[tasks."publish:site"]
+description = "Publish the files in publish/site/site as the Worker of the site"
+run = "node publish/site/publish.ts"
 
-[tasks."publish-status-page"]
-description = "Publish the built status page and its checker, from publish-status-page/site"
-run = "node publish-status-page/publish.ts"
+[tasks."services:status:publish"]
+description = "Publish the built status page and its checker, from services/status/site"
+run = "node services/status/publish.ts"
 
-[tasks."publish-wordpress-theme"]
+[tasks."publish:wordpress-theme"]
 description = "Publish the built theme of a WordPress site, and put the previous one back if the site stops answering"
-run = "node publish-wordpress-theme/publish.ts"
+run = "node publish/wordpress-theme/publish.ts"
 
-[tasks."back-up-wordpress-database-and-files-offsite"]
+[tasks."back-up:wordpress"]
 description = "Store an encrypted copy of a WordPress site and read it back"
-run = "node back-up-wordpress/back-up-offsite.ts"
+run = "node back-up/wordpress/back-up.ts"
 
-[tasks."prove-wordpress-copy"]
+[tasks."test:wordpress-backup"]
 description = "Bring the latest copy of a WordPress site to life on this machine, and open its home page"
-run = "node back-up-wordpress/prove-copy.ts"
+run = "node back-up/wordpress/test-backup.ts"
 
-[tasks."restore-wordpress-database-and-files-beside-site"]
+[tasks."restore:wordpress"]
 description = "Put a stored copy of a WordPress site in a new folder beside the site"
-run = "node back-up-wordpress/restore-beside-site.ts"
+run = "node back-up/wordpress/restore.ts"
 
-[tasks."serve-tag-manager-from-site-subdomain:deploy"]
+[tasks."services:tag-manager:publish"]
 description = "Deploy the Tag Manager server of a site and wait until it answers; a person creates it with --create"
 raw = true
-run = "node serve-tag-manager-from-site-subdomain/deploy.ts"
+run = "node services/tag-manager/publish.ts"
 
-[tasks."serve-tag-manager-from-site-subdomain:name-worker"]
+[tasks."services:tag-manager:name-worker"]
 description = "Tell the next steps of the job the name of the Worker of a domain"
-run = "node serve-tag-manager-from-site-subdomain/name-worker.ts"
+run = "node services/tag-manager/name-worker.ts"
 
-[tasks."provide-resources"]
+[tasks."provide"]
 description = "Plan (ACCESS=read) or apply (ACCESS=write) what the resources.yaml of a project asks for"
-run = "mise exec --cd provide-resources -- node provide.ts"
+run = "mise exec --cd provide -- node provide.ts"
 
-[tasks."share-telemetry-with-clients"]
+[tasks."services:vitals:share-with-clients"]
 description = "Let the readers of each client see the telemetry of its own sites, and the operators every site"
-run = "node share-telemetry-with-clients/run.ts"
+run = "node services/vitals/share-with-clients.ts"
 
-[tasks."analyze-code:find"]
+[tasks."verify:find-languages"]
 description = "Name the languages of a project that CodeQL reads, for verify-project.yml"
-run = "node analyze-code/find.ts"
+run = "node verify/analyze-code/find.ts"
 
-[tasks."release-project:prepare"]
+[tasks."release:prepare"]
 description = "Write the archive of the source at the tag and its SBOM, for release-project.yml"
-run = "node release-project/prepare.ts"
+run = "node release/prepare.ts"
 
-[tasks."release-project:publish"]
+[tasks."release:publish"]
 description = "Create the GitHub release of the tag with its files, signed in a public repository"
-run = "node release-project/publish.ts"
+run = "node release/publish.ts"
 
-[tasks."use-shared-build-cache"]
+[tasks."cache"]
 description = "Point the build tools of the job at the shared cache"
-run = "node use-shared-build-cache/use.ts"
+run = "node cache/cache.ts"
 
-[tasks."prove-build-cache"]
+[tasks."test:cache"]
 description = "Prove the rules of the shared build cache with the credentials of this job"
-run = "node use-shared-build-cache/prove.ts"
+run = "node cache/test.ts"
 
-[tasks."advance-branch-to-tested-commit"]
+[tasks."promote"]
 description = "Move a branch forward to the commit that has just passed every test"
-run = "node advance-branch-to-tested-commit/advance.ts"
+run = "node promote/promote.ts"
 
-[tasks."propose-updates-from-upstream"]
+[tasks."update:forks"]
 description = "Open a pull request in each fork that is behind its upstream"
-run = "node propose-updates-from-upstream/propose.ts"
+run = "node update/update-forks.ts"
 
-[tasks."propose-new-copies"]
+[tasks."update:copies"]
 description = "Open a pull request for each copy that Copybara keeps when it has a newer version"
-run = "node propose-new-copies/propose.ts"
+run = "node update/update-copies.ts"
 
 # publish-browser-telemetry.yml calls this one. A person can too, signed in with `wrangler login`.
-[tasks."receive-browser-telemetry:deploy"]
+[tasks."services:vitals:publish"]
 description = "Deploy the service that receives the speed and the errors of our sites and shows them behind Access"
 raw = true
-run = "node receive-browser-telemetry/deploy.ts"
+run = "node services/vitals/publish.ts"
 
 # publish-build-cache.yml calls this one. A person can too, signed in with `wrangler login`: the first time, to create it.
-[tasks."serve-build-cache:deploy"]
+[tasks."services:build-cache:publish"]
 description = "Deploy the build cache for people: Bazel's HTTP cache, read only, on the bucket build-cache, behind Access"
 raw = true
-run = "node serve-build-cache/deploy.ts"
+run = "node services/build-cache/publish.ts"
 
 # The services that every project shares. Each has its folder in services/.
 

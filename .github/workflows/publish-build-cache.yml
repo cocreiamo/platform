@@ -1,4 +1,4 @@
-# Publishes the build cache for people, read only behind Cloudflare Access: serve-build-cache/
+# Publishes the build cache for people, read only behind Cloudflare Access: services/build-cache/
 # of this repository, as it was released. Who calls it chooses the version only.
 #
 #   on:
@@ -43,4 +43,4 @@ jobs:
         with:
           url: https://credential-broker.cocreiamo.workers.dev
           scopes: deploy-build-cache
-      - run: mise run serve-build-cache:deploy
+      - run: mise run services:build-cache:publish

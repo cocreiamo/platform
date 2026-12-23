@@ -42,4 +42,4 @@ jobs:
           identity: propose-new-copies
       - env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: mise run propose-new-copies
+        run: mise run update:copies

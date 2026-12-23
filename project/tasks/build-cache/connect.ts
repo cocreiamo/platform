@@ -2,7 +2,7 @@
 //MISE description="Once per person and project: Bazel on this computer reads the project's space of the shared build cache, as CI does, signed in with Cloudflare Access"
 //MISE tools={"aqua:cloudflare/cloudflared"="2026.12.2"}
 // Run it again when the session of Access has ended (24 hours): it signs in again in the browser.
-// The cache is served by serve-build-cache/ of the platform, read only, behind Cloudflare Access: no key is kept on this
+// The cache is served by services/build-cache/ of the platform, read only, behind Cloudflare Access: no key is kept on this
 // computer. `cloudflared access login` keeps the token of the session in ~/.cloudflared; the credential helper written
 // here hands it to Bazel (https://github.com/EngFlow/credential-helper-spec). The project's .bazelrc names its settings
 // with `common --config=build-cache-<repository>`.
@@ -10,7 +10,7 @@
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { bazelrcOf, CACHE_URL, cacheUrlOf, configOf, helperOf } from "../../../use-shared-build-cache/build-cache.ts";
+import { bazelrcOf, CACHE_URL, cacheUrlOf, configOf, helperOf } from "../../../cache/build-cache.ts";
 import { run } from "../../../lib/run.ts";
 import { Failure, task } from "../../../lib/task.ts";
 

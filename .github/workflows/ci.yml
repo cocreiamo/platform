@@ -38,12 +38,12 @@ jobs:
         with:
           version: 2026.12.7
       - id: cache
-        uses: $/use-shared-build-cache
+        uses: $/cache
         with:
-          project: use-shared-build-cache/bazel-project
+          project: cache/bazel-project
       - env:
           PERMISSION: ${{ steps.cache.outputs.permission }}
-        run: mise run prove-build-cache
+        run: mise run test:cache
 
   provide-resources:
     runs-on: ubuntu-24.04
@@ -58,7 +58,7 @@ jobs:
           version: 2026.12.7
           install_args: node
       - run: npm ci --ignore-scripts
-      - run: mise run test:provide-resources
+      - run: mise run test:provide
 
   advance:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'

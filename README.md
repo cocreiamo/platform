@@ -15,18 +15,27 @@ our own projects: nothing here is promised to others.
 | releases by pushing a `v1.2.3` tag | `release-project.yml` |
 | needs its dependencies updated every week | `update-dependencies.yml`, with the rules in `project/dependency-updates.json` |
 | is a static site | `publish-static-site.yml` |
-| is a WordPress site | `publish-wordpress-theme.yml`, and the two workflows that back it up and restore it ([runbook](back-up-wordpress/runbook.md)) |
+| is a WordPress site | `publish-wordpress-theme.yml`, and the two workflows that back it up and restore it ([runbook](back-up/wordpress/runbook.md)) |
 | needs a domain, storage or a database | `provide-resources.yml`, which reads its `resources.yaml` |
 | serves its Tag Manager from its own domain | `serve-tag-manager-from-site-subdomain.yml` |
-| builds with Bazel | the shared build cache: `use-shared-build-cache/` in CI, `serve-build-cache/` for people |
+| builds with Bazel | the shared build cache: `cache/` in CI, `services/build-cache/` for people |
 | copies the code of others, or is a fork | `propose-new-copies.yml`, `propose-updates-from-upstream.yml` |
 | releases only what was tested | `advance-branch-to-tested-commit.yml` |
 
 The other workflows publish services that all the projects share: the status page, the telemetry of the browsers and
 who may see it.
 
-[`services/`](services) holds the services themselves, one folder each. The first is `github-credential-broker`, the
-Worker that gives jobs GitHub tokens of one hour; who may get what is decided in `cocreiamo/organization`.
+## Where things are
+
+Each folder is named after what it does for a project, and holds its command, its logic and its tests.
+
+| Folder | What it does |
+|---|---|
+| `verify/`, `release/`, `update/`, `promote/` | Verify a change, release a version, propose newer versions of what a project uses or copies, move `main-green` to a tested commit |
+| `provide/`, `publish/`, `back-up/`, `cache/` | Make what `resources.yaml` asks for, put a site or a theme online, store and restore a backup, share the build cache |
+| `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
+| `project/` | What every repository inherits |
+| `lib/` | What two folders share |
 
 [`project/README.md`](project/README.md) explains the commands and what comes with them. Each workflow in
 [`.github/workflows/`](.github/workflows) starts with a comment that says what it does and shows the lines that call it.
