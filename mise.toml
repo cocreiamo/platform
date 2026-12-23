@@ -95,6 +95,12 @@ run = "node services/tag-manager/name-worker.ts"
 description = "Plan (ACCESS=read) or apply (ACCESS=write) what the resources.yaml of a project asks for"
 run = "mise exec --cd provide -- node provide.ts"
 
+# A person runs this one, signed in with `gh auth login` and `wrangler login`, after a component got another name here.
+[tasks."provide:move-state"]
+description = "Give the state of a renamed component its new name, for one repository: mise run provide:move-state <owner/repository> <old> <new>"
+raw = true
+run = "node provide/move-state.ts"
+
 [tasks."services:vitals:share-with-clients"]
 description = "Let the readers of each client see the vitals of its own sites, and the operators every site"
 run = "node services/vitals/share-with-clients.ts"

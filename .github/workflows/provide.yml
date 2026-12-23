@@ -6,6 +6,16 @@
 # lifecycle.yml calls it when resources.yaml or the version of the platform changes, every night, and when a person
 # asks for `provide`.
 #
+# What OpenTofu knows it made is one state for each component, in the bucket resources-state, at
+# <repository id>/<component>.tfstate. When a component gets another name in provide/components, the state of each
+# repository must get it too before the next plan, which would otherwise make everything again. A person does it,
+# signed in with `gh auth login` and `wrangler login`, once for each repository:
+#
+#   mise run provide:move-state cocreiamo/rossi-www telemetry vitals
+#
+# It refuses when the new name has a state already, copies, reads both states back and compares them byte for byte,
+# and only then deletes the old one.
+#
 # The credential broker opens only the domains that the file of this repository lists, in clients/ of cocreiamo/organization.
 name: Provide
 
