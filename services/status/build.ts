@@ -1,7 +1,7 @@
 // Builds the status page and its checker from the copy of UptimeFlare in upstream/, with our uptime.config.ts in the
 // place of theirs and the sites that the file SITES lists. Their code is never changed: the build works on a copy,
 // outside this repository, so that their tools see a project of its own.
-import { cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { required } from "../../lib/inputs.ts";
@@ -12,6 +12,7 @@ import { sitesOf } from "./sites.ts";
 
 await task(() => {
     const { SITES } = required(["SITES"]);
+    if (!existsSync(SITES)) throw new Failure("There is no status.yaml: the repository that publishes the page lists in it the sites to watch");
     const sites = sitesOf(readFileSync(SITES, "utf8"));
     const copy = mkdtempSync(join(tmpdir(), "status-"));
     cpSync(UPSTREAM, copy, { recursive: true });

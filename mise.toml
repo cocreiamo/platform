@@ -61,7 +61,7 @@ run = "node publish/site/publish.ts"
 description = "Build the status page and its checker in services/status/built, for the sites that the file SITES lists"
 run = "node services/status/build.ts"
 
-# publish-status.yml calls this one, after the one above. A person can too, signed in with `wrangler login`.
+# publish-status.yml calls this one, in a second job, after the one above.
 [tasks."services:status:publish"]
 description = "Publish the built status page and its checker, from services/status/built"
 run = "node services/status/publish.ts"
