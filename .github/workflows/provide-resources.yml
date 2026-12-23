@@ -13,7 +13,7 @@
 #       permissions: { contents: read, id-token: write, pull-requests: write, actions: read }
 #       uses: cocreiamo/platform/.github/workflows/provide-resources.yml@<commit> # <version>
 #
-# The project belongs to a tenant of the credential broker, which opens only the domains of that tenant.
+# The credential broker opens only the domains that the file of this repository lists, in clients/ of cocreiamo/organization.
 name: Provide resources
 
 on:

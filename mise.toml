@@ -23,11 +23,11 @@ trivy = "0.77.0"
 
 [tasks."check:types"]
 description = "The TypeScript of the commands is correct"
-run = ["npx tsc", "npx tsc -p serve-tag-manager-from-site-subdomain", "npx tsc -p receive-browser-telemetry", "npx tsc -p receive-browser-telemetry/tsconfig.worker.json", "npx tsc -p serve-build-cache"]
+run = ["npx tsc", "npx tsc -p serve-tag-manager-from-site-subdomain", "npx tsc -p receive-browser-telemetry", "npx tsc -p receive-browser-telemetry/tsconfig.worker.json", "npx tsc -p serve-build-cache", "npx tsc -p services/github-credential-broker"]
 
 [tasks.test]
 description = "Run the tests"
-run = "node --test '*/*.test.ts'"
+run = "node --test '*/*.test.ts' 'services/*/*.test.ts'"
 
 [tasks."test:provide-resources"]
 description = "Test the resources with the real OpenTofu and Atmos, and a simulated Cloudflare"
@@ -79,7 +79,7 @@ description = "Plan (ACCESS=read) or apply (ACCESS=write) what the resources.yam
 run = "mise exec --cd provide-resources -- node provide.ts"
 
 [tasks."share-telemetry-with-clients"]
-description = "Let the people of each client see the telemetry of its own sites"
+description = "Let the readers of each client see the telemetry of its own sites, and the operators every site"
 run = "node share-telemetry-with-clients/run.ts"
 
 [tasks."analyze-code:find"]
@@ -125,3 +125,14 @@ run = "node receive-browser-telemetry/deploy.ts"
 description = "Deploy the build cache for people: Bazel's HTTP cache, read only, on the bucket build-cache, behind Access"
 raw = true
 run = "node serve-build-cache/deploy.ts"
+
+# The services that every project shares. Each has its folder in services/.
+
+# A person runs these, signed in with `wrangler login`, until the pipeline of cocreiamo/organization does.
+[tasks."services:github-credential-broker:publish"]
+description = "Publish the Worker that gives jobs GitHub tokens of one hour"
+run = "npx wrangler deploy --config services/github-credential-broker/wrangler.jsonc"
+
+[tasks."services:github-credential-broker:create-app"]
+description = "Create the GitHub App of the organization and hand its key to the Worker: once"
+run = "node services/github-credential-broker/create-app.ts"
