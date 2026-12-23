@@ -1,7 +1,7 @@
 node_modules/
 .wrangler/
 publish/site/built/
-services/status/site/
+services/status/built/
 services/tag-manager/wrangler.*.jsonc
 /cache/bazel-project/bazel-*
 services/vitals/public/

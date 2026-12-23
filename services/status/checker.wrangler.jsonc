@@ -1,7 +1,7 @@
 {
   // Visits the sites every minute and sends the alerts. The address of the alerts is a secret of this Worker.
   "name": "status-page-checker",
-  "main": "site/checker/index.js",
+  "main": "built/status/checker/index.js",
   "compatibility_date": "2025-04-02",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,

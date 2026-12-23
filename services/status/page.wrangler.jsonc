@@ -1,15 +1,15 @@
 {
   // The page that visitors see, built by the repository of the status page. Its address was given to this Worker once.
   "name": "cocreiamo-status",
-  "main": "site/page/_worker.js/index.js",
+  "main": "built/status/page/_worker.js/index.js",
   "compatibility_date": "2025-04-02",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   // next-on-pages loads its modules by path at run time, so they are uploaded as they are.
   "no_bundle": true,
   "find_additional_modules": true,
-  "base_dir": "site/page/_worker.js",
+  "base_dir": "built/status/page/_worker.js",
   "rules": [{ "type": "ESModule", "globs": ["**/*.js"] }],
-  "assets": { "directory": "site/page", "binding": "ASSETS", "run_worker_first": true },
+  "assets": { "directory": "built/status/page", "binding": "ASSETS", "run_worker_first": true },
   "d1_databases": [{ "binding": "UPTIMEFLARE_D1", "database_name": "status-page" }]
 }
