@@ -68,7 +68,7 @@ inherited command, define one with the same name. A command with logic is a Type
   by `bazel mod deps --lockfile_mode=update`; its `.bazelversion`, with the checksum of that Bazel in `.bazeliskrc`
   (`BAZELISK_VERIFY_SHA256`); and its tools as Bazel downloads pinned by sha256, never what the machine happens to have.
   Its `.bazelrc` holds only what is its own. A job that is not `verify` gets the same with the action
-  `cache/` (see `ci.yml` here, job `use-the-cache`), which `cache/bazel-project` proves.
+  `cache/` (see `platform-ci.yml` here, job `use-the-cache`), which `cache/bazel-project` proves.
   A person's computer reads the same space, never writes it, and keeps no key: once per project, `mise run
   build-cache:connect` signs the person in to Cloudflare Access (with Google, for 24 hours; run it again when the
   session ends), writes a credential helper that hands Bazel the token of that session, and writes the config
