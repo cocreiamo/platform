@@ -1,7 +1,7 @@
 name: Use the shared build cache
 description: >-
   Points Bazel and sccache at the space of the repository in the build cache, with credentials that last one hour:
-  read and write on a push or schedule of main, read only otherwise. A project does not call it: verify-project.yml does.
+  read and write on a push or schedule of main, read only otherwise. A project does not call it: verify.yml does.
 # Other S3 tools find their settings in AWS_*, BUILD_CACHE_BUCKET and BUILD_CACHE_PREFIX. Docker Buildx, for example:
 #   type=s3,bucket=$BUILD_CACHE_BUCKET,prefix=$BUILD_CACHE_PREFIX,endpoint_url=$AWS_ENDPOINT_URL_S3,region=auto
 # When the job only reads, a write by the tool fails: tools count it as a miss and go on.
@@ -19,8 +19,8 @@ runs:
     # The broker decides, not this step: a job that asks to write without the right is refused.
     - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
       with:
-        url: https://credential-broker.cocreiamo.workers.dev
-        scopes: build-cache-${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && 'write' || 'read' }}
+        url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+        scopes: project:cache-${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && 'write' || 'read' }}
         ttl: 1h
     - if: hashFiles(format('{0}/MODULE.bazel', inputs.project)) != ''
       shell: bash

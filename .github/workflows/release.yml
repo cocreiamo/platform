@@ -1,17 +1,53 @@
-# Platform releases itself as every project does: a version tag, pushed by an administrator, makes a GitHub release
-# with the source, its SBOM and a signed provenance attestation (release-project.yml, which the tag carries).
+# Releases a project when a person pushes a version tag: the GitHub release holds the source at the tag and its SBOM
+# (CycloneDX, by Trivy). In a public repository the files also get a build provenance attestation, signed with Sigstore,
+# and the release carries it twice under the names that OpenSSF Scorecard counts for Signed-Releases: the bundle as
+# <name>.sigstore.json and its in-toto envelope as <name>.intoto.jsonl. Anyone checks them with
+#   gh attestation verify <name>.tar.gz --repo <owner>/<repo>
+# A private repository is not signed: the public log of Sigstore would show its name.
+#
+# lifecycle.yml calls it when a tag v* is pushed.
+#
+# With dry-run, it prepares and names the files from the commit it runs on, and creates no release and no signature.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
+    inputs:
+      dry-run:
+        description: Prepare and name the files without releasing or signing anything
+        type: boolean
+        default: false
 
 permissions: {}
 
 jobs:
   release:
+    name: Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: write # the release
       id-token: write # the identity that Sigstore certifies
       attestations: write # the attestation, kept by GitHub too
-    uses: $/.github/workflows/release-project.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/mise
+        with:
+          install: false
+      - id: prepare
+        uses: $/release
+        with:
+          command: prepare
+          dry-run: ${{ inputs.dry-run }}
+      - id: attest
+        if: ${{ !github.event.repository.private && !inputs.dry-run }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.prepare.outputs.files }}
+      - uses: $/release
+        with:
+          command: publish
+          dry-run: ${{ inputs.dry-run }}
+          bundle: ${{ steps.attest.outputs.bundle-path }}

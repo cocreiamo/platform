@@ -34,10 +34,10 @@ test("the .copied patterns become the paths that CodeQL ignores, from the root",
     assert.deepEqual(ignoredPaths("adapters/*/\n", "modules"), ["modules/adapters/*/**"]);
 });
 
-test("verify-project.yml runs CodeQL on the languages found, only where code scanning exists", () => {
-    const workflow = parse(readFileSync(new URL("../../.github/workflows/verify-project.yml", import.meta.url), "utf8"));
+test("verify.yml runs CodeQL on the languages found, only where code scanning exists", () => {
+    const workflow = parse(readFileSync(new URL("../../.github/workflows/verify.yml", import.meta.url), "utf8"));
     const codeql = workflow.jobs.codeql;
-    assert.ok(codeql, "verify-project.yml has a codeql job");
+    assert.ok(codeql, "verify.yml has a codeql job");
     assert.match(codeql.if, /github\.event\.repository\.private/);
     assert.equal(codeql.permissions["security-events"], "write");
     const uses: string[] = codeql.steps.map((step: { uses?: string }) => step.uses ?? "");

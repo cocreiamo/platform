@@ -1,7 +1,7 @@
 # Puts a stored copy of a WordPress site in a new folder of its hosting, outside the site, which is not touched.
 # A person then decides what to take from it: back-up/wordpress/runbook.md
-# It is called like back-up-wordpress-database-and-files-offsite.yml, with the day as well.
-name: Restore WordPress database and files beside the site
+# lifecycle.yml calls it when a person asks for `restore`, with the day of the backup or nothing for the latest.
+name: Restore
 
 on:
   workflow_call:
@@ -44,16 +44,15 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node restic rclone
           cache: false
       # These credentials only read: a restore can never damage the copies.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:
-          url: https://credential-broker.cocreiamo.workers.dev
-          scopes: website-backup-read
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: project:backup-read
           ttl: 1h
       - name: Read the copy and write it beside the site
         env:

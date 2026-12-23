@@ -1,22 +1,20 @@
-# Publishes the built files of a static site. The repository of the site builds them, in a job of its own
-# that holds no credential; this job holds one and runs no code of the site.
-#
-# In the repository of the site:
+# Publishes the page that says which of our sites answer, and the checker that visits them every minute.
+# The repository of the page builds both, in a job of its own that holds no credential; this job holds one and
+# runs no code of that repository.
 #
 #   jobs:
 #     verify:
 #       permissions: { contents: read, id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/verify-project.yml@<commit> # <version>
-#       with: { built-files: _site }
+#       uses: cocreiamo/platform/.github/workflows/verify.yml@<commit> # <version>
+#       with: { built-files: '{"status":"site"}' } # page/ and checker/index.js
 #     publish:
 #       if: github.ref == 'refs/heads/main'
 #       needs: verify
 #       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/publish-static-site.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/publish-status.yml@<commit> # <version>
 #
-# Headers and redirects go in the files _headers and _redirects of the site.
-# The Worker of the site, named like its repository, and its domain must exist already.
-name: Publish static site
+# The two Workers, their database and the address of the page must exist already.
+name: Publish status
 
 on:
   workflow_call:
@@ -31,7 +29,7 @@ jobs:
     permissions:
       id-token: write
     concurrency:
-      group: publish-static-site-${{ github.repository }}
+      group: publish-status
       cancel-in-progress: false
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -41,23 +39,21 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node
           cache: false
       - run: mise run setup
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site
-          path: publish/site/site
+          path: services/status/site
       # Asked last: nothing is installed while the token exists.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:
-          url: https://credential-broker.cocreiamo.workers.dev
-          scopes: deploy-${{ github.event.repository.name }}
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: status:publish
       - name: Publish
         env:
-          SITE: ${{ github.event.repository.name }}
           COMMIT: ${{ github.sha }}
-        run: mise run publish:site
+        run: mise run services:status:publish

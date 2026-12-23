@@ -2,12 +2,12 @@
 # of this repository, as it was released. Who calls it chooses the version only.
 #
 #   on:
-#     push: { branches: [main], paths: [.github/workflows/publish-browser-telemetry.yml] }
+#     push: { branches: [main], paths: [.github/workflows/publish-vitals.yml] }
 #   jobs:
 #     publish:
 #       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/publish-browser-telemetry.yml@<commit> # <version>
-name: Publish browser telemetry
+#       uses: cocreiamo/platform/.github/workflows/publish-vitals.yml@<commit> # <version>
+name: Publish vitals
 
 on:
   workflow_call:
@@ -22,7 +22,7 @@ jobs:
     permissions:
       id-token: write
     concurrency:
-      group: publish-browser-telemetry
+      group: publish-vitals
       cancel-in-progress: false
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -32,15 +32,14 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: $/.github/actions/mise
         with:
-          version: 2026.12.7
           install_args: node
           cache: false
       - run: mise run setup
       # Asked last: nothing is installed while the token exists.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:
-          url: https://credential-broker.cocreiamo.workers.dev
-          scopes: deploy-browser-telemetry
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: vitals:publish
       - run: mise run services:vitals:publish

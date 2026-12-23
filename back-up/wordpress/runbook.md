@@ -22,48 +22,23 @@ The key is named after what it opens, not after the backup: other jobs that need
 1. Add the public key to the hosting, if it is not there yet.
 2. Give the repository of the site access to the two secrets, in the settings of the organization under *Secrets and variables*, *Actions*.
 3. Read the key of the server with `ssh-keyscan -p <port> -t ed25519 <host>` and compare its fingerprint (`ssh-keygen -lf -`) with the one that the provider shows.
-4. Add `.github/workflows/back-up-website.yml`. The repository must be private: this file says where the site lives.
+4. Say it in `resources.yaml`. The repository must be private: this file says where the site lives.
 
 ```yaml
-name: Back up website
-on:
-  schedule: [{ cron: "23 3 * * *" }]
-  workflow_dispatch:
-    inputs:
-      restore:
-        description: "Leave empty to make a copy. To restore one beside the site: its day (2026-12-31) or latest"
-permissions: {}
-jobs:
-  back-up:
-    if: ${{ !inputs.restore }}
-    permissions: { id-token: write }
-    uses: cocreiamo/platform/.github/workflows/back-up-wordpress-database-and-files-offsite.yml@<commit> # <version>
-    with:
-      address: ssh://user@host:port/folder/of/wordpress
-      host-key: ssh-ed25519 AAAA...
-    secrets:
-      WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
-      WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
-  restore:
-    if: ${{ inputs.restore }}
-    permissions: { id-token: write }
-    uses: cocreiamo/platform/.github/workflows/restore-wordpress-database-and-files-beside-site.yml@<commit> # <version>
-    with:
-      address: ssh://user@host:port/folder/of/wordpress
-      host-key: ssh-ed25519 AAAA...
-      day: ${{ inputs.restore }}
-    secrets:
-      WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
-      WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
+hosting:
+  address: ssh://user@host:port/folder/of/wordpress
+  host-key: ssh-ed25519 AAAA...
+back-up:
+  wordpress: {}
 ```
 
-5. Run it once by hand: it makes the copy and brings it to life. A backup that nobody restored is a hope.
+5. Run the workflow *lifecycle* once by hand, with `back-up`: it makes the copy and brings it to life. A backup that nobody restored is a hope.
 
 When a night fails, GitHub writes to the person who last changed the schedule.
 
 ## Restore
 
-1. Run *Back up website* by hand and write the day, or `latest`. The site is not touched: the copy arrives in a new folder
+1. Run the workflow *lifecycle* by hand with `restore`, and write the day or leave it empty for the latest. The site is not touched: the copy arrives in a new folder
    `restored-<repository>-<day>` in the home of the hosting, outside what visitors can open.
 2. Enter the hosting over SSH and take what is needed.
    - One file: copy it from `files/` to the site.

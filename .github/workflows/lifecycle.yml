@@ -1,0 +1,178 @@
+# The one workflow that a repository calls. It reads the event and the resources.yaml of the repository, in a job with
+# no credential, and starts what they ask for: verify, release, provide, publish, back up, restore.
+#
+# In the repository, .github/workflows/lifecycle.yml, the same in all of them:
+#
+#   name: lifecycle
+#   on:
+#     pull_request:
+#     push: { branches: [main], tags: ["v*"] }
+#     schedule: [{ cron: "41 3 * * *" }]
+#     workflow_dispatch:
+#       inputs:
+#         do: { description: What to do, type: choice, options: [publish, provide, back-up, restore] }
+#         day: { description: "For restore: the day of the backup (2026-12-31); empty for the latest" }
+#   permissions: {}
+#   jobs:
+#     lifecycle:
+#       permissions: { actions: read, attestations: write, contents: write, id-token: write, pull-requests: write, security-events: write }
+#       uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<commit> # <version>
+#       with: { do: "${{ inputs.do }}", day: "${{ inputs.day }}" }
+#       secrets:
+#         WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
+#         WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
+#
+# The permissions are the most that any part needs; each job below takes only its own. The job that runs the code of
+# the project is in verify.yml, and the brokers give it the build cache and nothing else: they tell it from the jobs
+# that publish by the workflow that the identity of the job names, which is the inner one.
+name: Lifecycle
+
+on:
+  workflow_call:
+    inputs:
+      do:
+        description: What a person asked for by hand (publish, provide, back-up or restore)
+        type: string
+        default: ""
+      day:
+        description: The day of the backup to restore; empty for the latest
+        type: string
+        default: ""
+    secrets:
+      WEBSITE_HOSTING_SSH_KEY:
+        required: false
+      WEBSITE_BACKUP_PASSWORD:
+        required: false
+
+permissions: {}
+
+jobs:
+  read:
+    name: Read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      verify: ${{ steps.read.outputs.verify }}
+      built-files: ${{ steps.read.outputs.built-files }}
+      also-allow-licenses: ${{ steps.read.outputs.also-allow-licenses }}
+      release: ${{ steps.read.outputs.release }}
+      provide: ${{ steps.read.outputs.provide }}
+      publish-site: ${{ steps.read.outputs.publish-site }}
+      publish-wordpress-theme: ${{ steps.read.outputs.publish-wordpress-theme }}
+      publish-tag-manager: ${{ steps.read.outputs.publish-tag-manager }}
+      back-up: ${{ steps.read.outputs.back-up }}
+      restore: ${{ steps.read.outputs.restore }}
+      hosting-address: ${{ steps.read.outputs.hosting-address }}
+      hosting-host-key: ${{ steps.read.outputs.hosting-host-key }}
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      # The commit and its first parent, to see what changed. Only resources.yaml is written to the disk.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: request
+          fetch-depth: 2
+          sparse-checkout: resources.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: $/.github/actions/mise
+        with:
+          install_args: node
+          cache: false
+      - run: mise run setup
+      - id: read
+        env:
+          PROJECT: ${{ github.workspace }}/request
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DO: ${{ inputs.do }}
+          DAY: ${{ inputs.day }}
+        run: mise run lifecycle:read
+
+  verify:
+    needs: read
+    if: needs.read.outputs.verify == 'true'
+    permissions:
+      contents: read
+      id-token: write
+      security-events: write
+    uses: $/.github/workflows/verify.yml
+    with:
+      built-files: ${{ needs.read.outputs.built-files }}
+      also-allow-licenses: ${{ needs.read.outputs.also-allow-licenses }}
+
+  release:
+    needs: read
+    if: needs.read.outputs.release == 'true'
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: $/.github/workflows/release.yml
+
+  provide:
+    needs: read
+    if: needs.read.outputs.provide == 'true'
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+      actions: read
+    uses: $/.github/workflows/provide.yml
+
+  publish:
+    needs: [read, verify]
+    if: needs.read.outputs.publish-site != '' || needs.read.outputs.publish-wordpress-theme == 'true'
+    permissions:
+      id-token: write
+    uses: $/.github/workflows/publish.yml
+    with:
+      site-worker: ${{ needs.read.outputs.publish-site }}
+      wordpress-theme: ${{ needs.read.outputs.publish-wordpress-theme == 'true' }}
+      address: ${{ needs.read.outputs.hosting-address }}
+      host-key: ${{ needs.read.outputs.hosting-host-key }}
+    secrets:
+      WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
+
+  publish-tag-manager:
+    needs: [read, verify]
+    if: needs.read.outputs.publish-tag-manager != ''
+    permissions:
+      id-token: write
+    uses: $/.github/workflows/publish-tag-manager.yml
+    with:
+      domain: ${{ needs.read.outputs.publish-tag-manager }}
+
+  back-up:
+    needs: read
+    if: needs.read.outputs.back-up == 'true'
+    permissions:
+      id-token: write
+    uses: $/.github/workflows/back-up.yml
+    with:
+      address: ${{ needs.read.outputs.hosting-address }}
+      host-key: ${{ needs.read.outputs.hosting-host-key }}
+    secrets:
+      WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
+      WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
+
+  restore:
+    needs: read
+    if: needs.read.outputs.restore != ''
+    permissions:
+      id-token: write
+    uses: $/.github/workflows/restore.yml
+    with:
+      address: ${{ needs.read.outputs.hosting-address }}
+      host-key: ${{ needs.read.outputs.hosting-host-key }}
+      day: ${{ needs.read.outputs.restore }}
+    secrets:
+      WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
+      WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}

@@ -20,9 +20,18 @@ function texts(value: unknown): string[] {
     return Object.entries(value).flatMap(([name, each]) => [name, ...texts(each)]);
 }
 
-/** Checks the resources.yaml of a project and writes it as a stack of Atmos. Only values go through, never instructions. */
-export function stackOf(text: string, project: Project): object {
-    if (!/^\d+$/.test(project.id)) throw new Failure("GitHub gives the number of the repository");
+export interface Declaration {
+    domain: { name: string };
+    telemetry?: object;
+    verify?: { "also-allow-licenses"?: string[] };
+    publish?: { site?: { "built-files": string; worker: string }; "wordpress-theme"?: { "built-files": string } };
+    hosting?: { address: string; "host-key": string };
+    "back-up"?: { wordpress?: object };
+    "tag-manager"?: object;
+}
+
+/** Checks a resources.yaml and gives what it declares. Only values go through, never instructions. */
+export function declarationOf(text: string): Declaration {
     const document = parseDocument(text);
     const problems = [...document.errors, ...document.warnings].map((problem) => problem.message);
     const request: unknown = problems.length > 0 ? undefined : document.toJS();
@@ -35,9 +44,18 @@ export function stackOf(text: string, project: Project): object {
     if (problems.length === 0 && texts(request).some((each) => each.startsWith("!") || each.includes("{{"))) {
         problems.push('a value cannot start with "!" or contain "{{"');
     }
+    const declared = request as Declaration;
+    // What reaches a WordPress needs to know where it lives.
+    if (problems.length === 0 && (declared.publish?.["wordpress-theme"] || declared["back-up"]?.wordpress) && !declared.hosting) problems.push("hosting: a WordPress theme or backup needs it");
     // Nothing is planned from a file that is missing, empty or wrong: to OpenTofu it would look like "delete everything".
     if (problems.length > 0) throw new Failure(`resources.yaml is not right:\n${problems.map((each) => `  - ${each}`).join("\n")}`);
-    const { domain, telemetry } = request as { domain: { name: string }; telemetry?: object };
+    return declared;
+}
+
+/** Writes what a resources.yaml declares as a stack of Atmos. */
+export function stackOf(text: string, project: Project): object {
+    if (!/^\d+$/.test(project.id)) throw new Failure("GitHub gives the number of the repository");
+    const { domain, telemetry } = declarationOf(text);
     // Telemetry is always there, on or off: taking it out of the file takes it away, and the pull request shows it.
     const components = { domain, telemetry: { name: domain.name, enabled: telemetry !== undefined } };
     return {

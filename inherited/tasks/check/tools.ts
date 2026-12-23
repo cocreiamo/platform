@@ -4,7 +4,7 @@
 // changes no longer installs. `mise lock` writes it, and `mise lock --check` reads it without the network.
 // https://mise.jdx.dev/dev-tools/mise-lock.html#checking-the-lockfile
 // The tools of the inherited tasks, such as Copybara's Java, are locked too, but not checked: the check reads only
-// local files. A folder of its own with a mise.lock, such as provide-resources in platform, is checked as well.
+// local files. A folder of its own with a mise.lock, such as provide/ in platform, is checked as well.
 import { dirname } from "node:path";
 import { copied } from "../../../lib/copied.ts";
 import { run } from "../../../lib/run.ts";

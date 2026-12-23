@@ -8,22 +8,24 @@ our own projects: nothing here is promised to others.
 
 ## What a project gets
 
-| A project that | Gets it from |
+| A repository that | Gets it from |
 |---|---|
-| wants the same commands as the others: `mise run setup`, `check`, `build`, `test`, `ci` | [`project/`](project/README.md), which its `mise.toml` includes |
-| wants every pull request verified in the same way | `verify-project.yml` |
-| releases by pushing a `v1.2.3` tag | `release-project.yml` |
-| needs its dependencies updated every week | `update-dependencies.yml`, with the rules in `project/dependency-updates.json` |
-| is a static site | `publish-static-site.yml` |
-| is a WordPress site | `publish-wordpress-theme.yml`, and the two workflows that back it up and restore it ([runbook](back-up/wordpress/runbook.md)) |
-| needs a domain, storage or a database | `provide-resources.yml`, which reads its `resources.yaml` |
-| serves its Tag Manager from its own domain | `serve-tag-manager-from-site-subdomain.yml` |
+| wants the same commands as the others: `mise run setup`, `check`, `build`, `test`, `ci` | [`inherited/`](inherited/README.md), which its `mise.toml` includes |
+| wants every pull request verified, and what is on `main` put online | [`lifecycle.yml`](.github/workflows/lifecycle.yml), the one workflow it calls |
+| is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml` |
+| needs a domain and its DNS records | `domain:` in its `resources.yaml` |
+| is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
+| serves its Tag Manager from its own domain | `tag-manager: {}` in its `resources.yaml` |
+| releases by pushing a `v1.2.3` tag | nothing more: `lifecycle.yml` sees the tag |
+| needs its dependencies updated every week | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` |
 | builds with Bazel | the shared build cache: `cache/` in CI, `services/build-cache/` for people |
-| copies the code of others, or is a fork | `propose-new-copies.yml`, `propose-updates-from-upstream.yml` |
-| releases only what was tested | `advance-branch-to-tested-commit.yml` |
+| copies the code of others, or is a fork | `update-copies.yml`, `update-forks.yml`, which run here |
+| releases only what was tested | `promote.yml` |
 
-The other workflows publish services that all the projects share: the status page, the telemetry of the browsers and
-who may see it.
+`lifecycle.yml` reads the event and `resources.yaml`, and starts the workflow of each verb that they ask for:
+`verify.yml`, `release.yml`, `provide.yml`, `publish.yml`, `back-up.yml`, `restore.yml`. The others publish the
+services that all the projects share (`publish-vitals.yml`, `publish-status.yml`, `publish-build-cache.yml`,
+`publish-tag-manager.yml`) and say who may see the vitals of which site (`share-vitals.yml`).
 
 ## Where things are
 
@@ -34,18 +36,18 @@ Each folder is named after what it does for a project, and holds its command, it
 | `verify/`, `release/`, `update/`, `promote/` | Verify a change, release a version, propose newer versions of what a project uses or copies, move `main-green` to a tested commit |
 | `provide/`, `publish/`, `back-up/`, `cache/` | Make what `resources.yaml` asks for, put a site or a theme online, store and restore a backup, share the build cache |
 | `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
-| `project/` | What every repository inherits |
+| `inherited/` | What every repository inherits |
 | `lib/` | What two folders share |
 
-[`project/README.md`](project/README.md) explains the commands and what comes with them. Each workflow in
-[`.github/workflows/`](.github/workflows) starts with a comment that says what it does and shows the lines that call it.
+[`inherited/README.md`](inherited/README.md) explains the commands and what comes with them. Each workflow in
+[`.github/workflows/`](.github/workflows) starts with a comment that says what it does and who calls it.
 
 ## Using it
 
-A new repository starts from `cocreiamo/template`, which already includes `project/` and calls `verify-project.yml`.
+A new repository starts from `cocreiamo/template`, which already includes `inherited/` and calls `lifecycle.yml`.
 Both are named by the commit of a release, with the version beside it:
 
-    uses: cocreiamo/platform/.github/workflows/verify-project.yml@<commit> # <version>
+    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<commit> # <version>
 
 The weekly update of the dependencies proposes the next release.
 
@@ -66,7 +68,7 @@ A site or a service published here is a Cloudflare Worker, and each publish is a
 - A job that holds a credential runs no code of the project, and a job that runs code of the project holds none. No
   credential is stored: a job asks a broker for one that ends by itself, and the broker gives it only to a released
   version of this repository.
-- This repository inherits `project/` like the others, from here instead of from a release.
+- This repository inherits `inherited/` like the others, from here instead of from a release.
 
 ## Working here
 
