@@ -37,6 +37,15 @@ Both are named by the commit of a release, with the version beside it:
 
 The weekly update of the dependencies proposes the next release.
 
+## Going back after a wrong publish
+
+A site or a service published here is a Cloudflare Worker, and each publish is a version of it named after the commit.
+
+- **Revert the commit** on `main` of the project: the next publish replaces the wrong version. The slower way, and
+  the one that leaves `main` true.
+- **`wrangler rollback --name <worker>`**, with your own sign-in: the version before is live in seconds. Then revert
+  the commit all the same, or the next publish brings the wrong version back.
+
 ## How it is made
 
 - Each capability has its folder, named after what it does, with its command, its logic and its tests. What two of
