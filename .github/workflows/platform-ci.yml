@@ -57,9 +57,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: mise run test:provide
 
-  advance:
+  promote:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: [verify, release-dry-run, use-the-cache, provide]
     permissions:
       id-token: write
-    uses: cocreiamo/platform/.github/workflows/advance-branch-to-tested-commit.yml@6a9d2312de1bf7deb29453055efb7f9e593c37a0 # v0.14.5
+    uses: cocreiamo/platform/.github/workflows/promote.yml@c63c65be695ae64e0b12e183f3e99e317f31bd65 # v1.0.1
