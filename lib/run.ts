@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { Failure } from "./task.ts";
 
 export interface RunOptions {
@@ -25,4 +25,20 @@ export function run(program: string, args: string[], { cwd, env, input, capture 
     const status = result.status ?? 1;
     if (!accept.includes(status)) throw new Failure(`${program} ${args[0] ?? ""} ended with ${result.signal ?? status}`);
     return { status, output: result.stdout ?? "" };
+}
+
+/** Shows what the program writes as it comes, and returns it too, errors included. How it ended is for the caller to judge. */
+export function runAndRead(program: string, args: string[], { cwd, env }: Pick<RunOptions, "cwd" | "env"> = {}): Promise<{ status: number; output: string }> {
+    return new Promise((resolve, reject) => {
+        const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+        let output = "";
+        for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]] as const) {
+            from.setEncoding("utf8").on("data", (text: string) => {
+                output += text;
+                to.write(text);
+            });
+        }
+        child.on("error", (error) => reject(new Failure(`${program} did not start: ${error.message}`)));
+        child.on("close", (status) => resolve({ status: status ?? 1, output }));
+    });
 }

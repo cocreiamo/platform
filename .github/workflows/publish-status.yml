@@ -1,18 +1,18 @@
-# Publishes the page that says which of our sites answer, and the checker that visits them every minute.
-# The repository of the page builds both, in a job of its own that holds no credential; this job holds one and
-# runs no code of that repository.
+# Publishes the page that says which of our sites answer, and the checker that visits them every minute:
+# services/status/ of this repository, as it was released. Who calls it chooses the version, and lists the sites to
+# watch in its status.yaml, one line each: this repository is public, and names no site.
 #
+#   rossi-www: https://rossi.example/
+#
+#   on:
+#     push: { branches: [main], paths: [status.yaml, .github/workflows/publish-status.yml] }
 #   jobs:
-#     verify:
-#       permissions: { contents: read, id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/verify.yml@<commit> # <version>
-#       with: { built-files: '{"status":"site"}' } # page/ and checker/index.js
 #     publish:
-#       if: github.ref == 'refs/heads/main'
-#       needs: verify
-#       permissions: { id-token: write }
+#       permissions: { contents: read, id-token: write }
 #       uses: cocreiamo/platform/.github/workflows/publish-status.yml@<commit> # <version>
 #
+# The page and the checker are built with the tools of UptimeFlare, which are not ours: in a job of their own that
+# holds no credential. The job that holds one only uploads what was built.
 # The two Workers, their database and the address of the page must exist already.
 name: Publish status
 
@@ -22,8 +22,44 @@ on:
 permissions: {}
 
 jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # status.yaml of the caller
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: request
+          sparse-checkout: status.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: $/.github/actions/mise
+        with:
+          install_args: node
+          cache: false
+      - run: mise run setup
+      - env:
+          SITES: ${{ github.workspace }}/request/status.yaml
+        run: mise run services:status:build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: status
+          path: services/status/built
+          include-hidden-files: true
+          if-no-files-found: error
+
   publish:
     name: Publish
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -46,7 +82,7 @@ jobs:
       - run: mise run setup
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: built
+          name: status
           path: services/status/built
       # Asked last: nothing is installed while the token exists.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2

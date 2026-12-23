@@ -1,0 +1,9 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "The one exception of this repository: the copy of UptimeFlare is theirs, and changes only when Copybara copies another commit (copy.bara.sky). A list here replaces the inherited one, so that one is repeated.",
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/vendor/**",
+    "services/status/upstream/**"
+  ]
+}

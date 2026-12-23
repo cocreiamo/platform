@@ -27,6 +27,11 @@ our own projects: nothing here is promised to others.
 services that all the projects share (`publish-vitals.yml`, `publish-status.yml`, `publish-build-cache.yml`,
 `publish-tag-manager.yml`) and say who may see the vitals of which site (`share-vitals.yml`).
 
+The services are built and published from here, at a release: `cocreiamo/organization` calls their workflows, and
+gives what this repository must not hold because it is public. The status page watches the sites listed in the
+`status.yaml` of the caller, one line each (`rossi-www: https://rossi.example/`); `mise run build` proves at every pull
+request that the page and its checker can still be built, with the example in `services/status/sites.example.yaml`.
+
 ## Where things are
 
 Each folder is named after what it does for a project, and holds its command, its logic and its tests.
@@ -36,6 +41,7 @@ Each folder is named after what it does for a project, and holds its command, it
 | `verify/`, `release/`, `update/`, `promote/` | Verify a change, release a version, propose newer versions of what a project uses or copies, move `main-green` to a tested commit |
 | `provide/`, `publish/`, `back-up/`, `cache/` | Make what `resources.yaml` asks for, put a site or a theme online, store and restore a backup, share the build cache |
 | `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
+| `services/status/upstream/` | [UptimeFlare](https://github.com/lyc8503/UptimeFlare) as its authors wrote it, copied whole at the commit that [`copy.bara.sky`](copy.bara.sky) pins. Never edited here: what we need different goes in `services/status/uptime.config.ts`, or to them as a pull request |
 | `inherited/` | What every repository inherits |
 | `lib/` | What two folders share |
 
@@ -85,4 +91,5 @@ How to report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-All rights reserved: no licence is granted ([LICENSE](LICENSE)).
+Ours: all rights reserved, no licence is granted ([LICENSE](LICENSE)). UptimeFlare keeps its own, the Apache License
+2.0; `REUSE.toml` says which file has which, and `LICENSES/` holds the texts.

@@ -1,0 +1,15 @@
+# Which licence each file has, in the form of the REUSE specification. The texts are in LICENSES/.
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Cocreiamo di Bilotta Francesco"
+SPDX-License-Identifier = "LicenseRef-Cocreiamo"
+
+# The copy of UptimeFlare: its authors'.
+[[annotations]]
+path = "services/status/upstream/**"
+precedence = "override"
+SPDX-FileCopyrightText = "lyc8503 and the contributors of UptimeFlare"
+SPDX-License-Identifier = "Apache-2.0"

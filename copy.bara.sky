@@ -1,0 +1,26 @@
+# The code of others that this repository holds, copied by Copybara (https://github.com/google/copybara) at the commit
+# each workflow pins: all of it, readable here, and changed only by copying another commit.
+# To move to another commit, change its ref and run: mise run copybara <workflow>
+# Copybara pushes the copy to the branch copybara/<workflow>; it reaches main by a pull request. Every Monday
+# update-copies.yml opens one when the upstream has moved. A new copy goes in .copied and in REUSE.toml too.
+
+def copy(name, url, ref, path):
+    core.workflow(
+        name = name,
+        origin = git.origin(url = url, ref = ref),
+        destination = git.destination(
+            url = "https://github.com/cocreiamo/platform.git",
+            fetch = "main",
+            push = "copybara/" + name,
+        ),
+        destination_files = glob([path + "/**"]),
+        authoring = authoring.overwrite("Cocreiamo <81918410+iambilotta@users.noreply.github.com>"),
+        mode = "SQUASH",
+        transformations = [
+            metadata.replace_message("chore: copy " + name + " " + ref + " into " + path + "\n\nFrom " + url),
+            core.move("", path),
+        ],
+    )
+
+# The status page and its checker: services/status/ builds them with our configuration in place of theirs.
+copy("uptimeflare", "https://github.com/lyc8503/UptimeFlare.git", "16041ac0bd56e3c0099add3832369bb9796fc438", "services/status/upstream")

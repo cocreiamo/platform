@@ -1,9 +1,20 @@
 # Gives a repository the resources that its resources.yaml asks for: a pull request shows what would change, main changes it,
-# and only if it is still what the pull request showed. Every night it looks for what was changed by hand, and fails if
-# it finds something. This job runs no code of the project.
+# and only if it is still what the pull request showed. Run again on main after that, the plan no longer fits: when a
+# new plan finds nothing left to change, the job says that the reviewed plan was already applied, and passes. Every
+# night it looks for what was changed by hand, and fails if it finds something. This job runs no code of the project.
 #
 # lifecycle.yml calls it when resources.yaml or the version of the platform changes, every night, and when a person
 # asks for `provide`.
+#
+# What OpenTofu knows it made is one state for each component, in the bucket resources-state, at
+# <repository id>/<component>.tfstate. When a component gets another name in provide/components, the state of each
+# repository must get it too before the next plan, which would otherwise make everything again. A person does it,
+# signed in with `gh auth login` and `wrangler login`, once for each repository:
+#
+#   mise run provide:move-state cocreiamo/rossi-www telemetry vitals
+#
+# It refuses when the new name has a state already, copies, reads both states back and compares them byte for byte,
+# and only then deletes the old one.
 #
 # The credential broker opens only the domains that the file of this repository lists, in clients/ of cocreiamo/organization.
 name: Provide
