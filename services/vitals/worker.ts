@@ -1,10 +1,10 @@
 // Receives how fast the pages of a site are and which errors they have, and shows it to who may see it.
-//   faro.<domain>/faro.js   the script of the site, a file beside this Worker
-//   faro.<domain>/collect   open to every browser: it only takes
+//   vitals.<domain>/vitals.js the script of the site, a file beside this Worker
+//   vitals.<domain>/collect   open to every browser: it only takes
 // On one host only, DASHBOARD, behind Cloudflare Access:
 //   /dashboard              the sites that the person may see
 //   /dashboard/<domain>     one of them
-// A project gets its host with `telemetry: {}` in its resources.yaml: no site is named here.
+// A project gets its host with `vitals: {}` in its resources.yaml: no site is named here.
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { choice, page, type Fault, type Speed } from "./page.ts";
 import { recordsOf } from "./records.ts";
@@ -97,7 +97,7 @@ async function show(url: URL, env: Env, name: string, sites: string[]): Promise<
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
-        const site = `https://${url.hostname.replace(/^faro\./, "")}`;
+        const site = `https://${url.hostname.replace(/^vitals\./, "")}`;
         if (url.pathname === "/collect") return collect(request, env, site);
         if (url.host !== env.DASHBOARD) return new Response(null, { status: 404 });
         if (url.pathname === "/") return Response.redirect(`${url.origin}/dashboard`, 302);

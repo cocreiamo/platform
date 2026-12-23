@@ -24,7 +24,7 @@ variable "enabled" {
 }
 
 locals {
-  host   = "faro.${var.name}"
+  host   = "vitals.${var.name}"
   mark   = "Managed by ${var.owner}"
   wanted = var.enabled ? { (local.host) = true } : {}
 }
@@ -39,7 +39,7 @@ resource "cloudflare_workers_route" "this" {
   for_each = local.wanted
   zone_id  = module.online.zone_id
   pattern  = "${each.key}/*"
-  script   = "browser-telemetry"
+  script   = "vitals"
 }
 
 # A route needs a name on the network. The address is never reached: the Worker answers before.
