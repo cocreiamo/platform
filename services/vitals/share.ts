@@ -1,4 +1,4 @@
-// Who sees the telemetry of which site, from the files of the clients and the list of those who run the service:
+// Who sees the vitals of which site, from the files of the clients and the list of those who run the service:
 //
 //   clients/<repository>.yaml      domains: [example.com]
 //                                  vitals-readers: [someone@example.com]
@@ -10,8 +10,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parse } from "yaml";
 import { Failure } from "../../lib/task.ts";
 
-const DATABASE = "browser-telemetry";
-export const GROUP = "telemetry-readers";
+const DATABASE = "vitals";
+export const GROUP = "vitals-readers";
 const EMAIL = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]+$/;
 
 export interface Reader {

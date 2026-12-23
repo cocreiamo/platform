@@ -1,9 +1,9 @@
-// The script that a site loads: <script src="https://faro.<domain>/faro.js" defer></script>
+// The script that a site loads: <script src="https://vitals.<domain>/vitals.js" defer></script>
 // It sends to the host it comes from, and only when the page is really that site: not on a computer, not in a test.
 import { ErrorsInstrumentation, initializeFaro, WebVitalsInstrumentation } from "@grafana/faro-web-sdk";
 
 const source = new URL((document.currentScript as HTMLScriptElement).src);
-if (source.hostname === `faro.${location.hostname}`) {
+if (source.hostname === `vitals.${location.hostname}`) {
     initializeFaro({
         url: `${source.origin}/collect`,
         app: { name: location.hostname },

@@ -11,5 +11,5 @@ await task(async () => {
     const readers = readersOf(clients, readFileSync(OPERATORS, "utf8"));
     await share(readers, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN);
     // Numbers only: who they are does not belong in a log.
-    console.log(`${new Set(readers.map(({ email }) => email)).size} people may see the telemetry`);
+    console.log(`${new Set(readers.map(({ email }) => email)).size} people may see the vitals`);
 });

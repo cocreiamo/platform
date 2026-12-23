@@ -19,9 +19,9 @@ function service({ mayWrite = true } = {}) {
     const env = {
         RECORDS: { prepare, batch: (all: { run(): Promise<unknown> }[]) => Promise.all(all.map((each) => each.run())) },
         SENDERS: { limit: async () => ({ success: mayWrite }) },
-        ACCESS_TEAM: "https://team.example", ACCESS_APPLICATION: "this-application", DASHBOARD: "faro.example.com",
+        ACCESS_TEAM: "https://team.example", ACCESS_APPLICATION: "this-application", DASHBOARD: "vitals.example.com",
     };
-    const call = (path: string, init?: RequestInit, host = "faro.example.com") => (worker as unknown as { fetch(request: Request, env: unknown): Promise<Response> }).fetch(new Request(`https://${host}${path}`, init), env);
+    const call = (path: string, init?: RequestInit, host = "vitals.example.com") => (worker as unknown as { fetch(request: Request, env: unknown): Promise<Response> }).fetch(new Request(`https://${host}${path}`, init), env);
     const send = (body: string, origin = SITE) => call("/collect", { method: "POST", body, headers: { Origin: origin, "Content-Length": String(body.length) } });
     return { database, env, call, send, rows: () => database.prepare("SELECT * FROM records").all() };
 }
@@ -80,7 +80,7 @@ test("shows the page only to who Access let in", async (t) => {
         assert.doesNotMatch(await (await open(own, "/dashboard")).text(), /example\.com/);
     }
     assert.match(await (await open(await token("this-application"), "/dashboard")).text(), /\/dashboard\/example\.com/);
-    assert.equal((await open(await token("this-application"), "/dashboard/example.com", "faro.other.example")).status, 404, "the other hosts only take");
+    assert.equal((await open(await token("this-application"), "/dashboard/example.com", "vitals.other.example")).status, 404, "the other hosts only take");
     env.ACCESS_APPLICATION = "";
     assert.equal((await open(await token("this-application"))).status, 403, "without its settings it shows nothing");
 });

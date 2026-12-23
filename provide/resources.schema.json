@@ -106,8 +106,8 @@
       "type": "object",
       "additionalProperties": false
     },
-    "telemetry": {
-      "description": "Receives the speed and the errors of the site at faro.<domain>. There is nothing to choose: write {}.",
+    "vitals": {
+      "description": "Receives the speed and the errors of the site at vitals.<domain>. There is nothing to choose: write {}.",
       "type": "object",
       "additionalProperties": false
     },

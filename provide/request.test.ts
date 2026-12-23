@@ -12,11 +12,11 @@ test("the values reach the component, with the owner and a state of the reposito
         backend: { s3: { key: "42/domain.tfstate" } },
     });
 });
-test("telemetry is on when asked for, at the domain of the project, and off otherwise", () => {
-    const vars = (text: string) => (stackOf(text, project) as { components: { terraform: { telemetry: { vars: object } } } }).components.terraform.telemetry.vars;
-    assert.deepEqual(vars(`${RIGHT}telemetry: {}\n`), { name: "example.com", enabled: true, owner: "cocreiamo/example" });
+test("vitals is on when asked for, at the domain of the project, and off otherwise", () => {
+    const vars = (text: string) => (stackOf(text, project) as { components: { terraform: { vitals: { vars: object } } } }).components.terraform.vitals.vars;
+    assert.deepEqual(vars(`${RIGHT}vitals: {}\n`), { name: "example.com", enabled: true, owner: "cocreiamo/example" });
     assert.deepEqual(vars(RIGHT), { name: "example.com", enabled: false, owner: "cocreiamo/example" });
-    assert.throws(() => stackOf("version: 1\ntelemetry: {}\n", project), /domain/);
+    assert.throws(() => stackOf("version: 1\nvitals: {}\n", project), /domain/);
 });
 test("a file that is empty, broken or asks for nothing plans nothing", () => {
     for (const text of ["", "version: 1\n", "version: 1\ndomain: [", "domain: {}"]) assert.throws(() => stackOf(text, project), /resources.yaml is not right/);

@@ -1,4 +1,4 @@
-# Lets the readers of each client see the telemetry of its own sites, and takes it from those no longer listed.
+# Lets the readers of each client see the vitals of its own sites, and takes it from those no longer listed.
 # The lists are in the repository that calls: `domains` and `vitals-readers` in each file of clients/, and operators.yaml
 # for those who see every site.
 #
@@ -10,7 +10,7 @@
 #       uses: cocreiamo/platform/.github/workflows/share-vitals.yml@<commit> # <version>
 #
 # The credential reaches the groups of Access, not its applications nor its policies: a mistake here locks nobody out
-# of Cloudflare. One policy of the dashboard lets the group telemetry-readers in: a person made it once.
+# of Cloudflare. One policy of the dashboard lets the group vitals-readers in: a person made it once.
 name: Share vitals
 
 on:

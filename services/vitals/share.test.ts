@@ -28,7 +28,7 @@ function cloudflare(groups: object[], refuse = "", times = Infinity) {
         const path = url.split("/accounts/account/")[1];
         asked.push({ method: init.method!, path, ...(init.body && { body: JSON.parse(String(init.body)) }) });
         if (refuse && path.startsWith(refuse) && times-- > 0) return Response.json({ success: false, errors: [{ message: "Not allowed" }] }, { status: 403 });
-        return Response.json({ success: true, result: path.startsWith("d1/database?") ? [{ uuid: "db", name: "browser-telemetry" }] : path.startsWith("access/groups?") ? groups : {} });
+        return Response.json({ success: true, result: path.startsWith("d1/database?") ? [{ uuid: "db", name: "vitals" }] : path.startsWith("access/groups?") ? groups : {} });
     }) as unknown as typeof fetch;
     return { asked, send };
 }
