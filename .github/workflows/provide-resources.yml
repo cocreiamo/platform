@@ -57,7 +57,7 @@ jobs:
           install_args: node
           cache: false
       - run: mise run setup
-      - run: mise install --cd provide-resources
+      - run: mise install --cd provide
       # GitHub gives the access to the artifacts, where the reviewed plan is, to actions only: this hands it to Atmos.
       # Not at night: that plan has no reviewer, and must not be kept as if it had one.
       - id: github
@@ -81,4 +81,4 @@ jobs:
           ACTIONS_RESULTS_URL: ${{ steps.github.outputs.results-url }}
           # A pull request cannot write the lock: its credential only reads.
           TF_CLI_ARGS_plan: ${{ env.ACCESS == 'read' && '-lock=false' || '' }}
-        run: mise run provide-resources
+        run: mise run provide

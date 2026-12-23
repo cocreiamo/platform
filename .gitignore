@@ -1,7 +1,7 @@
 node_modules/
 .wrangler/
-publish-static-site/site/
-publish-status-page/site/
-serve-tag-manager-from-site-subdomain/wrangler.*.jsonc
-/use-shared-build-cache/bazel-project/bazel-*
-receive-browser-telemetry/public/
+publish/site/site/
+services/status/site/
+services/tag-manager/wrangler.*.jsonc
+/cache/bazel-project/bazel-*
+services/vitals/public/

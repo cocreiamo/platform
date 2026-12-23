@@ -57,7 +57,7 @@ jobs:
       # A pull request from a fork gets no identity, hence no cache. Without the cache the build is slower, not broken.
       - if: github.event.pull_request.head.repo.fork != true
         continue-on-error: true
-        uses: $/use-shared-build-cache
+        uses: $/cache
       - run: mise run ci
       - if: inputs.built-files != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -86,7 +86,7 @@ jobs:
           version: 2026.12.6
           install: false
       - id: find
-        uses: $/analyze-code
+        uses: $/verify/analyze-code
 
   codeql:
     name: CodeQL (${{ matrix.language }})

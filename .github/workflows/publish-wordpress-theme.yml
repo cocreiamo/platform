@@ -75,4 +75,4 @@ jobs:
           WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
           THEME_FILES: ${{ github.workspace }}/built-theme
           PREVIEW: ${{ inputs.preview }}
-        run: mise run publish-wordpress-theme
+        run: mise run publish:wordpress-theme

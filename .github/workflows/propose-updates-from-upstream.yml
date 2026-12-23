@@ -43,4 +43,4 @@ jobs:
           identity: propose-updates-from-upstream
       - env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: mise run propose-updates-from-upstream
+        run: mise run update:forks

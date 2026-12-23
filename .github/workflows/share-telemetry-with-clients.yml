@@ -60,4 +60,4 @@ jobs:
         env:
           CLIENTS: ${{ github.workspace }}/request/clients
           OPERATORS: ${{ github.workspace }}/request/operators.yaml
-        run: mise run share-telemetry-with-clients
+        run: mise run services:vitals:share-with-clients

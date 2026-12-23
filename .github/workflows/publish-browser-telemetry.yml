@@ -1,4 +1,4 @@
-# Publishes the service that receives the speed and the errors of our sites and shows them: receive-browser-telemetry/
+# Publishes the service that receives the speed and the errors of our sites and shows them: services/vitals/
 # of this repository, as it was released. Who calls it chooses the version only.
 #
 #   on:
@@ -43,4 +43,4 @@ jobs:
         with:
           url: https://credential-broker.cocreiamo.workers.dev
           scopes: deploy-browser-telemetry
-      - run: mise run receive-browser-telemetry:deploy
+      - run: mise run services:vitals:publish

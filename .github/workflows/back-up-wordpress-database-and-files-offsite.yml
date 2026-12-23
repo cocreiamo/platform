@@ -1,5 +1,5 @@
 # Copies the database and the files of one WordPress site, read over SSH, into encrypted storage.
-# Nothing is written on the server of the site. How to activate it, restore and change the keys: back-up-wordpress/runbook.md
+# Nothing is written on the server of the site. How to activate it, restore and change the keys: back-up/wordpress/runbook.md
 #
 # In the repository of the site:
 #
@@ -76,7 +76,7 @@ jobs:
           WEBSITE_HOST_KEY: ${{ inputs.host-key }}
           WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
           WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
-        run: mise run back-up-wordpress-database-and-files-offsite
+        run: mise run back-up:wordpress
 
   # Apart from the job above, because this one runs the code of the site: it holds no key of the hosting and can only read.
   prove:
@@ -108,4 +108,4 @@ jobs:
       - name: Bring the copy to life
         env:
           WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
-        run: mise run prove-wordpress-copy
+        run: mise run test:wordpress-backup
