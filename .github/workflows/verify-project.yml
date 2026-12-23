@@ -32,7 +32,7 @@ on:
       also-allow-licenses:
         description: >-
           SPDX licences that this project may take beyond the list of Dependency review, comma-separated, each only by a
-          decision recorded in cocreiamo/knowledge, such as GPL-2.0-or-later for a theme built on a GPL theme
+          decision recorded in the README of the project, such as GPL-2.0-or-later for a theme built on a GPL theme
         type: string
         default: ""
 
