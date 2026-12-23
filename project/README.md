@@ -57,7 +57,7 @@ inherited command, define one with the same name. A command with logic is a Type
   `copy.bara.sky`, so that it can be read here and changes only when we choose. A `.copied` file lists the copied
   folders, like a `.gitignore`: the secrets and workflows checks skip them, since that code is theirs. Every week a pull
   request proposes the latest release of each copy, for the repositories in
-  `cocreiamo/credential-broker/.github/chainguard/propose-new-copies.sts.yaml`.
+  `cocreiamo/organization/.github/chainguard/propose-new-copies.sts.yaml`.
 - **Bazel** builds a project that has a `MODULE.bazel`. In CI, `verify-project.yml` starts
   [bazel-remote](https://github.com/buchgr/bazel-remote) in the job, in front of the space of the repository in the shared
   build cache, and appends to `~/.bazelrc` the settings of `bazelSettings` in `use-shared-build-cache/build-cache.ts`:
