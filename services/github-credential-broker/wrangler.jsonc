@@ -1,0 +1,21 @@
+{
+  // The broker that gives jobs GitHub tokens of one hour: Octo STS in a container, woken by this Worker.
+  // Who may get what is in .github/chainguard of the repository named by POLICY_REPOSITORY.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "github-credential-broker",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-15",
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "vars": {
+    "STS_DOMAIN": "github-credential-broker.cocreiamo.workers.dev",
+    "GITHUB_OWNER_ID": "220197847",
+    "POLICY_REPOSITORY": "organization"
+  },
+  // GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY are secrets: `mise run services:github-credential-broker:create-app` puts them.
+  "containers": [
+    { "class_name": "OctoSts", "scheduling_policy": "durable_object", "images": { "base": { "dockerfile": "./Dockerfile" } } }
+  ],
+  "durable_objects": { "bindings": [{ "name": "OCTO_STS", "class_name": "OctoSts" }] },
+  "exports": { "OctoSts": { "type": "durable-object", "storage": "sqlite" } }
+}

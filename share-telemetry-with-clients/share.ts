@@ -1,7 +1,8 @@
-// Who sees the telemetry of which site, from the files of the tenants:
+// Who sees the telemetry of which site, from the files of the clients and the list of those who run the service:
 //
-//   domains: [example.com]
-//   people: [someone@example.com]
+//   clients/<repository>.yaml      domains: [example.com]
+//                                  vitals-readers: [someone@example.com]
+//   operators.yaml                 [us@our.example]
 //
 // It changes two things: the table `readers` of receive-browser-telemetry, which says which sites a person sees, and the
 // Access group that the policy of the dashboard lets in. Being in one only shows nothing.
@@ -11,26 +12,31 @@ import { Failure } from "../lib/task.ts";
 
 const DATABASE = "browser-telemetry";
 export const GROUP = "telemetry-readers";
+const EMAIL = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]+$/;
 
 export interface Reader {
     email: string;
     site: string;
 }
 
-/** The people of a tenant see its domains. Those of the tenant with the name of the organization look after all of them, and see all. */
-export function readersOf(tenants: Record<string, string>, organization: string): Reader[] {
-    const readers = Object.entries(tenants).flatMap(([tenant, file]) => {
-        const { domains, people = [] } = parse(file) as { domains?: unknown; people?: unknown };
-        if (!Array.isArray(domains) || !Array.isArray(people)) throw new Failure(`${tenant}: domains and people are lists`);
-        return people.flatMap((person) => {
-            const email = String(person).toLowerCase();
-            if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]+$/.test(email)) throw new Failure(`${tenant}: "${person}" is not an e-mail address`);
-            return (tenant === organization ? ["*"] : domains.map(String)).map((site) => ({ email, site }));
-        });
+function address(value: unknown, where: string): string {
+    const email = String(value).toLowerCase();
+    if (!EMAIL.test(email)) throw new Failure(`${where}: "${value}" is not an e-mail address`);
+    return email;
+}
+
+/** The readers of a client see its domains. The operators look after every site, and see all. */
+export function readersOf(clients: Record<string, string>, operators: string): Reader[] {
+    const all: unknown = parse(operators);
+    // A file that was not read looks like a company with nobody in it.
+    if (!Array.isArray(all) || all.length === 0) throw new Failure("operators.yaml: nobody would see every site any more");
+    const ours = all.map((person) => ({ email: address(person, "operators.yaml"), site: "*" }));
+    const theirs = Object.entries(clients).flatMap(([client, file]) => {
+        const { domains, "vitals-readers": people = [] } = parse(file) as { domains?: unknown; "vitals-readers"?: unknown };
+        if (!Array.isArray(domains) || !Array.isArray(people)) throw new Failure(`${client}: domains and vitals-readers are lists`);
+        return people.flatMap((person) => domains.map((site) => ({ email: address(person, client), site: String(site) })));
     });
-    // A folder that was not read looks like a company with nobody in it.
-    if (!readers.some(({ site }) => site === "*")) throw new Failure(`${organization}: nobody would see every site any more`);
-    return readers;
+    return [...ours, ...theirs];
 }
 
 /** Brings Cloudflare in step with the list. Who leaves the list loses the sites first. */

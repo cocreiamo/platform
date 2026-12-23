@@ -25,6 +25,9 @@ our own projects: nothing here is promised to others.
 The other workflows publish services that all the projects share: the status page, the telemetry of the browsers and
 who may see it.
 
+[`services/`](services) holds the services themselves, one folder each. The first is `github-credential-broker`, the
+Worker that gives jobs GitHub tokens of one hour; who may get what is decided in `cocreiamo/organization`.
+
 [`project/README.md`](project/README.md) explains the commands and what comes with them. Each workflow in
 [`.github/workflows/`](.github/workflows) starts with a comment that says what it does and shows the lines that call it.
 

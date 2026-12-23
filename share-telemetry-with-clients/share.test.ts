@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GROUP, type Reader, readersOf, share } from "./share.ts";
 
-const OURS = "domains: [ours.example]\npeople: [Us@ours.example]";
-const CLIENT = "domains: [a.example, b.example]\npeople: [client@a.example]";
+const OPERATORS = "[Us@ours.example]";
+const CLIENT = "domains: [a.example, b.example]\nvitals-readers: [client@a.example]";
 
-test("the people of a client see its sites only, and ours see all", () => {
-    assert.deepEqual(readersOf({ ours: OURS, client: CLIENT, quiet: "domains: [c.example]" }, "ours"), [
+test("the readers of a client see its sites only, and the operators see all", () => {
+    assert.deepEqual(readersOf({ client: CLIENT, quiet: "domains: [c.example]" }, OPERATORS), [
         { email: "us@ours.example", site: "*" },
         { email: "client@a.example", site: "a.example" },
         { email: "client@a.example", site: "b.example" },
@@ -14,10 +14,11 @@ test("the people of a client see its sites only, and ours see all", () => {
 });
 
 test("refuses a list that is wrong, or that would leave us out", () => {
-    assert.throws(() => readersOf({ ours: OURS, client: "domains: [a.example]\npeople: [nobody]" }, "ours"), /not an e-mail/);
-    assert.throws(() => readersOf({ ours: OURS, client: "domains: a.example" }, "ours"), /lists/);
-    assert.throws(() => readersOf({ client: CLIENT }, "ours"), /nobody would see/);
-    assert.throws(() => readersOf({}, "ours"), /nobody would see/);
+    assert.throws(() => readersOf({ client: "domains: [a.example]\nvitals-readers: [nobody]" }, OPERATORS), /not an e-mail/);
+    assert.throws(() => readersOf({ client: "domains: a.example" }, OPERATORS), /lists/);
+    assert.throws(() => readersOf({ client: CLIENT }, "[]"), /nobody would see/);
+    assert.throws(() => readersOf({ client: CLIENT }, ""), /nobody would see/);
+    assert.throws(() => readersOf({}, "[not-an-address]"), /not an e-mail/);
 });
 
 /** A Cloudflare that answers from here and records what it was asked. */

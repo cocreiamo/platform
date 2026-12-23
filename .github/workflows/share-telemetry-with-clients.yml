@@ -1,8 +1,9 @@
 # Lets the people of each client see the telemetry of its own sites, and takes it from those no longer listed.
-# The lists are the files in tenants/ of the repository that calls: `domains` and `people`.
+# The lists are in the repository that calls: `domains` and `vitals-readers` in each file of clients/, and operators.yaml
+# for those who see every site.
 #
 #   on:
-#     push: { branches: [main], paths: ["tenants/**"] }
+#     push: { branches: [main], paths: ["clients/**", operators.yaml] }
 #   jobs:
 #     share:
 #       permissions: { contents: read, id-token: write }
@@ -39,7 +40,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: request
-          sparse-checkout: tenants
+          sparse-checkout: |
+            clients
+            operators.yaml
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
@@ -54,6 +58,6 @@ jobs:
           scopes: telemetry-readers-write
       - name: Share
         env:
-          TENANTS: ${{ github.workspace }}/request/tenants
-          ORGANIZATION: ${{ github.repository_owner }}
+          CLIENTS: ${{ github.workspace }}/request/clients
+          OPERATORS: ${{ github.workspace }}/request/operators.yaml
         run: mise run share-telemetry-with-clients
