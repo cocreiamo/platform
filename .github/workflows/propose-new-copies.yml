@@ -1,7 +1,7 @@
 # Opens, once a week, a pull request for each copy that Copybara keeps in our repositories when it has a newer
 # version: the latest release of the upstream, or the last commit of one of our repositories. The code stays as it
 # is until the pull request is merged, with a merge commit.
-# Which repositories: cocreiamo/credential-broker, .github/chainguard/propose-new-copies.sts.yaml.
+# Which repositories: cocreiamo/organization, .github/chainguard/propose-new-copies.sts.yaml.
 name: Propose new copies
 
 on:

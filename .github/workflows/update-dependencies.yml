@@ -1,6 +1,6 @@
 # Opens, once a week, the pull requests that update the dependencies of the projects. The rules are in
 # project/dependency-updates.json, for all of them: a project needs a renovate.json only for an exception of its own.
-# The token lasts one hour. Which repositories it reaches is in cocreiamo/credential-broker, .github/chainguard/renovate.sts.yaml.
+# The token lasts one hour. Which repositories it reaches is in cocreiamo/organization, .github/chainguard/renovate.sts.yaml.
 name: Update dependencies
 
 on:

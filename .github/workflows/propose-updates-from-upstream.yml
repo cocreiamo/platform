@@ -1,6 +1,6 @@
 # Opens, once a week, a pull request in each of our forks that is behind its upstream. Merge it with a merge
 # commit: squashed, the next one would bring the same commits again.
-# Which forks: cocreiamo/credential-broker, .github/chainguard/propose-updates-from-upstream.sts.yaml. No fork is kept up
+# Which forks: cocreiamo/organization, .github/chainguard/propose-updates-from-upstream.sts.yaml. No fork is kept up
 # to date today, so that rule does not exist and this workflow is disabled on GitHub. A fork that needs it writes the
 # rule again and enables the workflow.
 name: Propose updates from upstream
