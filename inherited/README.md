@@ -31,7 +31,7 @@ With this and its `.github/workflows/lifecycle.yml`, which is the same in every 
 | `mise run setup` | Prepares a fresh clone: the dependencies and the git hooks | |
 | `mise run update` | Refreshes the dependencies after a pull: `npm ci` at the root and in each folder of the root that has a `package-lock.json` | replaces it when they are elsewhere |
 | `mise run dev` | Starts it on your computer | defines it |
-| `mise run check` | Secrets in any commit, workflows, locked tools, the shape of the repository, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
+| `mise run check` | Secrets in any commit, workflows, locked tools, a licence for every file, the shape of the repository, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
 | `mise run build` | What will be published | defines it |
 | `mise run test` | The tests | defines it |
 | `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
@@ -43,8 +43,10 @@ one `mise.toml` stays at the root and says where a command runs: `[tasks.build]`
 and `lighthouserc.json`, they look for at the root and in the folders of the root, so a repository says nowhere which
 folders are projects.
 
-The names are those of [Scripts to Rule Them All](https://github.com/github/scripts-to-rule-them-all). To replace an
-inherited command, define one with the same name. A command with logic is a TypeScript file in `mise-tasks/`.
+The names are those of [Scripts to Rule Them All](https://github.com/github/scripts-to-rule-them-all). A command with
+logic is a TypeScript file in `mise-tasks/`. A project defines `dev`, `build`, `test` and its own `check:<name>`, and
+replaces `update` when its dependencies are elsewhere. It defines no other command that it inherits: `check:shape`
+fails on a copy, such as a `check:licences` left in `mise.toml`, and says to take it away.
 
 - **The shape** of a repository is what `cocreiamo/template` gave it, and `check:shape` fails when it is lost, with one
   line for each loss that names the file and says what to do. [`shape.ts`](shape.ts) defines it, here and nowhere else,
@@ -56,15 +58,38 @@ inherited command, define one with the same name. A command with logic is a Type
   `.github/workflows/scorecard.yml` are those of this repository, to the letter, in every repository, public or
   private: the job of Scorecard skips itself where the repository is private. What a repository writes itself is not
   compared.
+- **Workflows**: `.github/workflows/` holds `lifecycle.yml` and `scorecard.yml`, and no other file. What a project
+  verifies, builds or publishes is a command that `lifecycle.yml` runs. A repository that needs a workflow of its own
+  all the same names it in `.github/own-workflows`, one on a line with the reason, and `check:shape` fails on a file
+  that is not named there, and on a line that names a file no longer there:
+
+      # .github/own-workflows
+      catalogs.yml: the catalogs are verified against the schema of their standard
+
+- **Hermetic**: the same commit installs the same files tomorrow, so nothing is installed without a lock. `check:shape`
+  reads the workflows, the actions (`action.yml`), `mise.toml` and the folders of the commands, line by line, and fails
+  on `pip install` without `--require-hashes`, `apt install`, `npm install` (not `npm ci`), `npx` of a package that no
+  `package-lock.json` names, `uvx` and `pipx run`, a download piped to a shell, and a container image that is not named by its digest
+  (an action or a called workflow that is not named by a commit is refused by zizmor, in `check:workflows`). Each line of the failure names the
+  file, the line and what to write instead; mostly, a tool in `[tools]` and `mise lock`. It skips what `.copied` lists.
+  It reads lines, not programs, so it does not see: a command split over two lines; what a program that a command
+  starts installs (a `package.json` script, a Dockerfile, a compose file, a shell script outside the folders of the
+  commands); a name that only the run knows (`npx $TOOL`, `image: ${{ … }}`); `docker run` and `docker pull`; and other
+  installers (`go install`, `cargo install`, `gem install`, `brew`). It stops a mistake, not somebody who wants to go
+  round it. A line that it refuses wrongly is rewritten, and the rule is corrected here: there is no way to silence it.
 - **Tools** of a project are locked in its `mise.lock`: each version with the address and the checksum of its
   download, for Linux and macOS, so a download that changes no longer installs. `mise lock` writes it (commit
   `.mise/locks` with it), and `check:tools` fails when it is missing or behind `mise.toml`, or when the project names
   no Node.
-- **The tools of the commands**, such as actionlint, gitleaks and Lighthouse CI, are not tools of the project. They
+- **Licences**: `check:licences` runs [`reuse lint`](https://reuse.software): every file has a licence, by a comment
+  in it or by `REUSE.toml`. reuse is a tool of the platform, so a project names neither it nor Python.
+- **The tools of the commands**, such as actionlint, gitleaks, reuse and Lighthouse CI, are not tools of the project. They
   are named in the [`mise.toml`](../mise.toml) of this repository and locked in its `mise.lock`. mise fetches the whole
   repository with the commands, at the release that the project follows, and a command installs what it needs from
   that lock the first time it runs ([`lib/tool.ts`](../lib/tool.ts)). So the `mise.lock` of a project holds only its
-  own tools, and a release that changes a tool here changes one line of a project: the commit it follows.
+  own tools, and a release that changes a tool here changes one line of a project: the commit it follows. A tool made
+  of packages, from npm or from PyPI, is locked whole: `mise.lock` holds the digest of a file in `.mise/locks/` that
+  names every package with its hash, and neither mise nor uv installs a file whose hash is another.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
 - **A change is verified once** before it reaches main: when it is sent to the merge queue, on the pull request that
   the queue opens from `trunk-merge/*`, on top of what is ahead of it. The pull request of the author starts no job:

@@ -36,6 +36,8 @@ function check(changed: Record<string, string | null> = {}): { status: number; o
         mkdirSync(dirname(join(folder, path)), { recursive: true });
         writeFileSync(join(folder, path), text);
     }
+    // The check asks git which files are of the repository; none needs to be committed.
+    spawnSync("git", ["init", "--quiet"], { cwd: folder });
     const result = spawnSync("node", [task], { cwd: folder, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "" } });
     rmSync(folder, { recursive: true });
     return { status: result.status ?? 1, output: result.stdout + result.stderr };
@@ -125,7 +127,7 @@ test("an entry workflow that does not call lifecycle.yml of the platform fails",
 
 test("lifecycle.yml of the platform called twice fails: a repository has one entry workflow", () => {
     fails({ ".github/workflows/lifecycle.yml": `${lifecycle}  again:\n${call()}\n` }, /^\.github\/workflows\/lifecycle\.yml calls lifecycle\.yml of the platform 2 times: keep one job that calls it/m);
-    fails({ ".github/workflows/nightly.yml": lifecycle }, /^\.github\/workflows\/nightly\.yml calls lifecycle\.yml of the platform too: \.github\/workflows\/lifecycle\.yml is the one entry workflow, move what it starts there/m);
+    fails({ ".github/workflows/nightly.yml": lifecycle, ".github/own-workflows": "nightly.yml: it runs at night\n" }, /^\.github\/workflows\/nightly\.yml calls lifecycle\.yml of the platform too: \.github\/workflows\/lifecycle\.yml is the one entry workflow, move what it starts there/m);
 });
 
 test("an entry workflow that no longer starts on a pull request or on a push fails", () => {
@@ -142,11 +144,56 @@ test("what a repository adds of its own passes", () => {
         ".github/CODEOWNERS": "/www/ @somebody\n",
         ".github/workflows/lifecycle.yml": `${lifecycle.replace("  push:\n", `  schedule: [{ cron: "41 3 * * *" }]\n  workflow_dispatch:\n    inputs:\n      do: { description: What to do }\n  push:\n`)}    with:\n      do: \${{ inputs.do }}\n    secrets:\n      A_SECRET: \${{ secrets.A_SECRET }}\n  another:\n    runs-on: ubuntu-24.04\n    steps: [{ run: "true" }]\n`,
         ".github/workflows/catalog.yml": `name: catalog\non: [pull_request]\njobs:\n  catalog:\n    uses: cocreiamo/platform/.github/workflows/verify.yml@${older} # v9.9.8\n`,
+        ".github/own-workflows": "# What only this repository runs.\ncatalog.yml: the catalog is verified against the schema of its standard\n",
+        "mise-tasks/check/catalog.ts": "#!/usr/bin/env node\n",
+        "mise-tasks/update.ts": "#!/usr/bin/env node\n",
+        "package-lock.json": JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/@11ty/eleventy": { version: "3.1.2" } } }),
         "REUSE.toml": `${made["REUSE.toml"]}\n[[annotations]]\npath = ["fonts/**", "theme/**"]\nprecedence = "override"\nSPDX-FileCopyrightText = ["Somebody", "Somebody else"]\nSPDX-License-Identifier = "OFL-1.1 AND (GPL-2.0-or-later OR MIT)"\n`,
         "LICENSES/OFL-1.1.txt": "…\n",
         "LICENSES/GPL-2.0-or-later.txt": "…\n",
         "LICENSES/MIT.txt": "…\n",
     });
+});
+
+const extra = "name: extra\non: [workflow_dispatch]\npermissions: {}\njobs: {}\n";
+
+test("a workflow that only this repository has fails, and the message says the two ways out", () => {
+    fails({ ".github/workflows/extra.yml": extra }, /^\.github\/workflows\/extra\.yml is a workflow that only this repository has: move what it does to a command that lifecycle\.yml runs \(`check:<name>`, `build`, `test`\) and take the file away, or declare it in \.github\/own-workflows with the line `extra\.yml: <why this repository needs it>`$/m);
+    // Any file, not only a workflow that GitHub would start.
+    fails({ ".github/workflows/notes.md": "# Notes\n" }, /^\.github\/workflows\/notes\.md is a workflow that only this repository has/m);
+});
+
+test("a workflow that the repository declares with its reason passes", () => {
+    passes({ ".github/workflows/extra.yml": extra, ".github/own-workflows": "# Ours.\n\nextra.yml: the catalog is published from here until lifecycle.yml does it\n" });
+});
+
+test("a declaration with no reason, of a file that is not there, of a file of every repository, or that names nothing fails", () => {
+    fails({ ".github/workflows/extra.yml": extra, ".github/own-workflows": "extra.yml:\n" }, /^\.github\/own-workflows names extra\.yml with no reason: write after the colon why this repository needs it$/m);
+    fails({ ".github/own-workflows": "gone.yml: it was needed once\n" }, /^\.github\/own-workflows names gone\.yml, which is not in \.github\/workflows: take the line away$/m);
+    fails({ ".github/own-workflows": "scorecard.yml: ours\n" }, /^\.github\/own-workflows names scorecard\.yml, which every repository has: take the line away$/m);
+    fails({ ".github/workflows/extra.yml": extra, ".github/own-workflows": "extra.yml\n" }, /^\.github\/own-workflows has the line "extra\.yml", which names no workflow: write `<file>: <why this repository needs it>`$/m);
+});
+
+test("a copy of a command that the platform gives fails: it is inherited", () => {
+    const says = (where: string, name: string) => new RegExp(`^${where} defines \`${name}\`, which the platform already gives: take it away: it is inherited\\.`, "m");
+    fails({ "mise.toml": `${miseToml}\n[tasks."check:licences"]\nrun = "reuse lint"\n` }, says("mise\\.toml, \\[tasks\\.\"check:licences\"\\]", "check:licences"));
+    fails({ "mise.toml": `${miseToml}\n[tasks.ci]\nrun = "true"\n` }, says("mise\\.toml, \\[tasks\\.ci\\]", "ci"));
+    fails({ "mise.toml": `${miseToml}\n[tasks]\nsetup = "true"\n` }, says("mise\\.toml, \\[tasks\\]", "setup"));
+    fails({ "mise-tasks/check/secrets.ts": "#!/usr/bin/env node\n" }, says("mise-tasks/check/secrets\\.ts", "check:secrets"));
+});
+
+test("every command of inherited/tasks is one that a repository cannot copy, the new ones too: they are read from the folder", () => {
+    for (const name of ["check", "check:shape", "check:tools", "check:workflows", "check-commit-message", "copybara", "measure-pages", "build-cache:connect"]) {
+        fails({ "mise.toml": `${miseToml}\n[tasks."${name}"]\nrun = "true"\n` }, new RegExp(`defines \`${name}\`, which the platform already gives`));
+    }
+});
+
+test("the commands that a project defines pass: build, test, dev, a check of its own, and update where its dependencies are elsewhere", () => {
+    passes({ "mise.toml": `${miseToml}\n[tasks.build]\nrun = "true"\n\n[tasks.test]\nrun = "true"\n\n[tasks.dev]\nrun = "true"\n\n[tasks."check:theme"]\nrun = "true"\n\n[tasks.update]\ndir = "theme"\nrun = "npm ci"\n` });
+});
+
+test("an install without a lock fails, with the file and the line", () => {
+    fails({ "mise.toml": `${miseToml}\n[tasks.build]\nrun = "pip install x"\n` }, /^mise\.toml:13: `pip install` takes whatever version is newest today: /m);
 });
 
 test("REUSE.toml that says nothing, or names a licence whose text is not in LICENSES/, fails", () => {

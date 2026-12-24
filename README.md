@@ -12,7 +12,8 @@ our own projects: nothing here is promised to others.
 |---|---|
 | wants the same commands as the others: `mise run setup`, `check`, `build`, `test`, `ci` | [`inherited/`](inherited/README.md), which its `mise.toml` includes |
 | wants every pull request verified, and what is on `main` put online | [`lifecycle.yml`](.github/workflows/lifecycle.yml), the one workflow it calls |
-| must keep the shape that `cocreiamo/template` gave it | `check:shape`, which `mise run check` runs: the shape is in [`inherited/shape.ts`](inherited/shape.ts) |
+| must keep the shape that `cocreiamo/template` gave it, with no workflow or command that is only its own way, and no install without a lock | `check:shape`, which `mise run check` runs: the rules are in [`inherited/shape.ts`](inherited/shape.ts) and [`inherited/hermetic.ts`](inherited/hermetic.ts) |
+| wants every file to have a licence | nothing more: `check:licences` is inherited, with its `reuse` |
 | is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml` |
 | needs a domain and its DNS records | `domain:` in its `resources.yaml` |
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
@@ -85,7 +86,8 @@ A site or a service published here is a Cloudflare Worker, and each publish is a
 - A job that holds a credential runs no code of the project, and a job that runs code of the project holds none. No
   credential is stored: a job asks a broker for one that ends by itself, and the broker gives it only to a released
   version of this repository.
-- This repository inherits the commands of `inherited/` like the others, from here instead of from a release.
+- This repository inherits the commands of `inherited/` like the others, from here instead of from a release. Its
+  workflows are what it gives to the projects: [`.github/own-workflows`](.github/own-workflows) names each with its reason.
 
 ## Working here
 

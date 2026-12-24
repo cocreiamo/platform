@@ -33,7 +33,10 @@ java = "temurin-25.0.5+8.0.LTS"
 # dependency-updates.json keeps Renovate below it.
 "npm:@lhci/cli" = "0.15.1"
 zizmor = "1.33.1"
-# reuse, which check:licences runs.
+# reuse, which check:licences runs. mise locks it with the hash of every package it is made of, in
+# .mise/locks/pipx-reuse: it asks uv for them, and uv builds its environment on this Python.
+"pipx:reuse" = "6.3.0"
+python = "3.15.3"
 uv = "0.13.15"
 
 [tasks."check:types"]
@@ -44,10 +47,6 @@ run = ["npx tsc", "npx tsc -p services/tag-manager", "npx tsc -p services/vitals
 description = "Prove that the status page and its checker can be built, with the example sites: nothing here is published"
 env = { SITES = "services/status/sites.example.yaml" }
 run = "mise run services:status:build"
-
-[tasks."check:licences"]
-description = "Every file has a licence, as the REUSE specification asks"
-run = "uvx reuse@6.3.0 lint"
 
 [tasks.test]
 description = "Run the tests"
