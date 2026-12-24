@@ -151,13 +151,34 @@ version: the domain points to another Worker, a cache stands in front of it, or 
     mise run ci       # everything a pull request must pass
     mise tasks        # every command
 
-A release is a `v1.2.3` tag pushed by an administrator. The brokers must then learn the new version before a project
-can use it.
+A release is asked for, and the pipeline makes it. On `main`, run the workflow
+[`platform-release`](.github/workflows/platform-release.yml) with the version and the notes, in the browser or with
+`gh workflow run platform-release.yml --ref main -f version=v1.2.3 -F notes=@notes.md`. It refuses, with the reason,
+unless `main` and `main-green` hold the same commit, the version is the next patch, minor or major after the newest
+release, its kind is at least what the commits since then need (`feat` a minor; `!` or `BREAKING CHANGE` a major), a
+major has its migration, and the notes say something. Then an administrator approves the run, the tag is created with
+the notes as its message, and the push of the tag makes the release: the source, its SBOM and a signed provenance
+attestation, which nobody can change afterwards. The brokers must then learn the new version before a project can
+use it.
 
-A breaking release, `v9.0.0`, carries its migration. Before its tag, write its line in `breakingReleases` of
+A breaking release, `v9.0.0`, carries its migration. Before asking for it, write its line in `breakingReleases` of
 [`migrate/migration.ts`](migrate/migration.ts), which says what the command does for it or why nothing, and add to
-[`migrate/fixtures.ts`](migrate/fixtures.ts) a repository as the release before left it. Without both, the tag gets
-no release, and a tag cannot be taken back: the next one, `v9.0.1`, then carries them.
+[`migrate/fixtures.ts`](migrate/fixtures.ts) a repository as the release before left it.
+
+Three things that this repository cannot hold are declared in `cocreiamo/organization`, and the workflow ends with
+one line that names the missing one until they are there:
+
+- the environment `release` of this repository, with an administrator as its required reviewer and `main` as the only
+  branch that may enter;
+- the identity `release` of the GitHub credential broker: a token that writes contents here, for the job of
+  `platform-release.yml` on `main` that is in that environment, and for no other;
+- the App of the broker in the bypass list of the ruleset that lets only an administrator create a tag `v*`.
+
+When the workflow cannot run, an administrator makes the tag from a computer, on the commit of `main-green`:
+`git tag -a v1.2.3 -m "<the notes>" <commit>`, then `git push origin v1.2.3`. The push makes the same release.
+Nothing is checked first, and a tag cannot be taken back: a major without its migration then gets no release, and
+`v9.0.1` carries what was missing. Do not make the release itself by hand with `gh release create`: the pipeline then
+finds it made, and it has no files and no attestation.
 
 ## Security
 

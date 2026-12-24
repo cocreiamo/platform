@@ -145,6 +145,15 @@ run = "node release/prepare.ts"
 description = "Create the GitHub release of the tag with its files, signed in a public repository"
 run = "node release/publish.ts"
 
+# platform-release.yml calls these two, when a person asks for a release of the platform.
+[tasks."release:ask"]
+description = "Refuse a release of the platform that must not go out: its commit, its version, its migration, its notes, who approves"
+run = "node release/ask.ts"
+
+[tasks."release:tag"]
+description = "Create the version tag of a release of the platform that was asked and approved"
+run = "node release/tag.ts"
+
 # ask-claims.yml calls this one.
 [tasks."claims:compare"]
 description = "Compare the claims that GitHub gave the called jobs of this run with the recorded ones"

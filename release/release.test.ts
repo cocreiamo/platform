@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { provenanceLine, releaseFiles } from "./release.ts";
+import { messageObject, provenanceLine, releaseFiles } from "./release.ts";
 
 // The names that OpenSSF Scorecard v5.7.0 counts in the Signed-Releases check, from its source:
 // probes/releasesAreSigned/impl.go (signatureExtensions) and probes/releasesHaveProvenance/impl.go (provenanceExtensions).
@@ -44,4 +44,11 @@ test("release.yml signs only public, real releases, and a dry run publishes noth
     assert.ok(attest, "a step attests the provenance");
     assert.match(attest.if ?? "", /!github\.event\.repository\.private/);
     assert.match(attest.if ?? "", /!inputs\.dry-run/);
+});
+
+test("a tag with a message gives the release its notes, and a tag that is only a name gives none", () => {
+    assert.equal(messageObject({ object: { type: "tag", sha: "the-tag" } }), "the-tag");
+    assert.equal(messageObject({ object: { type: "commit", sha: "the-commit" } }), undefined);
+    // An answer that is no answer is not "no message".
+    assert.throws(() => messageObject({}), /did not say/);
 });

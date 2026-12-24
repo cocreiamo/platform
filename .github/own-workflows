@@ -3,7 +3,7 @@
 ask-claims.yml: asks GitHub every week which claims it gives a called job, since the brokers decide on them
 back-up.yml: lifecycle.yml calls it to store the backup of a WordPress
 platform-ci.yml: verifies the platform itself, which cannot call a release of its own lifecycle.yml
-platform-release.yml: releases the platform when a tag is pushed
+platform-release.yml: makes a release of the platform that a person asked for and an administrator approved, and the one of a tag pushed by hand
 promote.yml: a project calls it to move a branch to the commit that passed every test
 provide.yml: lifecycle.yml calls it to make what resources.yaml asks for
 publish-build-cache.yml: the organization calls it to publish the build cache for people
