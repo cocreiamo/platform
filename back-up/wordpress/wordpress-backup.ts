@@ -19,7 +19,14 @@ export const exportDatabase = (path: string): string => [
 /** mysqldump writes this line only when the export is whole. */
 export const isWhole = (end: string): boolean => end.trimEnd().split("\n").slice(-5).some((line) => line.startsWith("-- Dump completed"));
 
-/** The storage of the copies of one site. Each month has an archive of its own, named after the minute it began: 2026-12-31T0323. */
+/**
+ * The storage of the copies of one site. Each month has an archive of its own, named after the minute it began: 2026-12-31T0323.
+ *
+ * Whose the copies are, the storage says: the broker gives each repository a space under its number, which a rename
+ * does not change, and the credentials of a job open no other. So every copy in a storage is of its site, and none
+ * is chosen by a name. Learnt on 2026-12-24: copies were written under the name of the repository (the host of
+ * restic) and looked for under it, and a repository that got another name no longer saw those made before.
+ */
 export interface Storage {
     /** The complete archives, the oldest first. One whose first upload was cut short has no copy in it and is not here. */
     archives(): string[];
@@ -86,13 +93,16 @@ function r2(env: NodeJS.ProcessEnv): { resticAt: string; rcloneAt: string; setti
     };
 }
 
-/** Writes the copy of a day, or the latest one, in a folder: wordpress-database.sql, and the site in files/ without the paths in `but`. */
-export function readCopy(storage: Storage, site: string, day: string, folder: string, but: string[] = []): void {
+/**
+ * Writes the copy of a day, or the latest one, in a folder: wordpress-database.sql, and the site in files/ without the paths in `but`.
+ * Every copy of the storage counts, under whatever name the repository had when it was made.
+ */
+export function readCopy(storage: Storage, day: string, folder: string, but: string[] = []): void {
     if (day !== "latest" && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Failure("Write the day as 2026-12-31, or latest");
     const archives = storage.archives();
     const archive = archives.filter((name) => day === "latest" || name.startsWith(day.slice(0, 7))).at(-1);
     if (!archive) throw new Failure(`No copy for ${day}. Months with copies: ${archives.map((name) => name.slice(0, 7)).join(", ") || "none"}`);
-    const list = JSON.parse(storage.restic(archive, ["snapshots", "--json", "--host", site], { capture: true }).output) as { id: string; time: string; tags: string[] }[];
+    const list = JSON.parse(storage.restic(archive, ["snapshots", "--json"], { capture: true }).output) as { id: string; time: string; tags: string[] }[];
     for (const [tag, target] of [["database", folder], ["files", join(folder, "files")]] as const) {
         const last = list.filter((each) => each.tags.includes(tag) && (day === "latest" || each.time.startsWith(day))).sort((a, b) => a.time.localeCompare(b.time)).at(-1);
         if (!last) throw new Failure(`No copy of the ${tag} for ${day}. Days with a copy: ${[...new Set(list.map((each) => each.time.slice(0, 10)))].join(", ")}`);
