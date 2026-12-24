@@ -23,9 +23,15 @@ our own projects: nothing here is promised to others.
 | releases only what was tested | `promote.yml` |
 
 `lifecycle.yml` reads the event and `resources.yaml`, and starts the workflow of each verb that they ask for:
-`verify.yml`, `release.yml`, `provide.yml`, `publish.yml`, `back-up.yml`, `restore.yml`. The others publish the
-services that all the projects share (`publish-vitals.yml`, `publish-status.yml`, `publish-build-cache.yml`,
-`publish-tag-manager.yml`) and say who may see the vitals of which site (`share-vitals.yml`).
+`verify.yml`, `release.yml`, `provide.yml`, `publish.yml`, `publish-tag-manager.yml`, `back-up.yml`, `restore.yml`.
+The others publish the services that all the projects share (`publish-vitals.yml`, `publish-status.yml`,
+`publish-build-cache.yml`, `publish-github-credential-broker.yml`) and say who may see the vitals of which site
+(`share-vitals.yml`).
+
+Two things are asked of a person, each in a browser and neither at a computer: the container configuration
+of a Tag Manager, entered in the Secrets Store of the Cloudflare account under the name that the failed publish
+gives; and, when a component of `provide/components` gets another name here, a run by hand of each repository's
+lifecycle workflow with `do: move-state`, which [`provide.yml`](.github/workflows/provide.yml) explains.
 
 The services are built and published from here, at a release: `cocreiamo/organization` calls their workflows, and
 gives what this repository must not hold because it is public. The status page watches the sites listed in the

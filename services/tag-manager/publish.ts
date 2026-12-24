@@ -1,30 +1,26 @@
-// The workflow calls it at every release. The first time a person does, signed in with `wrangler login`, to give the
-// Worker its domains and to put in the Secrets Store of the account the container configuration that Tag Manager shows:
-//   DOMAIN=example.com CLOUDFLARE_ACCOUNT_ID=... mise run services:tag-manager:publish --create < container-configuration
-// The Worker reads the configuration from the store when a container starts: it is not kept on the Worker.
-import { readFileSync, writeFileSync } from "node:fs";
+// publish-tag-manager.yml calls it, the first time as every other: it names the domains of the Worker at each publish,
+// and never writes the container configuration that Tag Manager shows. A person enters that once, in the Secrets
+// Store of the account, and the Worker reads it from there when a container starts. Until it is there nothing is
+// published, and the failure says which name to create and where.
+import { writeFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
-import { secretOf, tagManagerServer, workerSettings } from "./tag-manager.ts";
+import { missingConfiguration, secretOf, tagManagerServer, workerSettings } from "./tag-manager.ts";
 import { required } from "../../lib/inputs.ts";
 import { run } from "../../lib/run.ts";
-import { theStore } from "../../lib/secrets-store.ts";
+import { storeHolds, theStore } from "../../lib/secrets-store.ts";
 import { Failure, task } from "../../lib/task.ts";
 
 const WRANGLER = "node_modules/.bin/wrangler";
 
 await task(async () => {
     const { DOMAIN, CLOUDFLARE_ACCOUNT_ID } = required(["DOMAIN", "CLOUDFLARE_ACCOUNT_ID"]);
-    const create = process.argv.includes("--create");
-    // Read before deploying, so that an empty input never replaces the secret already there.
-    const configuration = create ? readFileSync(0, "utf8").trim() : "";
-    if (create && !configuration) throw new Failure("--create reads the container configuration from standard input");
-    const store = await theStore(CLOUDFLARE_ACCOUNT_ID);
-
     const { worker, tagging } = tagManagerServer(DOMAIN);
+    const store = await theStore(CLOUDFLARE_ACCOUNT_ID);
+    // Before the Worker that names it: a Worker is not published with a secret that is not there, and this failure says where to create it.
+    if (!(await storeHolds(CLOUDFLARE_ACCOUNT_ID, store, secretOf(worker)))) throw new Failure(missingConfiguration(worker, CLOUDFLARE_ACCOUNT_ID));
+
     const settings = `services/tag-manager/wrangler.${worker}.jsonc`;
-    writeFileSync(settings, JSON.stringify(workerSettings(DOMAIN, { withDomains: create, store }), null, 2));
-    // Before the Worker that names it: a Worker is not published with a secret that is not there.
-    if (create) run(WRANGLER, ["secrets-store", "secret", "create", store, "--name", secretOf(worker), "--scopes", "workers", "--remote"], { input: configuration });
+    writeFileSync(settings, JSON.stringify(workerSettings(DOMAIN, store), null, 2));
     run(WRANGLER, ["deploy", "--config", settings]);
 
     let last = "";
