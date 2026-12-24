@@ -4,11 +4,16 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { parseDocument } from "yaml";
 import { Failure } from "../lib/task.ts";
 
+/**
+ * The repository that asks: its number, as GitHub gives it to the job. Not its name: a repository can be renamed, and
+ * what is written online or names a state under the name would then be of nobody.
+ */
 export interface Project {
-    /** The repository and its number, as GitHub gives them to the job. */
-    repository: string;
     id: string;
 }
+
+/** For each component, the ids of what its state holds: see `heldIn` of state.ts. */
+export type Held = Readonly<Record<string, readonly string[]>>;
 
 const schema = JSON.parse(readFileSync(join(import.meta.dirname, "resources.schema.json"), "utf8")) as object;
 const matches = new Ajv2020({ allErrors: true }).compile(schema);
@@ -52,8 +57,11 @@ export function declarationOf(text: string): Declaration {
     return declared;
 }
 
-/** Writes what a resources.yaml declares as a stack of Atmos. */
-export function stackOf(text: string, project: Project): object {
+/**
+ * Writes what a resources.yaml declares as a stack of Atmos. A component that `held` does not name holds nothing: it
+ * then refuses every record that is online already, and can make new ones only.
+ */
+export function stackOf(text: string, project: Project, held: Held): object {
     if (!/^\d+$/.test(project.id)) throw new Failure("GitHub gives the number of the repository");
     const { domain, vitals } = declarationOf(text);
     // Vitals is always there, on or off: taking it out of the file takes it away, and the pull request shows it.
@@ -80,7 +88,7 @@ export function stackOf(text: string, project: Project): object {
                 Object.entries(components).map(([name, values]) => [
                     name,
                     // One state for each component, in the folder of the repository: its credential opens no other.
-                    { vars: { ...values, owner: project.repository }, backend: { s3: { key: `${project.id}/${name}.tfstate` } } },
+                    { vars: { ...values, repository: project.id, held: [...(held[name] ?? [])].sort() }, backend: { s3: { key: `${project.id}/${name}.tfstate` } } },
                 ]),
             ),
         },
