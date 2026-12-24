@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, matchesGlob } from "node:path";
 import { test } from "node:test";
 
 type Rule = {
@@ -12,7 +12,7 @@ type Rule = {
     skipArtifactsUpdate?: boolean;
     allowedVersions?: string;
 };
-type Rules = { minimumReleaseAge: string; rebaseWhen: string; labels: string[]; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[] }[] };
+type Rules = { ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; labels: string[]; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[] }[] };
 
 const rules = JSON.parse(readFileSync(join(import.meta.dirname, "dependency-updates.json"), "utf8")) as Rules;
 
@@ -76,4 +76,25 @@ test("the include of the shared commands is read, with its commit and its versio
     assert.equal(others.length, 0);
     assert.ok(new RegExp(manager!.managerFilePatterns[0]!.slice(1, -1)).test("mise.toml"));
     assert.deepEqual({ ...new RegExp(manager!.matchStrings[0]!).exec(line)?.groups }, { depName: "cocreiamo/platform", currentDigest: "1".repeat(40), currentValue: "v9.9.9" });
+});
+
+// Renovate skips a file when one of ignorePaths is part of its path, or matches it as a glob of minimatch with dot
+// files (`filterIgnoredFiles` in its lib/workers/repository/extract/file-match.ts, read 2026-12-24). Node's glob stands
+// for minimatch here: for these patterns the two agree.
+const skipped = (file: string) => rules.ignorePaths.some((each) => file.includes(each) || matchesGlob(file, each));
+
+test("the code of WordPress and of its plugins is skipped at the root and in the folder of a project", () => {
+    // A project now lives in a folder of the root, such as site/: patterns that started at the root no longer matched
+    // there, and Renovate would have proposed updates for code of others.
+    for (const root of ["", "site/", "www/"]) {
+        for (const file of ["wp-admin/js/package.json", "wp-includes/composer.json", "wp-content/plugins/a-plugin/package.json", "wp-content/themes/twentytwentyfive/package.json", "node_modules/a/package.json", "wp-content/vendor/a/b/composer.json"]) {
+            assert.ok(skipped(root + file), root + file);
+        }
+    }
+});
+
+test("the files of the project itself are read, its own theme too", () => {
+    for (const file of ["mise.toml", "package.json", "site/package.json", "site/wp-content/composer.json", "site/wp-content/themes/a-theme/package.json", ".github/workflows/lifecycle.yml"]) {
+        assert.equal(skipped(file), false, file);
+    }
 });
