@@ -13,6 +13,7 @@ const older = "2".repeat(40);
 const include = (at = `${commit}", # v9.9.9`) => `  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${at}`;
 const call = (at = `${commit} # v9.9.9`) => `    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@${at}`;
 const scorecard = readFileSync(join(platform, ".github/workflows/scorecard.yml"), "utf8");
+const security = readFileSync(join(platform, "SECURITY.md"), "utf8");
 
 /** A repository as cocreiamo/template makes it. */
 const made: Record<string, string> = {
@@ -23,34 +24,31 @@ const made: Record<string, string> = {
     "LICENSES/LicenseRef-Ours.txt": "All rights reserved.\n",
     "mise.toml": `min_version = "2026.12.5"\n\n[task_config]\nincludes = [\n  "mise-tasks",\n${include()}\n]\n\n[tools]\nnode = "24"\n`,
     ".github/workflows/lifecycle.yml": `name: lifecycle\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  lifecycle:\n${call()}\n`,
-    "SECURITY.md": "# Security policy\n",
+    "SECURITY.md": security,
     ".github/workflows/scorecard.yml": scorecard,
 };
 
 /** Runs the check in a repository with these files in place of those of `made`; null takes a file away. */
-function check(changed: Record<string, string | null> = {}, visibility?: "public" | "private"): { status: number; output: string } {
+function check(changed: Record<string, string | null> = {}): { status: number; output: string } {
     const folder = mkdtempSync(join(tmpdir(), "check-shape-"));
     for (const [path, text] of Object.entries({ ...made, ...changed })) {
         if (text === null) continue;
         mkdirSync(dirname(join(folder, path)), { recursive: true });
         writeFileSync(join(folder, path), text);
     }
-    // A job knows whether its repository is public from the event that started it; a computer does not.
-    const event = join(mkdtempSync(join(tmpdir(), "check-shape-event-")), "event.json");
-    if (visibility !== undefined) writeFileSync(event, JSON.stringify({ repository: { private: visibility === "private" } }));
-    const result = spawnSync("node", [task], { cwd: folder, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "", GITHUB_EVENT_PATH: visibility === undefined ? "" : event } });
+    const result = spawnSync("node", [task], { cwd: folder, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "" } });
     rmSync(folder, { recursive: true });
     return { status: result.status ?? 1, output: result.stdout + result.stderr };
 }
 
-function passes(changed: Record<string, string | null> = {}, visibility?: "public" | "private"): void {
-    const { status, output } = check(changed, visibility);
+function passes(changed: Record<string, string | null> = {}): void {
+    const { status, output } = check(changed);
     assert.equal(status, 0, output);
     assert.equal(output, "");
 }
 
-function fails(changed: Record<string, string | null>, says: RegExp, visibility?: "public" | "private"): void {
-    const { status, output } = check(changed, visibility);
+function fails(changed: Record<string, string | null>, says: RegExp): void {
+    const { status, output } = check(changed);
     assert.equal(status, 1, output);
     assert.match(output, says);
 }
@@ -58,10 +56,8 @@ function fails(changed: Record<string, string | null>, says: RegExp, visibility?
 const miseToml = made["mise.toml"]!;
 const lifecycle = made[".github/workflows/lifecycle.yml"]!;
 
-test("a repository as the template makes it passes, on a computer and in a job, public or private", () => {
+test("a repository as the template makes it passes", () => {
     passes();
-    passes({}, "private");
-    passes({}, "public");
 });
 
 for (const path of ["README.md", "LICENSE", ".gitignore", "REUSE.toml", "mise.toml", ".github/workflows/lifecycle.yml"]) {
@@ -71,12 +67,19 @@ for (const path of ["README.md", "LICENSE", ".gitignore", "REUSE.toml", "mise.to
 }
 
 for (const path of ["SECURITY.md", ".github/workflows/scorecard.yml"]) {
-    test(`a public repository without ${path} fails; a private one, or one on a computer, passes`, () => {
-        fails({ [path]: null }, new RegExp(`^${path.replaceAll(".", "\\.")} is missing, and this repository is public: copy it from https://github\\.com/cocreiamo/template`, "m"), "public");
-        passes({ [path]: null }, "private");
-        passes({ [path]: null });
+    test(`without ${path} it fails, public or private: every repository has the same files`, () => {
+        fails({ [path]: null }, new RegExp(`^${path.replaceAll(".", "\\.")} is missing: copy it from https://github\\.com/cocreiamo/template$`, "m"));
     });
 }
+
+test("a SECURITY.md with words of its own fails: the policy is one, written once", () => {
+    fails({ "SECURITY.md": `${security}\nWrite to somebody else.\n` }, /^SECURITY\.md is not the one of the platform: copy SECURITY\.md of cocreiamo\/platform over it/m);
+});
+
+test("the policy names no forge: it points to security.txt", () => {
+    assert.match(security, /\.well-known\/security\.txt/);
+    assert.doesNotMatch(security, /github/i);
+});
 
 test("a scorecard.yml that is not the one of the platform to the letter fails", () => {
     fails({ ".github/workflows/scorecard.yml": scorecard.replace("publish_results: true", "publish_results: false") }, /^\.github\/workflows\/scorecard\.yml is not the one of the platform: copy \.github\/workflows\/scorecard\.yml of cocreiamo\/platform over it/m);
@@ -143,7 +146,7 @@ test("what a repository adds of its own passes", () => {
         "LICENSES/OFL-1.1.txt": "…\n",
         "LICENSES/GPL-2.0-or-later.txt": "…\n",
         "LICENSES/MIT.txt": "…\n",
-    }, "public");
+    });
 });
 
 test("REUSE.toml that says nothing, or names a licence whose text is not in LICENSES/, fails", () => {

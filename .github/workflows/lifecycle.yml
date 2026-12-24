@@ -59,6 +59,10 @@ permissions: {}
 jobs:
   read:
     name: Read
+    # A change is verified once before it reaches main: by the merge queue, on its own pull request from trunk-merge/*,
+    # on top of what is ahead of it. The pull request of the author starts nothing: its author ran `mise run check`
+    # before the push, and the same run twice would tell nothing more. Every job below needs this one.
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
