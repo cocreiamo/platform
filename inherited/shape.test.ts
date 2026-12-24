@@ -10,7 +10,7 @@ const task = join(import.meta.dirname, "tasks/check/shape.ts");
 
 const commit = "1".repeat(40);
 const older = "2".repeat(40);
-const include = (file: string, at = `${commit}", # v9.9.9`) => `  "git::https://github.com/cocreiamo/platform.git//inherited/${file}?ref=${at}`;
+const include = (at = `${commit}", # v9.9.9`) => `  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${at}`;
 const call = (at = `${commit} # v9.9.9`) => `    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@${at}`;
 const scorecard = readFileSync(join(platform, ".github/workflows/scorecard.yml"), "utf8");
 
@@ -21,7 +21,7 @@ const made: Record<string, string> = {
     ".gitignore": "node_modules/\n",
     "REUSE.toml": `version = 1\n\n[[annotations]]\npath = "**"\nprecedence = "aggregate"\nSPDX-FileCopyrightText = "2026 Somebody"\nSPDX-License-Identifier = "LicenseRef-Ours"\n`,
     "LICENSES/LicenseRef-Ours.txt": "All rights reserved.\n",
-    "mise.toml": `min_version = "2026.12.5"\ninclude = [\n${include("mise.toml")}\n]\n\n[task_config]\nincludes = [\n  "mise-tasks",\n${include("tasks")}\n]\n`,
+    "mise.toml": `min_version = "2026.12.5"\n\n[task_config]\nincludes = [\n  "mise-tasks",\n${include()}\n]\n\n[tools]\nnode = "24"\n`,
     ".github/workflows/lifecycle.yml": `name: lifecycle\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  lifecycle:\n${call()}\n`,
     "SECURITY.md": "# Security policy\n",
     ".github/workflows/scorecard.yml": scorecard,
@@ -83,28 +83,32 @@ test("a scorecard.yml that is not the one of the platform to the letter fails", 
     fails({ ".github/workflows/scorecard.yml": `# Ours.\n${scorecard}` }, /^\.github\/workflows\/scorecard\.yml is not the one of the platform/m);
 });
 
-test("mise.toml that does not include the tools or the commands of the platform fails", () => {
-    fails({ "mise.toml": miseToml.replace(`${include("mise.toml")}\n`, "") }, /^mise\.toml does not include inherited\/mise\.toml of the platform: add this line to `include`: "git::https:\/\/github\.com\/cocreiamo\/platform\.git\/\/inherited\/mise\.toml\?ref=<commit>", # <version>/m);
-    fails({ "mise.toml": miseToml.replace(`${include("tasks")}\n`, "") }, /^mise\.toml does not include inherited\/tasks of the platform: add this line to `includes` of \[task_config\]/m);
+test("mise.toml that does not include the commands of the platform fails", () => {
+    fails({ "mise.toml": miseToml.replace(`${include()}\n`, "") }, /^mise\.toml does not include inherited\/tasks of the platform: add this line to `includes` of \[task_config\]: "git::https:\/\/github\.com\/cocreiamo\/platform\.git\/\/inherited\/tasks\?ref=<commit>", # <version>/m);
+});
+
+test("mise.toml that still includes the tools of the platform, as before version 5, fails, and says what to do", () => {
+    const before = `include = [\n  "git::https://github.com/cocreiamo/platform.git//inherited/mise.toml?ref=${commit}", # v9.9.9\n]\n${miseToml}`;
+    fails({ "mise.toml": before }, /^mise\.toml still includes inherited\/mise\.toml of the platform, which is no longer there: remove that line, give `\[tools\]` a `node` if it has none, and run `mise lock`$/m);
 });
 
 test("a pin that names a branch or a tag, or has no version beside it, fails", () => {
-    fails({ "mise.toml": miseToml.replace(include("tasks"), include("tasks", `main-green",`)) }, /^mise\.toml follows inherited\/tasks at "main-green": write the commit of a release, 40 characters, and its version after it, as in `\?ref=<commit>", # v1\.2\.3`/m);
-    fails({ "mise.toml": miseToml.replace(include("mise.toml"), include("mise.toml", `${commit}",`)) }, /^mise\.toml follows inherited\/mise\.toml at "1{40}" with no version: write/m);
+    fails({ "mise.toml": miseToml.replace(include(), include(`main-green",`)) }, /^mise\.toml follows inherited\/tasks at "main-green": write the commit of a release, 40 characters, and its version after it, as in `\?ref=<commit>", # v1\.2\.3`/m);
+    fails({ "mise.toml": miseToml.replace(include(), include(`${commit}",`)) }, /^mise\.toml follows inherited\/tasks at "1{40}" with no version: write/m);
     fails({ ".github/workflows/lifecycle.yml": lifecycle.replace(call(), call("v9.9.9")) }, /^\.github\/workflows\/lifecycle\.yml calls the platform at "v9\.9\.9": write the commit of a release, 40 characters, and its version after it, as in `@<commit> # v1\.2\.3`/m);
 });
 
-test("a pin that falls behind the other two fails, and says where each is", () => {
-    const says = (tools: string, commands: string, workflow: string) => new RegExp(
-        `^The three pins of the platform disagree: write the same commit and version in all of them\\.\\n` +
-        `  mise\\.toml, inherited/mise\\.toml: ${tools}\\n  mise\\.toml, inherited/tasks: ${commands}\\n  \\.github/workflows/lifecycle\\.yml: ${workflow}$`, "m");
-    fails({ "mise.toml": miseToml.replace(include("tasks"), include("tasks", `${older}", # v9.9.8`)) }, says(`${commit} # v9\\.9\\.9`, `${older} # v9\\.9\\.8`, `${commit} # v9\\.9\\.9`));
-    fails({ ".github/workflows/lifecycle.yml": lifecycle.replace(call(), call(`${older} # v9.9.8`)) }, says(`${commit} # v9\\.9\\.9`, `${commit} # v9\\.9\\.9`, `${older} # v9\\.9\\.8`));
+test("a pin that falls behind the other fails, and says where each is", () => {
+    const says = (commands: string, workflow: string) => new RegExp(
+        `^The two pins of the platform disagree: write the same commit and version in both\\.\\n` +
+        `  mise\\.toml, inherited/tasks: ${commands}\\n  \\.github/workflows/lifecycle\\.yml: ${workflow}$`, "m");
+    fails({ "mise.toml": miseToml.replace(include(), include(`${older}", # v9.9.8`)) }, says(`${older} # v9\\.9\\.8`, `${commit} # v9\\.9\\.9`));
+    fails({ ".github/workflows/lifecycle.yml": lifecycle.replace(call(), call(`${older} # v9.9.8`)) }, says(`${commit} # v9\\.9\\.9`, `${older} # v9\\.9\\.8`));
     // The same commit under another version is a comment that nobody updated.
-    fails({ "mise.toml": miseToml.replace(include("mise.toml"), include("mise.toml", `${commit}", # v9.9.8`)) }, says(`${commit} # v9\\.9\\.8`, `${commit} # v9\\.9\\.9`, `${commit} # v9\\.9\\.9`));
+    fails({ "mise.toml": miseToml.replace(include(), include(`${commit}", # v9.9.8`)) }, says(`${commit} # v9\\.9\\.8`, `${commit} # v9\\.9\\.9`));
 });
 
-test("three pins that agree on a release that is not the newest pass", () => {
+test("two pins that agree on a release that is not the newest pass", () => {
     passes({
         "mise.toml": miseToml.replaceAll(`${commit}", # v9.9.9`, `${older}", # v9.9.8`),
         ".github/workflows/lifecycle.yml": lifecycle.replace(call(), call(`${older} # v9.9.8`)),
@@ -131,7 +135,7 @@ test("what a repository adds of its own passes", () => {
         "README.md": "# A site\n\nIts own words.\n",
         ".gitignore": "_site/\n",
         "resources.yaml": "version: 1\npublish:\n  site: { built-files: _site }\n",
-        "mise.toml": `${miseToml}\n[tools]\nnode = "26.15.0"\n\n[tasks.build]\nrun = "npx @11ty/eleventy"\n`,
+        "mise.toml": `${miseToml}hugo = "0.160.0"\n\n[tasks.build]\nrun = "npx @11ty/eleventy"\n`,
         ".github/CODEOWNERS": "/www/ @somebody\n",
         ".github/workflows/lifecycle.yml": `${lifecycle.replace("  push:\n", `  schedule: [{ cron: "41 3 * * *" }]\n  workflow_dispatch:\n    inputs:\n      do: { description: What to do }\n  push:\n`)}    with:\n      do: \${{ inputs.do }}\n    secrets:\n      A_SECRET: \${{ secrets.A_SECRET }}\n  another:\n    runs-on: ubuntu-24.04\n    steps: [{ run: "true" }]\n`,
         ".github/workflows/catalog.yml": `name: catalog\non: [pull_request]\njobs:\n  catalog:\n    uses: cocreiamo/platform/.github/workflows/verify.yml@${older} # v9.9.8\n`,
@@ -148,12 +152,12 @@ test("REUSE.toml that says nothing, or names a licence whose text is not in LICE
 });
 
 test("every loss is said at once, one on each line", () => {
-    const { status, output } = check({ "LICENSE": null, ".gitignore": null, "mise.toml": miseToml.replace(include("tasks"), include("tasks", `${older}", # v9.9.8`)) });
+    const { status, output } = check({ "LICENSE": null, ".gitignore": null, "mise.toml": miseToml.replace(include(), include(`${older}", # v9.9.8`)) });
     assert.equal(status, 1, output);
     assert.match(output, /^This repository has lost its shape:$/m);
     assert.match(output, /^LICENSE is missing/m);
     assert.match(output, /^\.gitignore is missing/m);
-    assert.match(output, /^The three pins of the platform disagree/m);
+    assert.match(output, /^The two pins of the platform disagree/m);
 });
 
 test("the platform, which holds the shape and follows no release of itself, passes", () => {

@@ -1,7 +1,0 @@
-# The tools every project inherits. A project adds its own, or another version of one of these, in its mise.toml.
-[tools]
-actionlint = "1.7.12"
-committed = "1.1.12"
-gitleaks = "8.30.1"
-node = "24"
-zizmor = "1.33.1"

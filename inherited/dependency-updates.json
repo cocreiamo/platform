@@ -20,22 +20,15 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The shared commands that a mise.toml includes: Renovate reads only the shared tools by itself",
+      "description": "The shared commands that a mise.toml includes, which Renovate does not read by itself. Their tools are in the mise.toml of the platform, where Renovate reads them as it reads the tools of any repository",
       "managerFilePatterns": ["/(^|/)mise\\.toml$/"],
       "matchStrings": ["github\\.com/(?<depName>cocreiamo/platform)\\.git//inherited/tasks\\?ref=(?<currentDigest>[a-f0-9]{40})\",? # (?<currentValue>v\\S+)"],
       "datasourceTemplate": "github-tags"
-    },
-    {
-      "customType": "regex",
-      "description": "The tools that only one shared command needs",
-      "managerFilePatterns": ["/^inherited/tasks/.+\\.ts$/"],
-      "matchStrings": ["//MISE tools=\\{\"npm:(?<depName>[^\"]+)\"=\"(?<currentValue>[^\"]+)\"\\}"],
-      "datasourceTemplate": "npm"
     }
   ],
   "packageRules": [
     {
-      "description": "A release of ours comes in one pull request: workflows, tools and commands of the same version. Before every other update: the limit of pull requests in an hour once left a release of ours waiting behind the dependencies. It waits 3 days, so that a wrong release breaks our own repositories first. Renovate must not write mise.lock for it: it runs `mise lock` with the name of this repository as if it were a tool, mise refuses, and Renovate gives up the whole repository. It could not write it anyway: it runs mise in safe mode, which never fetches the shared tools",
+      "description": "A release of ours comes in one pull request: the workflow and the commands of the same version. Before every other update: the limit of pull requests in an hour once left a release of ours waiting behind the dependencies. It waits 3 days, so that a wrong release breaks our own repositories first. Renovate must not write mise.lock for it: the commands are included in mise.toml, Renovate passes the name of every update of that file to `mise lock`, this repository too, as if it were a tool, mise refuses, and Renovate gives up the whole repository. There is nothing to write: the commands bring their tools from the mise.lock of the platform, and the mise.lock of a repository holds only its own. The name that ends in .git is the include of the shared tools, which a repository has until it follows version 5",
       "matchPackageNames": ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"],
       "minimumReleaseAge": "3 days",
       "groupName": "platform",
@@ -57,7 +50,7 @@
       "minimumReleaseAge": null
     },
     {
-      "description": "Lighthouse CI 0.16 and later need a chromium-bidi published without proof of origin, which mise refuses to install or lock",
+      "description": "Lighthouse CI, a tool of the platform, which measure-pages runs: 0.16 and later need a chromium-bidi published without proof of origin, which mise refuses to install or lock",
       "matchPackageNames": ["@lhci/cli"],
       "allowedVersions": "<0.16.0"
     }

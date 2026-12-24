@@ -12,11 +12,12 @@ type Rule = {
     skipArtifactsUpdate?: boolean;
     allowedVersions?: string;
 };
-type Rules = { minimumReleaseAge: string; rebaseWhen: string; labels: string[]; packageRules: Rule[] };
+type Rules = { minimumReleaseAge: string; rebaseWhen: string; labels: string[]; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[] }[] };
 
 const rules = JSON.parse(readFileSync(join(import.meta.dirname, "dependency-updates.json"), "utf8")) as Rules;
 
-// The three names Renovate gives a pin of platform: the workflow and the shared commands, the shared tools, and the URL.
+// The three names Renovate gives a pin of platform: the workflow and the shared commands, the shared tools that a
+// repository included until version 5, and the URL.
 const platform = ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"];
 const ours = ["platform", "template", "skills", "rogita", "anima", "cocreiamo", "iambilotta"].map((name) => `cocreiamo/${name}`);
 
@@ -36,8 +37,8 @@ test("a release of platform comes in one pull request, before the other updates"
 });
 
 test("a release of platform does not make Renovate write mise.lock again", () => {
-    // Renovate would run `mise lock` with the name of the repository as if it were a tool; mise refuses, and
-    // Renovate then gives up the whole repository.
+    // The commands are included in mise.toml, so Renovate would run `mise lock` with the name of the repository as if
+    // it were a tool; mise refuses, and Renovate then gives up the whole repository. The lock has nothing of the platform.
     for (const repository of [...ours, "cocreiamo/any-other"]) assert.equal(forPlatformIn(repository).skipArtifactsUpdate, true, repository);
 });
 
@@ -67,4 +68,12 @@ test("every update goes to the merge queue, and is rebased only on a conflict", 
 
 test("Lighthouse CI stays below 0.16", () => {
     assert.equal(rules.packageRules.find((rule) => rule.matchPackageNames?.includes("@lhci/cli"))?.allowedVersions, "<0.16.0");
+});
+
+test("the include of the shared commands is read, with its commit and its version", () => {
+    const line = `  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${"1".repeat(40)}", # v9.9.9`;
+    const [manager, ...others] = rules.customManagers;
+    assert.equal(others.length, 0);
+    assert.ok(new RegExp(manager!.managerFilePatterns[0]!.slice(1, -1)).test("mise.toml"));
+    assert.deepEqual({ ...new RegExp(manager!.matchStrings[0]!).exec(line)?.groups }, { depName: "cocreiamo/platform", currentDigest: "1".repeat(40), currentValue: "v9.9.9" });
 });
