@@ -1,0 +1,46 @@
+# What a job VM may reach. Written by the role runner_node: change the values in /etc/runner-node/overrides.yml.
+#
+# A job reaches the internet. It does not reach this node, but for the port of GARM and the name and address
+# service of its bridge. It does not reach private networks, the tailnet or link-local addresses. Nothing outside
+# starts a connection to a job. Two jobs do not see each other: that is the port isolation of each VM, in Incus.
+#
+# A refusal is an answer, not silence: a job that tries fails at once, and the acceptance test can tell the rule
+# from an address that does not exist. TCP is answered with a reset, which the kernel sends as often as it is
+# asked; everything else with an ICMP message, which it sends only about once a second.
+#
+# The file replaces the table as one change: there is no moment without rules.
+table inet runner_node
+delete table inet runner_node
+
+table inet runner_node {
+    set denied {
+        type ipv4_addr
+        flags interval
+        elements = { {{ runner_node_denied_networks | join(', ') }} }
+    }
+
+    # From a job to this node itself, whichever of its addresses the job uses.
+    chain to_the_node {
+        type filter hook input priority filter - 10; policy accept;
+        iifname != "{{ runner_node_bridge }}" return
+        ct state established,related accept
+        meta nfproto ipv6 drop
+        udp dport 67 accept comment "DHCP of the bridge"
+        ip daddr {{ runner_node_bridge_address }} meta l4proto { tcp, udp } th dport 53 accept comment "DNS of the bridge"
+        ip daddr {{ runner_node_bridge_address }} tcp dport {{ runner_node_garm_port }} accept comment "GARM: the one service of the node that a job reaches"
+        meta l4proto tcp reject with tcp reset
+        reject with icmpx admin-prohibited
+    }
+
+    # From a job to anywhere else, and from anywhere to a job.
+    chain through_the_node {
+        type filter hook forward priority filter - 10; policy accept;
+        iifname != "{{ runner_node_bridge }}" oifname != "{{ runner_node_bridge }}" return
+        ct state established,related accept
+        oifname "{{ runner_node_bridge }}" meta l4proto tcp reject with tcp reset comment "nothing starts a connection to a job, another job neither"
+        oifname "{{ runner_node_bridge }}" reject with icmpx admin-prohibited
+        meta nfproto ipv6 drop
+        ip daddr @denied meta l4proto tcp reject with tcp reset
+        ip daddr @denied reject with icmpx admin-prohibited
+    }
+}
