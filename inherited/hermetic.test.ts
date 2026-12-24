@@ -121,7 +121,7 @@ test("composer of the machine is refused; the composer that mise.toml names as a
 
 test("composer on the PHP of the machine is refused; on the PHP that mise.toml names as a tool it is not", () => {
     // The same repositories, the day after: Composer was locked, and ran on whatever PHP the runner had.
-    refuses(withComposer(install, {}, COMPOSER), /^mise\.toml:2: `composer install` runs on the PHP that the machine happens to have: add `"conda:php" = "<version>"` to `\[tools\]` of mise\.toml and run `CONDA_OVERRIDE_OSX=13\.3 mise lock`$/);
+    refuses(withComposer(install, {}, COMPOSER), /^mise\.toml:2: `composer install` runs on the PHP that the machine happens to have: add `"conda:php" = "<version>"` to `\[tools\]` of mise\.toml and run `mise lock`$/);
     refuses(withComposer("composer update", {}, COMPOSER), /`composer update` runs on the PHP that the machine/);
     // The PHP that mise builds from its source on each machine is not the same file on two of them.
     const built = said(withComposer(install, {}, `${COMPOSER}\nphp = "8.5.14"`));
@@ -132,8 +132,8 @@ test("composer on the PHP of the machine is refused; on the PHP that mise.toml n
 
 test("php and rsync of the machine are refused; those that mise.toml names as tools are not", () => {
     // Their build also copied the theme with whatever rsync the runner had.
-    refuses(task("rsync --archive --delete theme vendor '{{config_root}}/site/_theme/'"), /^mise\.toml:2: `rsync` is the one that the machine happens to have: add `"conda:rsync" = "<version>"` to `\[tools\]` of mise\.toml and run `CONDA_OVERRIDE_OSX=13\.3 mise lock`$/);
-    refuses(step("php -l theme/functions.php"), /^\.github\/workflows\/lifecycle\.yml:4: `php` is the one that the machine happens to have: add `"conda:php" = "<version>"` to `\[tools\]` of mise\.toml and run `CONDA_OVERRIDE_OSX=13\.3 mise lock`$/);
+    refuses(task("rsync --archive --delete theme vendor '{{config_root}}/site/_theme/'"), /^mise\.toml:2: `rsync` is the one that the machine happens to have: add `"conda:rsync" = "<version>"` to `\[tools\]` of mise\.toml and run `mise lock`$/);
+    refuses(step("php -l theme/functions.php"), /^\.github\/workflows\/lifecycle\.yml:4: `php` is the one that the machine happens to have: add `"conda:php" = "<version>"` to `\[tools\]` of mise\.toml and run `mise lock`$/);
     refuses({ "mise.toml": "", "mise-tasks/send.ts": `run("rsync", ["--archive", from, to]);\n` }, /^mise-tasks\/send\.ts:1: `rsync` is the one/);
     refuses(task("find . -name '*.php' -exec php -l {} +"), /`php` is the one/);
     accepts({ "mise.toml": `[tasks.build]\nrun = ["php -l theme/functions.php", "rsync --archive theme built/"]\n\n[tools]\n"conda:php" = "8.5.14"\n"conda:rsync" = "3.5.2"\n` });

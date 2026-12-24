@@ -6,11 +6,12 @@
 // script was wrong: the tests say where, each with "the script".
 //
 // Each step names the release that brought it. A step may be deleted 30 days after that release was published: no
-// supported repository is older than that. Steps 2, 6, 7 and 9 are for every release and stay.
+// supported repository is older than that. Steps 2, 6, 7, 9 and 10 are for every release and stay.
 //
 // It imports nothing that `npm ci` brings: a repository runs it from a fresh checkout of the release.
 import { chmodSync, copyFileSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { lockPlatforms, lockPlatformsSetting } from "../lib/lock-platforms.ts";
 import { run } from "../lib/run.ts";
 import { Failure } from "../lib/task.ts";
 
@@ -44,7 +45,7 @@ export function migrate(repository: string, platform: string, say: (line: string
     // 1. (v5) One include of the platform, not two.
     miseToml = miseToml.replace(/include = \[\n\s*"git::https:\/\/github\.com\/cocreiamo\/platform\.git\/\/inherited\/mise\.toml\?ref=[0-9a-f]{40}",[^\n]*\n\]\n/g, "");
     // 2. The pin of the commands.
-    const commandsPin = /(platform\.git\/\/inherited\/tasks\?ref=)[0-9a-f]{40}(",) # v[0-9.]+/g;
+    const commandsPin = /(platform\.git\/\/inherited\/tasks\?ref=)[0-9a-f]{40}(",) # v\S+/g;
     if ([...miseToml.matchAll(commandsPin)].length !== 1) throw new Failure("mise.toml must include inherited/tasks of the platform once, by a commit with its version beside it");
     miseToml = miseToml.replace(commandsPin, (_, before: string, after: string) => `${before}${commit}${after} # ${version}`);
     // 3. (v6) The check of the licences is inherited: take away the command that runs `reuse lint`, under any name,
@@ -96,12 +97,24 @@ export function migrate(repository: string, platform: string, say: (line: string
             say("mise.toml: took away UV_PYTHON_PREFERENCE of [env]");
         }
     }
+    // 10. The tools are locked for the platforms that the platform declares (v8: Linux, and no longer macOS). A plain
+    //     `mise lock` reads them in mise.toml, so the line is written there.
+    const platformsLine = /^lockfile_platforms\s*=[^\n]*$/m;
+    const before = platformsLine.exec(miseToml)?.[0];
+    if (before === undefined && !miseToml.includes("[settings]\n")) {
+        miseToml = miseToml.replace(/^(?=\[)/m, () => `[settings]\n${lockPlatformsSetting}\n\n`);
+    } else if (before === undefined) {
+        miseToml = miseToml.replace("[settings]\n", () => `[settings]\n${lockPlatformsSetting}\n`);
+    } else {
+        miseToml = miseToml.replace(platformsLine, () => lockPlatformsSetting);
+    }
+    if (before !== lockPlatformsSetting) say(`mise.toml: the tools are locked for ${lockPlatforms.join(", ")}${before === undefined ? "" : `, no longer for ${before.split("=")[1]!.trim()}`}`);
     miseToml = `${miseToml.replace(/\n+$/, "")}\n`;
 
     // 6. The pin of the workflow. Nothing is written before both pins are found.
     const workflow = ".github/workflows/lifecycle.yml";
     if (!existsSync(here(workflow))) throw new Failure(`No ${workflow} here: cocreiamo/template has it`);
-    const workflowPin = /(cocreiamo\/platform\/\.github\/workflows\/lifecycle\.yml@)[0-9a-f]{40} # v[0-9.]+/g;
+    const workflowPin = /(cocreiamo\/platform\/\.github\/workflows\/lifecycle\.yml@)[0-9a-f]{40} # v\S+/g;
     const lifecycle = read(workflow);
     if ([...lifecycle.matchAll(workflowPin)].length !== 1) throw new Failure(`${workflow} must call lifecycle.yml of the platform once, by a commit with its version beside it`);
     writeFileSync(here("mise.toml"), miseToml);
@@ -130,6 +143,6 @@ export function migrate(repository: string, platform: string, say: (line: string
         if (statSync(here(folder), { throwIfNoEntry: false })?.isDirectory() && readdirSync(here(folder)).length === 0) rmdirSync(here(folder));
     }
     run("mise", ["trust", "-q"], { cwd: repository });
-    run("mise", ["lock"], { cwd: repository });
+    run("mise", ["lock", "--platform", lockPlatforms.join(",")], { cwd: repository });
     say("Now: read `git diff`, `git add` the files by name (new: SECURITY.md, scorecard.yml, own-workflows; gone: .mise/locks), commit, and run `mise run ci`: check:tools passes only when mise.lock is committed, and check:shape says what is left.");
 }

@@ -8,7 +8,7 @@ min_version = "2026.12.5"
 [settings]
 experimental = true
 lockfile = true
-lockfile_platforms = ["linux-x64", "macos-arm64"]
+lockfile_platforms = ["linux-x64"]
 
 [task_config]
 includes = [
@@ -77,10 +77,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   `[tools]` and `mise lock`. It skips what `.copied` lists.
   - **PHP and rsync** are on every machine in a version of its own, so a line that starts `php` or `rsync` fails until
     the program is a tool of the repository: `"conda:php" = "<version>"`, `"conda:rsync" = "<version>"`. These are the
-    builds of [conda-forge](https://conda-forge.org) for Linux and macOS, and `mise.lock` holds the checksum of every
-    package that each is made of. conda-forge builds for macOS 13.3 and later, and mise on Linux locks for an older
-    macOS, so a new version of one of them is locked with `CONDA_OVERRIDE_OSX=13.3 mise lock`; after that a plain
-    `mise lock` keeps it.
+    builds of [conda-forge](https://conda-forge.org), and `mise.lock` holds the checksum of every package that each
+    is made of.
   - **Composer** has four rules. `composer install`, `update` and `require` fail with the composer of the machine: the
     tool is `"github:composer/composer" = { version = "<version>", bin = "composer" }`, and it runs on `conda:php`.
     `composer install` fails where a `composer.json` has no `composer.lock` beside it. It fails where `composer.json`
@@ -107,9 +105,14 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
     who built it. It stops a mistake, not somebody who wants to go round it. A line that it refuses wrongly is
     rewritten, and the rule is corrected here: there is no way to silence it.
 - **Tools** of a project are locked in its `mise.lock`: each version with the address and the checksum of its
-  download, for Linux and macOS, so a download that changes no longer installs. `mise lock` writes it (commit
-  `.mise/locks` with it), and `check:tools` fails when it is missing or behind `mise.toml`, or when the project names
-  no Node.
+  download, so a download that changes no longer installs. `mise lock` writes it (commit `.mise/locks` with it), and
+  `check:tools` fails when it is missing or behind `mise.toml`, or when the project names no Node.
+- **The platforms** that the tools are locked for are declared once, in
+  [`lib/lock-platforms.ts`](../lib/lock-platforms.ts): Linux (`linux-x64`), which is what the runners of GitHub and
+  our computers are. A tool is not locked for macOS or Windows, and nothing here is tried on them. A plain `mise lock`
+  reads the platforms in the `mise.toml` beside it, so every repository has the line `lockfile_platforms =
+  ["linux-x64"]`, and `check:shape` fails when it says anything else. To add a platform, add it to that file and
+  release: the migration writes the line in each repository and locks again.
 - **Licences**: `check:licences` runs [`reuse lint`](https://reuse.software): every file has a licence, by a comment
   in it or by `REUSE.toml`. reuse is a tool of the platform, so a project names neither it nor Python.
 - **The tools of the commands**, such as actionlint, gitleaks, reuse and Lighthouse CI, are not tools of the project. They

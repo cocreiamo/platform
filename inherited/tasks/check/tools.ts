@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-//MISE description="Every tool is locked in mise.lock, with the checksum of its download for Linux and for macOS, and Node is one of them"
+//MISE description="Every tool is locked in mise.lock, with the checksum of its download for each platform we work on, and Node is one of them"
 // mise installs from mise.lock what it records, and jdx/mise-action does so in every job: a tool whose download
 // changes no longer installs. `mise lock` writes it, and `mise lock --check` reads it without the network.
 // https://mise.jdx.dev/dev-tools/mise-lock.html#checking-the-lockfile
@@ -10,11 +10,11 @@
 import { realpathSync } from "node:fs";
 import { dirname, sep } from "node:path";
 import { copied } from "../../../lib/copied.ts";
+import { lockPlatforms } from "../../../lib/lock-platforms.ts";
 import { run } from "../../../lib/run.ts";
 import { Failure, task } from "../../../lib/task.ts";
 
-/** Where the tools run: the runners of GitHub, and the computers of the people who work on the project. */
-const platforms = "linux-x64,macos-arm64";
+const platforms = lockPlatforms.join(",");
 
 await task(() => {
     const nodes = JSON.parse(run("mise", ["ls", "--current", "--json", "node"], { capture: true }).output) as { source?: { path?: string } }[];
