@@ -1,0 +1,39 @@
+# Tells which claims GitHub writes in the identity token of a job of a called workflow. Our credential brokers decide
+# on these claims who gets what, so the day GitHub writes one another way we want to know before a publish fails.
+# ask-claims.yml calls it every week, by a commit, by a branch and by a tag, and compares the answers.
+#
+# It is tiny on purpose and checks out nothing: a call by tag runs this file as that release has it.
+# The token is never printed. The step that asks for it decodes it and gives only the claims named below, none of
+# which is a secret in a public repository. The token is for an audience that nothing accepts.
+name: Tell claims
+
+on:
+  workflow_call:
+    outputs:
+      claims:
+        description: The claims that the job names, as a JSON object
+        value: ${{ jobs.claims.outputs.claims }}
+
+permissions: {}
+
+jobs:
+  claims:
+    name: Claims
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write # the token whose claims are told
+    outputs:
+      claims: ${{ steps.tell.outputs.claims }}
+    steps:
+      - id: tell
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const NAMES = ["job_workflow_ref", "job_workflow_sha", "ref", "repository_visibility", "runner_environment"];
+            // getIDToken also tells the runner to hide the token wherever a later line would print it.
+            const token = await core.getIDToken("nobody");
+            const all = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+            const claims = Object.fromEntries(NAMES.map((name) => [name, all[name] ?? null]));
+            core.info(JSON.stringify(claims, null, 2));
+            core.setOutput("claims", JSON.stringify(claims));
