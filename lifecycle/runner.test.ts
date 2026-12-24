@@ -67,7 +67,7 @@ test("a job is of public repositories alone only when its `if:` cannot let a pri
 test("the jobs we know are read as what they are: reading nothing would pass every test below", () => {
     const names = (of: typeof all) => of.map(({ where }) => where);
     const everywhere = all.filter(({ publicAlone }) => !publicAlone);
-    for (const known of ["lifecycle.yml, job read", "verify.yml, job verify", "provide.yml, job provide", "publish.yml, job site", "publish.yml, job wordpress-theme", "back-up.yml, job back-up", "restore.yml, job restore", "release.yml, job release", "promote.yml, job promote"]) assert.ok(names(everywhere).includes(`.github/workflows/${known}`), `${known} runs in a private repository too`);
+    for (const known of ["lifecycle.yml, job read", "verify.yml, job verify", "provide.yml, job provide", "publish.yml, job site", "publish.yml, job wordpress-theme", "back-up.yml, job back-up", "restore.yml, job restore", "release.yml, job release"]) assert.ok(names(everywhere).includes(`.github/workflows/${known}`), `${known} runs in a private repository too`);
     for (const known of ["scorecard.yml, job analysis", "verify.yml, job codeql"]) assert.ok(names(all.filter(({ publicAlone }) => publicAlone)).includes(`.github/workflows/${known}`), `${known} never runs in a private repository`);
     // The jobs that hold a credential are among them: the rule below is not only for the jobs that hold nothing.
     assert.ok(everywhere.filter(({ job, steps }) => held(job, steps).length > 0).length >= 10);

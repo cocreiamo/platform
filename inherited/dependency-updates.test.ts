@@ -222,3 +222,19 @@ test("the files of the project itself are read, its own theme too", () => {
         assert.equal(skipped(file), false, file);
     }
 });
+
+test("a major of the platform runs its migration in the pull request, with commands that the workflow allows and no other", () => {
+    const major = (rules.packageRules as (Rule & { matchUpdateTypes?: string[]; postUpgradeTasks?: { commands: string[]; executionMode: string } })[]).filter((rule) => rule.postUpgradeTasks !== undefined);
+    assert.equal(major.length, 1);
+    assert.deepEqual(major[0]!.matchUpdateTypes, ["major"]);
+    assert.deepEqual(major[0]!.matchPackageNames, platform);
+    assert.equal(major[0]!.postUpgradeTasks!.executionMode, "branch");
+    const workflow = readFileSync(join(import.meta.dirname, "../.github/workflows/update-dependencies.yml"), "utf8");
+    const allowed = (JSON.parse(/RENOVATE_ALLOWED_COMMANDS: '(.*)'$/m.exec(workflow)![1]!) as string[]).map((each) => new RegExp(each));
+    const commands = major[0]!.postUpgradeTasks!.commands.map((command) => command.replaceAll("{{{newValue}}}", "v9.0.0"));
+    assert.equal(commands.length, allowed.length);
+    for (const command of commands) assert.equal(allowed.filter((each) => each.test(command)).length, 1, command);
+    assert.equal(commands.at(-1), "node /tmp/platform-v9.0.0/migrate/migrate.ts");
+    // Nothing but a version goes where the version goes: a tag such as `v9.0.0; curl x` starts nothing.
+    for (const each of allowed) assert.ok(!each.test(`${commands[0]}; curl x`) && !each.test(commands[1]!.replace("v9.0.0 ", "v9.0.0;x ")));
+});

@@ -21,7 +21,10 @@ bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"
 rclone = "1.76.1"
-# The copies to and from the hosting of a website.
+# The copies to and from the hosting of a website, and the ssh that reaches it.
+"conda:openssh" = "10.6p2"
+# The releases of a project and the number of a repository are asked of GitHub with it.
+gh = "2.108.0"
 "conda:rsync" = "3.5.2"
 trivy = "0.77.0"
 # The tools of the commands that every project inherits. A project does not name them: lib/tool.ts finds each one
@@ -145,14 +148,10 @@ run = "node release/prepare.ts"
 description = "Create the GitHub release of the tag with its files, signed in a public repository"
 run = "node release/publish.ts"
 
-# platform-release.yml calls these two, when a person asks for a release of the platform.
-[tasks."release:ask"]
-description = "Refuse a release of the platform that must not go out: its commit, its version, its migration, its notes, who approves"
-run = "node release/ask.ts"
 
-[tasks."release:tag"]
-description = "Create the version tag of a release of the platform that was asked and approved"
-run = "node release/tag.ts"
+[tasks."release:platform"]
+description = "Release the platform: check the version, then let GitHub make the tag and the release on the commit of main. For an administrator"
+run = "node release/platform.ts"
 
 # ask-claims.yml calls this one.
 [tasks."claims:compare"]
@@ -166,10 +165,6 @@ run = "node cache/cache.ts"
 [tasks."test:cache"]
 description = "Prove the rules of the shared build cache with the credentials of this job"
 run = "node cache/test.ts"
-
-[tasks."promote"]
-description = "Move a branch forward to the commit that has just passed every test"
-run = "node promote/promote.ts"
 
 [tasks."update:forks"]
 description = "Open a pull request in each fork that is behind its upstream"

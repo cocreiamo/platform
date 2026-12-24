@@ -24,7 +24,6 @@ our own projects: nothing here is promised to others.
 | needs its dependencies updated every week | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` |
 | builds with Bazel | the shared build cache: `cache/` in CI, `services/build-cache/` for people |
 | copies the code of others, or is a fork | `update-copies.yml`, `update-forks.yml`, which run here |
-| releases only what was tested | `promote.yml` |
 
 `lifecycle.yml` reads the event and `resources.yaml`, and starts the workflow of each verb that they ask for:
 `verify.yml`, `release.yml`, `provide.yml`, `publish.yml`, `publish-tag-manager.yml`, `back-up.yml`, `restore.yml`.
@@ -48,7 +47,7 @@ Each folder is named after what it does for a project, and holds its command, it
 
 | Folder | What it does |
 |---|---|
-| `verify/`, `release/`, `update/`, `promote/` | Verify a change, release a version, propose newer versions of what a project uses or copies, move `main-green` to a tested commit |
+| `verify/`, `release/`, `update/` | Verify a change, release a version, propose newer versions of what a project uses or copies |
 | `provide/`, `publish/`, `back-up/`, `cache/` | Make what `resources.yaml` asks for, put a site or a theme online, store and restore a backup, share the build cache |
 | `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
 | `services/status/upstream/` | [UptimeFlare](https://github.com/lyc8503/UptimeFlare) as its authors wrote it, copied at the commit that [`copy.bara.sky`](copy.bara.sky) pins: all of it but their check proxy, which nothing here installs. Never edited here: what we need different goes in `services/status/uptime.config.ts`, or to them as a pull request |
@@ -186,34 +185,21 @@ version: the domain points to another Worker, a cache stands in front of it, or 
     mise run ci       # everything a pull request must pass
     mise tasks        # every command
 
-A release is asked for, and the pipeline makes it. On `main`, run the workflow
-[`platform-release`](.github/workflows/platform-release.yml) with the version and the notes, in the browser or with
-`gh workflow run platform-release.yml --ref main -f version=v1.2.3 -F notes=@notes.md`. It refuses, with the reason,
-unless `main` and `main-green` hold the same commit, the version is the next patch, minor or major after the newest
-release, its kind is at least what the commits since then need (`feat` a minor; `!` or `BREAKING CHANGE` a major), a
-major has its migration, and the notes say something. Then an administrator approves the run, the tag is created with
-the notes as its message, and the push of the tag makes the release: the source, its SBOM and a signed provenance
-attestation, which nobody can change afterwards. The brokers must then learn the new version before a project can
-use it.
+A release names a commit that the merge queue has verified. An administrator runs one command, on `main`:
 
-A breaking release, `v9.0.0`, carries its migration. Before asking for it, write its line in `breakingReleases` of
+    mise run release:platform v1.2.3
+
+It refuses, with the reason, unless the commit is the one that `main` holds, the version is the next patch, minor or
+major after the newest release, its kind is at least what the commits since then say (`feat` a minor; `!` or
+`BREAKING CHANGE` a major), and a major has its migration. Then GitHub makes the tag and the release on that commit,
+and nobody can change either afterwards. No workflow runs: the gate was the merge queue, and whether a change breaks is
+for a person to know. A repository takes the platform by that tag, from git, so there is no archive to sign; Renovate
+proposes the new version in every repository that follows, and for a major it runs the migration in the same pull
+request.
+
+A breaking release, `v9.0.0`, carries its migration. Before releasing it, write its line in `breakingReleases` of
 [`migrate/migration.ts`](migrate/migration.ts), which says what the command does for it or why nothing, and add to
 [`migrate/fixtures.ts`](migrate/fixtures.ts) a repository as the release before left it.
-
-Three things that this repository cannot hold are declared in `cocreiamo/organization`, and the workflow ends with
-one line that names the missing one until they are there:
-
-- the environment `release` of this repository, with an administrator as its required reviewer and `main` as the only
-  branch that may enter;
-- the identity `release` of the GitHub credential broker: a token that writes contents here, for the job of
-  `platform-release.yml` on `main` that is in that environment, and for no other;
-- the App of the broker in the bypass list of the ruleset that lets only an administrator create a tag `v*`.
-
-When the workflow cannot run, an administrator makes the tag from a computer, on the commit of `main-green`:
-`git tag -a v1.2.3 -m "<the notes>" <commit>`, then `git push origin v1.2.3`. The push makes the same release.
-Nothing is checked first, and a tag cannot be taken back: a major without its migration then gets no release, and
-`v9.0.1` carries what was missing. Do not make the release itself by hand with `gh release create`: the pipeline then
-finds it made, and it has no files and no attestation.
 
 ## Security
 

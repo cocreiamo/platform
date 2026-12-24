@@ -43,6 +43,20 @@
       "skipArtifactsUpdate": true
     },
     {
+      "description": "A breaking release of ours carries its migration, and the pull request that proposes it runs it: the release is cloned beside the repository and its command rewrites what the release moved. What it cannot do, the notes of the release say. The three commands are the only ones that update-dependencies.yml lets Renovate start (RENOVATE_ALLOWED_COMMANDS)",
+      "matchPackageNames": ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"],
+      "matchUpdateTypes": ["major"],
+      "postUpgradeTasks": {
+        "commands": [
+          "rm -rf /tmp/platform-{{{newValue}}}",
+          "git clone --quiet --depth 1 --branch {{{newValue}}} https://github.com/cocreiamo/platform.git /tmp/platform-{{{newValue}}}",
+          "node /tmp/platform-{{{newValue}}}/migrate/migrate.ts"
+        ],
+        "fileFilters": ["**/*", ".github/**/*", ".*"],
+        "executionMode": "branch"
+      }
+    },
+    {
       "description": "The commands of any other repository of ours that a mise.toml includes: Renovate must not write mise.lock for them either, for the same reason, and there is as little to write: such commands bring their tools from the mise.lock of their own repository",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["cocreiamo/*"],
