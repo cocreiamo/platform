@@ -18,7 +18,7 @@ const rules = JSON.parse(readFileSync(join(import.meta.dirname, "dependency-upda
 
 // The three names Renovate gives a pin of platform: the workflow and the shared commands, the shared tools, and the URL.
 const platform = ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"];
-const ours = ["platform", "template", "skills", "rogita", "anima", "cocreiamo-www", "iambilotta-www"].map((name) => `cocreiamo/${name}`);
+const ours = ["platform", "template", "skills", "rogita", "anima", "cocreiamo", "iambilotta"].map((name) => `cocreiamo/${name}`);
 
 /** What a release of platform gets in this repository: every rule that matches, the later over the earlier, as Renovate does. */
 function forPlatformIn(repository: string): Rule {
