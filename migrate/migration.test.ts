@@ -148,6 +148,12 @@ for (const name of ["v6", "v7"]) {
     });
 }
 
+test("a repository on v8, which this command moved before, only gets the two pins of the release", () => {
+    const { printed, files } = moved("v8");
+    assert.deepEqual(printed, [NOW]);
+    assert.deepEqual(files, { ...afterEvery("v8"), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n` });
+});
+
 test("each breaking release that the migration names has the repository of the release before, which the tests here move", () => {
     // release/breaking.ts asks the same of a tag, when it is too late to add one. Every test below that reads
     // `repositories` moves each of them: twice, and with a mise that fails.
