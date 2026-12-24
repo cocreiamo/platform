@@ -56,6 +56,7 @@ run = "node --test '*/*.test.ts' '*/*/*.test.ts'"
 description = "Test the resources with the real OpenTofu and Atmos, and a simulated Cloudflare"
 run = [
   "mise exec --cd provide -- node test.ts",
+  "mise exec --cd provide -- node test-look.ts",
   "mise exec --cd provide -- tofu -chdir=components/domain init -backend=false -input=false",
   "mise exec --cd provide -- tofu -chdir=components/domain test",
   "mise exec --cd provide -- tofu -chdir=components/vitals init -backend=false -input=false",
