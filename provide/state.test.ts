@@ -70,7 +70,7 @@ test("a copy that cannot be read back, or an old state that changed meanwhile, k
 
 test("only the number of a repository and the names of two different components are taken", () => {
     const { storage, done } = bucket({ "42/telemetry.tfstate": STATE });
-    assert.throws(() => moveState(storage, "cocreiamo/rossi-www", "telemetry", "vitals"), /not the number of a repository/);
+    assert.throws(() => moveState(storage, "cocreiamo/rossi", "telemetry", "vitals"), /not the number of a repository/);
     assert.throws(() => moveState(storage, "42", "../7/telemetry", "vitals"), /not the name of a component/);
     assert.throws(() => moveState(storage, "42", "telemetry", "vitals.tfstate"), /not the name of a component/);
     assert.throws(() => moveState(storage, "42", "telemetry", "telemetry"), /has that name already/);

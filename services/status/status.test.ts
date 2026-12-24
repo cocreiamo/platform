@@ -22,21 +22,21 @@ const stepOf = (job: string, action: string): Step => {
 };
 
 test("a status.yaml gives each site its check, named after its host", () => {
-    assert.deepEqual(sitesOf("# ours\nrossi-www: https://rossi.example/\nrossi-shop: https://shop.rossi.example/it/\n"), [
-        { id: "rossi-www", name: "rossi.example", url: "https://rossi.example/" },
+    assert.deepEqual(sitesOf("# ours\nrossi: https://rossi.example/\nrossi-shop: https://shop.rossi.example/it/\n"), [
+        { id: "rossi", name: "rossi.example", url: "https://rossi.example/" },
         { id: "rossi-shop", name: "shop.rossi.example", url: "https://shop.rossi.example/it/" },
     ]);
 });
 
 test("a list that is empty, broken or not a list of sites stops the build, so that it never empties the page", () => {
-    for (const text of ["", "# nothing\n", "[]", "- https://rossi.example/", "rossi-www: [", "just a text"]) assert.throws(() => sitesOf(text), /status.yaml is not right/, text);
-    assert.throws(() => sitesOf("rossi-www: https://rossi.example/\nrossi-www: https://rossi.example/2\n"), /status.yaml is not right/);
+    for (const text of ["", "# nothing\n", "[]", "- https://rossi.example/", "rossi: [", "just a text"]) assert.throws(() => sitesOf(text), /status.yaml is not right/, text);
+    assert.throws(() => sitesOf("rossi: https://rossi.example/\nrossi: https://rossi.example/2\n"), /status.yaml is not right/);
 });
 
 test("every wrong line is named: a name that is not one, an address that is not https or holds a password", () => {
     assert.throws(() => sitesOf("Rossi WWW: https://rossi.example/"), /"Rossi WWW" is not the name of a check/);
     for (const address of ["http://rossi.example/", "rossi.example", "https://user:password@rossi.example/", "42", "{ url: https://rossi.example/ }"]) {
-        assert.throws(() => sitesOf(`rossi-www: ${address}`), /rossi-www: .* is not an https address/, address);
+        assert.throws(() => sitesOf(`rossi: ${address}`), /rossi: .* is not an https address/, address);
     }
     assert.throws(() => sitesOf("a: ftp://a.example\nb: nothing\n"), /a: .*\n.*b: /);
 });

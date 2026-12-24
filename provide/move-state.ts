@@ -5,7 +5,7 @@
 //
 // A person at a computer, signed in with `gh auth login` and `wrangler login`, runs the same when the pipeline cannot:
 //
-//   mise run provide:move-state cocreiamo/rossi-www telemetry vitals
+//   mise run provide:move-state cocreiamo/rossi telemetry vitals
 //
 // What follows the three names goes to wrangler: `--local --persist-to <folder>` tries it on a bucket of this computer.
 // Either way it is done once for each repository that has the component, before the first plan with the new name.
@@ -19,7 +19,7 @@ import { moveState } from "./state.ts";
 
 await task(() => {
     const [repository, from, to, ...options] = process.argv.slice(2);
-    if (!repository || !from || !to) throw new Failure("Name the repository, the old name of the component and the new one: mise run provide:move-state cocreiamo/rossi-www telemetry vitals");
+    if (!repository || !from || !to) throw new Failure("Name the repository, the old name of the component and the new one: mise run provide:move-state cocreiamo/rossi telemetry vitals");
     // The states are kept under the number of the repository: a name can be taken by others, a number cannot.
     const id = /^\d+$/.test(repository) ? repository : run("gh", ["api", `repos/${repository}`, "--jq", ".id"], { capture: true }).output.trim();
     const folder = mkdtempSync(join(tmpdir(), "state-"));

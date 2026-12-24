@@ -34,5 +34,6 @@ logs:
   # Says whether the reviewed plan was found and is still true.
   level: Info
 settings:
+  # The word of Atmos for what it reports to its makers about our runs: nothing. It is their key, not our `vitals`.
   telemetry:
     enabled: false
