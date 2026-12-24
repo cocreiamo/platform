@@ -4,7 +4,7 @@ import { outcomeOf } from "./reviewed-plan.ts";
 
 // As Atmos 1.235.1 writes it.
 const STALE = "Error: plan verification failed: stored plan differs from current state\n";
-const never = (): number => assert.fail("no new plan is needed to know this");
+const never = (): string[] => assert.fail("no new plan is needed to know this");
 
 test("a deploy that ended well applied the plan, and nothing is planned again", () => {
     assert.equal(outcomeOf({ status: 0, output: "Apply complete!" }, never), "applied");
@@ -13,12 +13,12 @@ test("a deploy that ended well applied the plan, and nothing is planned again", 
 });
 
 test("a stale plan with nothing left to change was applied before: the run passes", () => {
-    assert.equal(outcomeOf({ status: 1, output: `Planning...\n${STALE}` }, () => 0), "applied before");
+    assert.equal(outcomeOf({ status: 1, output: `Planning...\n${STALE}` }, () => []), "applied before");
 });
 
 test("a stale plan with something left to change fails, and so does one that cannot be planned again", () => {
-    assert.equal(outcomeOf({ status: 1, output: STALE }, () => 2), "failed");
-    assert.equal(outcomeOf({ status: 1, output: STALE }, () => 1), "failed");
+    assert.equal(outcomeOf({ status: 1, output: STALE }, () => ['cloudflare_dns_record.this["shop"]: update']), "failed");
+    assert.throws(() => outcomeOf({ status: 1, output: STALE }, () => { throw new Error("atmos terraform ended with 1"); }), /ended with 1/);
 });
 
 test("a deploy that failed for any other reason fails, without planning again", () => {

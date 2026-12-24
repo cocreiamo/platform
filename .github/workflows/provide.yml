@@ -1,7 +1,8 @@
 # Gives a repository the resources that its resources.yaml asks for: a pull request shows what would change, main changes it,
 # and only if it is still what the pull request showed. Run again on main after that, the plan no longer fits: when a
 # new plan finds nothing left to change, the job says that the reviewed plan was already applied, and passes. Every
-# night it looks for what was changed by hand, and fails if it finds something. This job runs no code of the project.
+# night it looks for what was changed by hand, and fails if it finds something. Whether a plan would change something
+# is read from the plan itself, never from how Atmos ended: provide/look.ts. This job runs no code of the project.
 #
 # lifecycle.yml calls it when resources.yaml or the version of the platform changes, every night, and when a person
 # asks for `provide`.
