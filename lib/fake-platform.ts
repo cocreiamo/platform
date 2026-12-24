@@ -32,6 +32,18 @@ export function platformCopy(actionlint?: string): string {
 }
 
 /**
+ * A repository that offers commands to others, as mise fetches it: its own mise.toml and mise.lock, which ask for
+ * this version of actionlint and for nothing else.
+ */
+export function offeringCopy(actionlint: string): string {
+    const copy = realpathSync(mkdtempSync(join(tmpdir(), "offering-")));
+    const now = locked("actionlint");
+    writeFileSync(join(copy, "mise.toml"), `[tools]\nactionlint = "${actionlint}"\n`);
+    writeFileSync(join(copy, "mise.lock"), `lockfile_version = 5\n\n${now.lines.replaceAll(now.version, actionlint)}`);
+    return copy;
+}
+
+/**
  * A folder for MISE_DATA_DIR where these tools are installed, each a program that says its name, its version and the
  * folder it runs in. The Node that runs the test is there too, since the commands run on it.
  */
