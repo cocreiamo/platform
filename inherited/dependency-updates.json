@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "How every project of the organization updates its dependencies, without a file of its own: update-dependencies.yml makes Renovate read this one first. A renovate.json in a project only adds a real exception. Every update, a major one too, carries the label that sends it to the merge queue of its repository, which merges it when its check passes; a push takes a pull request out of the queue, so Renovate rebases one only when it conflicts.",
+  "description": "How every project of the organization updates its dependencies, without a file of its own: update-dependencies.yml makes Renovate read this one first. A renovate.json in a project only adds a real exception. Every update, a major one too, goes to the merge queue of its repository, which verifies it and merges it when its check passes. Renovate asks the queue as a person does, with a comment on the pull request, in the run that opens it: no repository needs a label for it. Renovate itself merges nothing, and does not wait for a check (ignoreTests): the pull request of an author starts no job, and the queue is what verifies. A pull request that conflicts, or that somebody else pushed to, gets no comment. A push sends a pull request back to wait in the queue, so Renovate rebases one only when it conflicts. No rule below may turn on a merge by Renovate: with ignoreTests it would merge unverified.",
   "extends": [
     "config:recommended",
     ":semanticCommitTypeAll(chore)",
@@ -8,7 +8,10 @@
   ],
   "minimumReleaseAge": "7 days",
   "rebaseWhen": "conflicted",
-  "labels": ["trunk-merge-queue-submit"],
+  "automerge": true,
+  "automergeType": "pr-comment",
+  "automergeComment": "/trunk merge",
+  "ignoreTests": true,
   "ignorePaths": [
     "**/node_modules/**",
     "**/vendor/**",
