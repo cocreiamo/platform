@@ -1,0 +1,109 @@
+- name: Install Incus, QEMU for its virtual machines, and ZFS
+  ansible.builtin.apt:
+    # Incus and QEMU only recommend four of these, and need them here: dnsmasq-base for a bridge; ovmf (the
+    # firmware), qemu-utils (the images) and the spice module (the console that Incus always asks for) for a
+    # virtual machine. All in one transaction: Incus looks for them when it first starts.
+    name: [incus, dnsmasq-base, qemu-system-x86, ovmf, qemu-utils, qemu-system-modules-spice, zfsutils-linux, nftables]
+    state: present
+    update_cache: true
+    cache_valid_time: 86400
+    install_recommends: false
+
+- name: Keep the cache of ZFS small at every start
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/runner-node-zfs.conf
+    content: |
+      # The node has little memory, and the jobs need it: ZFS may cache this much and no more.
+      options zfs zfs_arc_max={{ runner_node_zfs_arc_max_mib * 1024 * 1024 }}
+    mode: "0644"
+
+- name: Keep nested virtualization on at every start
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/runner-node-kvm.conf
+    content: |
+      # A job may start virtual machines of its own.
+      options kvm_intel nested=1
+      options kvm_amd nested=1
+    mode: "0644"
+
+- name: Load ZFS
+  ansible.builtin.command:
+    cmd: modprobe zfs
+    creates: /sys/module/zfs
+
+- name: Read the cache of ZFS as it is now
+  ansible.builtin.slurp:
+    src: /sys/module/zfs/parameters/zfs_arc_max
+  register: runner_node_arc
+  failed_when: false
+  check_mode: false
+
+- name: Keep the cache of ZFS small now
+  ansible.builtin.shell:
+    cmd: echo {{ runner_node_zfs_arc_max_mib * 1024 * 1024 }} > /sys/module/zfs/parameters/zfs_arc_max
+  when: (runner_node_arc.content | default('') | b64decode | trim) != (runner_node_zfs_arc_max_mib * 1024 * 1024) | string
+  changed_when: true
+
+- name: Make the folder of what the role remembers
+  ansible.builtin.file:
+    path: /var/lib/runner-node
+    state: directory
+    mode: "0755"
+
+# The size of the storage is decided once. The measure is written before the pool is made: an apply that stops
+# in between makes, the next time, the pool of the size that was measured, not of another.
+- name: Look for the size that was decided at the first apply
+  ansible.builtin.slurp:
+    src: /var/lib/runner-node/storage.json
+  register: runner_node_storage_record
+  failed_when: false
+  check_mode: false
+
+- name: Measure the free space of the root filesystem, the first time
+  ansible.builtin.command:
+    cmd: df --block-size=1 --output=avail /var/lib
+  register: runner_node_df
+  changed_when: false
+  check_mode: false
+  when: runner_node_storage_record.content is not defined
+
+- name: Decide the size of the storage
+  ansible.builtin.set_fact:
+    runner_node_storage: >-
+      {{ (runner_node_storage_record.content | b64decode | from_json) if runner_node_storage_record.content is defined
+         else {'free_bytes_at_first_install': runner_node_df.stdout | free_bytes_of_df,
+               'pool_bytes': runner_node_df.stdout | free_bytes_of_df | pool_bytes(runner_node_storage_share_percent)} }}
+
+- name: Write the size of the storage, once
+  ansible.builtin.copy:
+    dest: /var/lib/runner-node/storage.json
+    content: "{{ runner_node_storage | to_json }}\n"
+    mode: "0644"
+    force: false
+
+- name: Make the storage of the jobs, ZFS on a file
+  incus_resource:
+    path: /1.0/storage-pools/{{ runner_node_pool }}
+    collection: /1.0/storage-pools
+    definition:
+      name: "{{ runner_node_pool }}"
+      driver: zfs
+      description: The disks of the job VMs and their image
+      config:
+        size: "{{ runner_node_storage.pool_bytes // (1024 * 1024) }}MiB"
+
+- name: Read the identity of the pool
+  ansible.builtin.command:
+    cmd: zpool get -Hp -o value guid {{ runner_node_pool }}
+  register: runner_node_pool_guid
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Write the identity of the pool, once
+  ansible.builtin.copy:
+    dest: /var/lib/runner-node/pool-guid
+    content: "{{ runner_node_pool_guid.stdout | trim }}\n"
+    mode: "0644"
+    force: false
+  when: runner_node_pool_guid.rc == 0

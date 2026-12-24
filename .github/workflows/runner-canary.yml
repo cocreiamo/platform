@@ -1,0 +1,90 @@
+# Proves, in two real jobs, what the runner of the organization promises to a job: a machine that nobody used
+# before, that reaches the internet and one port of its node and nothing else near it, of the declared size, where
+# a job can start virtual machines of its own. The tests are runner-node/acceptance/job_side.py, the same file that
+# proved the node before any job ran on it. runner-node/README.md says when to run it.
+#
+# In a PRIVATE repository of an organization that is registered on a node:
+#
+#   on: { workflow_dispatch: {}, schedule: [{ cron: "17 4 * * 1" }] }
+#   permissions: {}
+#   jobs:
+#     canary:
+#       permissions: { contents: read }
+#       uses: cocreiamo/platform/.github/workflows/runner-canary.yml@<commit> # <version>
+#
+# The two jobs take the runner by the line of the platform, like every other job. In a public repository, or when
+# the organization names no runner, that line gives a runner of GitHub: the first step then fails, and says so,
+# because a canary that passed at GitHub would prove nothing.
+#
+# The steps call python3 and no command of mise: the canary must not need what it is there to judge.
+name: Runner canary
+
+on:
+  workflow_call:
+    inputs:
+      vcpus:
+        description: The processors of a job VM, as the node declares them (runner_node_vm_vcpus)
+        type: number
+        default: 4
+      memory-mib:
+        description: The memory of a job VM in MiB, as the node declares it (runner_node_vm_memory_mib)
+        type: number
+        default: 3584
+      garm-port:
+        description: The one port of the node that a job reaches (runner_node_garm_port)
+        type: number
+        default: 9997
+
+permissions: {}
+
+jobs:
+  first:
+    name: A job on the runner of the organization
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Stop when the job is not on the runner of the organization
+        if: runner.environment != 'self-hosted'
+        run: |
+          echo "::error::This job ran on a runner of GitHub: the repository is public, or the organization has not set RUNNER_OF_PRIVATE_REPOSITORIES. Nothing was proven."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: runner-node/acceptance
+      - name: What a job finds, and a marker for the next one
+        env:
+          VCPUS: ${{ inputs.vcpus }}
+          MEMORY_MIB: ${{ inputs.memory-mib }}
+          GARM_PORT: ${{ inputs.garm-port }}
+        run: python3 runner-node/acceptance/job_side.py --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --marker write
+
+  second:
+    name: The next job finds nothing of the first
+    needs: first
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Stop when the job is not on the runner of the organization
+        if: runner.environment != 'self-hosted'
+        run: |
+          echo "::error::This job ran on a runner of GitHub: the repository is public, or the organization has not set RUNNER_OF_PRIVATE_REPOSITORIES. Nothing was proven."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: runner-node/acceptance
+      - name: What a job finds, and no marker of the job before
+        env:
+          VCPUS: ${{ inputs.vcpus }}
+          MEMORY_MIB: ${{ inputs.memory-mib }}
+          GARM_PORT: ${{ inputs.garm-port }}
+        run: python3 runner-node/acceptance/job_side.py --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --marker absent

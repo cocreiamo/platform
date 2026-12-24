@@ -1,0 +1,14 @@
+# The Incus provider of GARM. Written by the role runner_node.
+unix_socket_path = "/var/lib/incus/unix.socket"
+# A job VM gets the profile of its size and nothing else.
+include_default_profile = false
+instance_type = "virtual-machine"
+secure_boot = false
+project_name = "{{ runner_node_project }}"
+url = ""
+client_certificate = ""
+client_key = ""
+tls_server_certificate = ""
+
+# No image remote: a job VM is made from the image that this node builds, and from no other.
+[image_remotes]

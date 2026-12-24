@@ -1,0 +1,86 @@
+# Everything that must be true before anything is changed, said in one message.
+- name: Look for the secrets that the admin writes
+  ansible.builtin.stat:
+    path: "{{ runner_node_secrets_dir }}/{{ item }}"
+  loop: [database-passphrase, jwt-secret, admin-password]
+  register: runner_node_secret_files
+
+- name: Read nested virtualization
+  ansible.builtin.shell:
+    cmd: cat /sys/module/kvm_intel/parameters/nested /sys/module/kvm_amd/parameters/nested 2>/dev/null || true
+  register: runner_node_nested
+  changed_when: false
+  check_mode: false
+
+- name: Look for /dev/kvm
+  ansible.builtin.stat:
+    path: /dev/kvm
+  register: runner_node_kvm
+
+- name: Read the routes of the node
+  ansible.builtin.command:
+    cmd: ip -4 -json route
+  register: runner_node_routes
+  changed_when: false
+  check_mode: false
+
+- name: Name everything that is missing, at once
+  vars:
+    wrong_secrets: >-
+      {{ runner_node_secret_files.results
+         | rejectattr('stat.exists')
+         | map(attribute='item') | map('regex_replace', '^', runner_node_secrets_dir ~ '/') | list }}
+    open_secrets: >-
+      {{ runner_node_secret_files.results
+         | selectattr('stat.exists')
+         | rejectattr('stat.mode', 'equalto', '0600')
+         | map(attribute='stat.path') | list
+         + runner_node_secret_files.results
+         | selectattr('stat.exists')
+         | rejectattr('stat.uid', 'equalto', 0)
+         | map(attribute='stat.path') | list }}
+    overlapping: >-
+      {{ runner_node_routes.stdout | from_json
+         | overlapping_routes(runner_node_bridge_address ~ '/' ~ runner_node_bridge_prefix, runner_node_bridge) }}
+    problems: >-
+      {{ ([] if ansible_facts.distribution == 'Ubuntu' and ansible_facts.architecture == 'x86_64'
+             else ['this is ' ~ ansible_facts.distribution ~ ' on ' ~ ansible_facts.architecture ~ ': the role is written for Ubuntu on x86_64'])
+       + ([] if runner_node_kvm.stat.exists else ['/dev/kvm is missing: turn on virtualization in the firmware of the machine'])
+       + ([] if (runner_node_nested.stdout_lines | first | default('')) in ['1', 'Y']
+             else ['nested virtualization is off (/sys/module/kvm_intel or kvm_amd, parameter nested): a job could start no VM of its own'])
+       + (wrong_secrets | map('regex_replace', '^(.*)$', '\1 is missing: README.md, "The secrets"') | list)
+       + (open_secrets | unique | map('regex_replace', '^(.*)$', '\1 must belong to root with mode 0600') | list)
+       + (overlapping | map('regex_replace', '^(.*)$',
+                             'the node already routes \1, which overlaps the range of the bridge: '
+                             ~ 'choose another runner_node_bridge_address in /etc/runner-node/overrides.yml') | list)
+       + ([] if (runner_node_slots * runner_node_vm_memory_mib + runner_node_zfs_arc_max_mib + 2048) <= ansible_facts.memtotal_mb
+             else [runner_node_slots ~ ' VMs of ' ~ runner_node_vm_memory_mib ~ ' MiB, the cache of ZFS and 2 GiB for the node are more than the '
+                   ~ ansible_facts.memtotal_mb ~ ' MiB of this machine: '
+                   ~ 'lower runner_node_slots or runner_node_vm_memory_mib in /etc/runner-node/overrides.yml']) }}
+  ansible.builtin.assert:
+    that: problems | length == 0
+    fail_msg: "This machine cannot be prepared yet. {{ problems | join('. ') }}."
+    quiet: true
+
+- name: Read the secrets
+  ansible.builtin.slurp:
+    src: "{{ runner_node_secrets_dir }}/{{ item }}"
+  loop: [database-passphrase, jwt-secret, admin-password]
+  register: runner_node_secrets
+  no_log: true
+
+- name: Refuse a secret of the wrong length
+  vars:
+    passphrase: "{{ runner_node_secrets.results[0].content | b64decode | trim }}"
+    jwt: "{{ runner_node_secrets.results[1].content | b64decode | trim }}"
+    password: "{{ runner_node_secrets.results[2].content | b64decode | trim }}"
+  ansible.builtin.assert:
+    that:
+      - passphrase | length == 32
+      - jwt | length >= 32
+      - password | length >= 16
+    fail_msg: >-
+      {{ runner_node_secrets_dir }}: database-passphrase must be exactly 32 characters (GARM encrypts with it), jwt-secret
+      32 or more, admin-password 16 or more. README.md, "The secrets", has the three commands.
+    quiet: true
+  no_log: true

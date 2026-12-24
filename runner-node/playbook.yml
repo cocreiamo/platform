@@ -1,0 +1,14 @@
+# Prepares this machine as a node of ephemeral runners. bootstrap.sh runs it with ansible-pull, on the node itself.
+- name: Prepare the node
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  vars_files:
+    - pins.yml
+  pre_tasks:
+    - name: Read the overrides of the admin, if there are any
+      ansible.builtin.include_vars:
+        file: /etc/runner-node/overrides.yml
+      when: "'/etc/runner-node/overrides.yml' is ansible.builtin.file"
+  roles:
+    - role: runner_node
