@@ -69,19 +69,38 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
 - **Hermetic**: the same commit installs the same files tomorrow, so nothing is installed without a lock. `check:shape`
   reads the workflows, the actions (`action.yml`), `mise.toml` and the folders of the commands, line by line, and fails
   on `pip install` without `--require-hashes`, `apt install`, `npm install` (not `npm ci`), `npx` of a package that no
-  `package-lock.json` names, `uvx` and `pipx run`, `composer install`, `update` and `require` with the composer of the
-  machine (not the one that `"github:composer/composer" = { version = "<version>", bin = "composer" }` in `[tools]`
-  brings with its checksum), `composer install` where a `composer.json` has no `composer.lock` beside it, a download piped to a shell, and a container image that is not named by its digest
-  (an action or a called workflow that is not named by a commit is refused by zizmor, in `check:workflows`). Each line of the failure names the
-  file, the line and what to write instead; mostly, a tool in `[tools]` and `mise lock`. It skips what `.copied` lists.
-  It reads lines, not programs, so it does not see: a command split over two lines; what a program that a command
-  starts installs (a `package.json` script, a Dockerfile, a compose file, a shell script outside the folders of the
-  commands); a name that only the run knows (`npx $TOOL`, `image: ${{ … }}`); `docker run` and `docker pull`; other
-  installers (`go install`, `cargo install`, `gem install`, `brew`); the PHP that runs Composer, which is the one of
-  the machine (mise locks only the source of PHP and builds it there); what is inside `composer.lock`, where a
-  package may have no checksum, only the commit it comes from; and the programs that packages start while `npm ci`
-  installs them, which `--ignore-scripts` stops and some builds need. It stops a mistake, not somebody who wants to go
-  round it. A line that it refuses wrongly is rewritten, and the rule is corrected here: there is no way to silence it.
+  `package-lock.json` names, `uvx` and `pipx run`, a download piped to a shell, and a container image that is not named
+  by its digest (an action or a called workflow that is not named by a commit is refused by zizmor, in
+  `check:workflows`). Each line of the failure names the file, the line and what to write instead; mostly, a tool in
+  `[tools]` and `mise lock`. It skips what `.copied` lists.
+  - **PHP and rsync** are on every machine in a version of its own, so a line that starts `php` or `rsync` fails until
+    the program is a tool of the repository: `"conda:php" = "<version>"`, `"conda:rsync" = "<version>"`. These are the
+    builds of [conda-forge](https://conda-forge.org) for Linux and macOS, and `mise.lock` holds the checksum of every
+    package that each is made of. conda-forge builds for macOS 13.3 and later, and mise on Linux locks for an older
+    macOS, so a new version of one of them is locked with `CONDA_OVERRIDE_OSX=13.3 mise lock`; after that a plain
+    `mise lock` keeps it.
+  - **Composer** has four rules. `composer install`, `update` and `require` fail with the composer of the machine: the
+    tool is `"github:composer/composer" = { version = "<version>", bin = "composer" }`, and it runs on `conda:php`.
+    `composer install` fails where a `composer.json` has no `composer.lock` beside it. It fails where `composer.json`
+    does not say `"config": { "preferred-install": "source" }`: Composer checks an archive only when `composer.lock`
+    has a checksum for it, GitHub publishes none, and Composer has no setting that refuses such a package. From the
+    source, git fetches each package at the commit that `composer.lock` names, and a commit is named by the hash of
+    its files, so other files do not install. A package of `composer.lock` with neither a commit of git nor a checksum
+    fails too. The folder of a package then holds its `.git` and the files that its authors keep out of the archive,
+    such as its tests: the build leaves `.git` out of what it copies (`rsync --exclude=.git`). And `composer install`
+    is written `COMPOSER_ROOT_VERSION=1.0.0 composer install`: without it Composer writes the commit and the branch of
+    the repository in `vendor/composer/installed.php`, and two commits never build the same files.
+  - **What it does not see.** It reads lines, not programs: a command split over two lines; what a program that a
+    command starts installs (a `package.json` script, a Dockerfile, a compose file, a shell script outside the folders
+    of the commands); a name that only the run knows (`npx $TOOL`, `image: ${{ … }}`); a program named by its path
+    (`/usr/bin/rsync`); `docker run` and `docker pull`; other installers (`go install`, `cargo install`, `gem install`,
+    `brew`); and the programs that packages start while `npm ci` installs them, which `--ignore-scripts` stops and
+    some builds need. Of the programs of the machine it knows `php`, `rsync` and `composer`, and no other: `git`,
+    which fetches the packages of Composer and is trusted to check them, `ssh`, `tar`, `curl`, `unzip`, the shell
+    and whatever else a command starts are those of the machine. It does not see what Composer runs while it installs
+    (the plugins and the scripts of a `composer.json`). A build of conda-forge comes with a checksum and no proof of
+    who built it. It stops a mistake, not somebody who wants to go round it. A line that it refuses wrongly is
+    rewritten, and the rule is corrected here: there is no way to silence it.
 - **Tools** of a project are locked in its `mise.lock`: each version with the address and the checksum of its
   download, for Linux and macOS, so a download that changes no longer installs. `mise lock` writes it (commit
   `.mise/locks` with it), and `check:tools` fails when it is missing or behind `mise.toml`, or when the project names
@@ -95,6 +114,9 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   own tools, and a release that changes a tool here changes one line of a project: the commit it follows. A tool made
   of packages, from npm or from PyPI, is locked whole: `mise.lock` holds the digest of a file in `.mise/locks/` that
   names every package with its hash, and neither mise nor uv installs a file whose hash is another.
+  The commands that publish and back up a WordPress site copy with the rsync of this repository, `conda:rsync`. They
+  reach the hosting with the `ssh` of the runner, and what they start there (`php -l`, `wp`, `mysqldump`) is of the
+  hosting: no lock here names those.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
 - **A change is verified once** before it reaches main: when it is sent to the merge queue, on the pull request that
   the queue opens from `trunk-merge/*`, on top of what is ahead of it. The pull request of the author starts no job:

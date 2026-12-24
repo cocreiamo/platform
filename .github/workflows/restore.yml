@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/mise
         with:
-          install_args: node restic rclone
+          install_args: node restic rclone conda:rsync
           cache: false
       # These credentials only read: a restore can never damage the copies.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2

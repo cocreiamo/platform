@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { storeOfThisComputer } from "../../lib/fake-platform.ts";
 import { quote, readAddress, sshSettings } from "../../lib/website-hosting.ts";
 import { exportDatabase, isWhole, openStorage } from "./wordpress-backup.ts";
 
@@ -62,6 +63,7 @@ function pretendSite(t: { after(body: () => void): void }) {
         const done = spawnSync(process.execPath, [join(import.meta.dirname, name)], {
             encoding: "utf8",
             env: {
+                ...storeOfThisComputer(),
                 PATH: `${programs}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: job, WEBSITE_BACKUP_FOLDER: join(root, "copies"), GITHUB_OUTPUT: join(root, "output"),
                 GITHUB_REPOSITORY: "example/site", WEBSITE_ADDRESS: `ssh://site@example.com${site.replace(" ", "%20")}`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
                 WEBSITE_HOSTING_SSH_KEY: "the-private-key", WEBSITE_BACKUP_PASSWORD: "the-password", RESTORE_DAY: "latest", ...more,

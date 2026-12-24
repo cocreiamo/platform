@@ -6,13 +6,17 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { storeOfThisComputer } from "../../lib/fake-platform.ts";
 
 const write = (path: string, text: string) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
 };
 
-/** A site whose home page shows the stylesheet that is online, and breaks when that says so. ssh runs the command here. */
+/**
+ * A site whose home page shows the stylesheet that is online, and breaks when that says so. ssh runs the command here.
+ * rsync is the real one, of the platform.
+ */
 async function pretendSite(t: TestContext) {
     const root = mkdtempSync(join(tmpdir(), "publish-theme-test-"));
     const online = join(root, "home/public html/wp-content/themes/site-theme");
@@ -47,6 +51,7 @@ async function pretendSite(t: TestContext) {
         publish: (preview = false) => new Promise<{ status: number; output: string }>((done) => {
             const child = execFile(process.execPath, [join(import.meta.dirname, "publish.ts")], {
                 env: {
+                    ...storeOfThisComputer(),
                     PATH: `${join(root, "programs")}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: join(root, "job"), PATIENCE: "10", PREVIEW: String(preview),
                     GITHUB_REPOSITORY: "example/site", WEBSITE_ADDRESS: `ssh://site@example.com${root}/home/public%20html`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
                     WEBSITE_HOSTING_SSH_KEY: "the-private-key", THEME_FILES: join(root, "built"), COMMIT: "1111111111111111111111111111111111111111",
@@ -69,6 +74,17 @@ test("publishes the theme and keeps the previous one", async (t) => {
     assert.doesNotMatch(output, /the-private-key/);
     assert.equal((await publish()).status, 0, "it can run again");
 });
+test("copies with the rsync of the platform, not with the one that the machine has", async (t) => {
+    const { root, style, publish } = await pretendSite(t);
+    // The first rsync that PATH finds, as the one of a runner is.
+    write(join(root, "programs/rsync"), "#!/bin/sh\necho the rsync of the machine\nexit 1\n");
+    chmodSync(join(root, "programs/rsync"), 0o755);
+    const { status, output } = await publish();
+    assert.equal(status, 0, output);
+    assert.doesNotMatch(output, /the rsync of the machine/);
+    assert.equal(style(), "new");
+});
+
 test("puts the previous theme back when the site stops answering", async (t) => {
     const { online, style, build, publish } = await pretendSite(t);
     build("theme/style.css", "breaks the site");

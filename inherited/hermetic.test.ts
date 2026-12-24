@@ -87,39 +87,93 @@ test("uvx and pipx run are refused: they read no lock", () => {
 });
 
 const COMPOSER = '"github:composer/composer" = { version = "2.9.2", bin = "composer" }';
-const withComposer = (run: string, more: Record<string, string> = {}, tool = COMPOSER) => ({
-    "mise.toml": `[tasks.build]\nrun = ${JSON.stringify(run)}\n\n[tools]\nnode = "24"\n${tool}\n\n[env]\nA = "1"\n`,
-    "composer.json": "{}\n", "composer.lock": "{}\n", ...more,
+const PHP = '"conda:php" = "8.5.14"';
+/** A composer.json that asks git for each package, and a composer.lock whose packages are named by a commit. */
+const verified = {
+    "composer.json": `{ "config": { "preferred-install": "source" } }\n`,
+    "composer.lock": JSON.stringify({ packages: [{ name: "a/b", source: { type: "git", reference: commit }, dist: { shasum: "" } }], "packages-dev": [] }),
+};
+/** A repository that runs Composer with nothing of the machine, but for what `tools` and `more` change. */
+const withComposer = (run: string, more: Record<string, string> = {}, tools = `${COMPOSER}\n${PHP}`) => ({
+    "mise.toml": `[tasks.build]\nrun = ${JSON.stringify(run)}\n\n[tools]\nnode = "24"\n${tools}\n\n[env]\nA = "1"\n`,
+    ...verified, ...more,
 });
+const install = "COMPOSER_ROOT_VERSION=1.0.0 composer install";
 
 test("composer of the machine is refused; the composer that mise.toml names as a tool is not", () => {
     // Seen in the WordPress repositories (2026-12-24): their build ran `composer install` with whatever composer the
     // runner had.
-    const lock = { "composer.json": "{}\n", "composer.lock": "{}\n" };
-    refuses({ ...task("composer install --no-dev --optimize-autoloader --no-interaction --quiet"), ...lock }, /^mise\.toml:2: `composer install` runs the composer that the machine happens to have: add `"github:composer\/composer" = \{ version = "<version>", bin = "composer" \}` to `\[tools\]` of mise\.toml, run `mise lock`, and write `composer install`$/);
-    refuses({ ...step("composer update"), ...lock }, /lifecycle\.yml:4: `composer update`/);
-    refuses({ "mise.toml": "", "mise-tasks/add.ts": `run("composer", ["require", "a/b"]);\n`, ...lock }, /^mise-tasks\/add\.ts:1: `composer require`/);
-    accepts(withComposer("composer install --no-dev"));
+    refuses(withComposer(`${install} --no-dev --optimize-autoloader --no-interaction --quiet`, {}, PHP), /^mise\.toml:2: `composer install` runs the composer that the machine happens to have: add `"github:composer\/composer" = \{ version = "<version>", bin = "composer" \}` to `\[tools\]` of mise\.toml, run `mise lock`, and write `composer install`$/);
+    refuses({ ...step("composer update"), "mise.toml": `[tools]\n${PHP}\n` }, /lifecycle\.yml:4: `composer update`/);
+    refuses({ "mise.toml": `[tools]\n${PHP}\n`, "mise-tasks/add.ts": `run("composer", ["require", "a/b"]);\n` }, /^mise-tasks\/add\.ts:1: `composer require`/);
+    accepts(withComposer(`${install} --no-dev`));
     accepts(withComposer("composer --working-dir=wp-content update"));
     // What mise does with the tool (mise 2026.12.8, tried 2026-12-24): without `bin`, the program keeps the name of
     // the released file, composer.phar, and a bare `composer` is still the one of the machine.
-    refuses(withComposer("composer install", {}, '"github:composer/composer" = "2.9.2"'), /`composer install` runs the composer that the machine happens to have/);
-    accepts(withComposer("composer.phar install", {}, '"github:composer/composer" = "2.9.2"'));
-    refuses(withComposer("composer.phar install"), /`composer\.phar install` runs the composer that the machine happens to have/);
+    refuses(withComposer(install, {}, `"github:composer/composer" = "2.9.2"\n${PHP}`), /`composer install` runs the composer that the machine happens to have/);
+    accepts(withComposer(`${install.replace("composer", "composer.phar")}`, {}, `"github:composer/composer" = "2.9.2"\n${PHP}`));
+    refuses(withComposer(`${install.replace("composer", "composer.phar")}`), /`composer\.phar install` runs the composer that the machine happens to have/);
     // A tool of another table is not a tool.
-    refuses({ "mise.toml": `[tasks.build]\nrun = "composer install"\n\n[tools]\nnode = "24"\n\n[env]\n${COMPOSER}\n`, ...lock }, /runs the composer that the machine/);
+    refuses({ "mise.toml": `[tasks.build]\nrun = "${install}"\n\n[tools]\nnode = "24"\n${PHP}\n\n[env]\n${COMPOSER}\n`, ...verified }, /runs the composer that the machine/);
     // Other words of Composer install nothing.
-    accepts({ ...task("composer validate && composer dump-autoload"), ...lock });
+    accepts(task("composer validate && composer dump-autoload"));
+});
+
+test("composer on the PHP of the machine is refused; on the PHP that mise.toml names as a tool it is not", () => {
+    // The same repositories, the day after: Composer was locked, and ran on whatever PHP the runner had.
+    refuses(withComposer(install, {}, COMPOSER), /^mise\.toml:2: `composer install` runs on the PHP that the machine happens to have: add `"conda:php" = "<version>"` to `\[tools\]` of mise\.toml and run `CONDA_OVERRIDE_OSX=13\.3 mise lock`$/);
+    refuses(withComposer("composer update", {}, COMPOSER), /`composer update` runs on the PHP that the machine/);
+    // The PHP that mise builds from its source on each machine is not the same file on two of them.
+    const built = said(withComposer(install, {}, `${COMPOSER}\nphp = "8.5.14"`));
+    assert.equal(built.length, 2, built.join("\n"));
+    assert.match(built[0]!, /^mise\.toml:2: `composer install` runs on the PHP that the machine happens to have/);
+    assert.match(built[1]!, /^mise\.toml:7: `php` is the one that the machine happens to have/);
+});
+
+test("php and rsync of the machine are refused; those that mise.toml names as tools are not", () => {
+    // Their build also copied the theme with whatever rsync the runner had.
+    refuses(task("rsync --archive --delete theme vendor '{{config_root}}/site/_theme/'"), /^mise\.toml:2: `rsync` is the one that the machine happens to have: add `"conda:rsync" = "<version>"` to `\[tools\]` of mise\.toml and run `CONDA_OVERRIDE_OSX=13\.3 mise lock`$/);
+    refuses(step("php -l theme/functions.php"), /^\.github\/workflows\/lifecycle\.yml:4: `php` is the one that the machine happens to have: add `"conda:php" = "<version>"` to `\[tools\]` of mise\.toml and run `CONDA_OVERRIDE_OSX=13\.3 mise lock`$/);
+    refuses({ "mise.toml": "", "mise-tasks/send.ts": `run("rsync", ["--archive", from, to]);\n` }, /^mise-tasks\/send\.ts:1: `rsync` is the one/);
+    refuses(task("find . -name '*.php' -exec php -l {} +"), /`php` is the one/);
+    accepts({ "mise.toml": `[tasks.build]\nrun = ["php -l theme/functions.php", "rsync --archive theme built/"]\n\n[tools]\n"conda:php" = "8.5.14"\n"conda:rsync" = "3.5.2"\n` });
+    // Each needs its own tool.
+    refuses({ "mise.toml": `[tasks.build]\nrun = ["php -l theme/functions.php", "rsync --archive theme built/"]\n\n[tools]\n"conda:php" = "8.5.14"\n` }, /`rsync` is the one/);
+    // A file that ends in .php, a folder and a setting with these names start no program.
+    accepts(task("ls theme/functions.php php/ rsync-logs/ && echo --php=8 /usr/share/php x.rsync"));
+});
+
+test("composer install that would write the commit of the repository in what it builds is refused", () => {
+    // In the same repositories vendor/composer/installed.php held the commit and the branch, so every publish
+    // changed a file of the theme that no source had changed.
+    refuses(withComposer("composer install --no-dev"), /^mise\.toml:2: `composer install` writes the commit of the repository in vendor\/composer\/installed\.php, so two commits never build the same files: write `COMPOSER_ROOT_VERSION=1\.0\.0 composer install`$/);
+    accepts(withComposer("COMPOSER_ROOT_VERSION=1.0.0 composer --working-dir=theme install --no-dev"));
+    // Only what installs writes that file.
+    accepts(withComposer("composer update"));
 });
 
 test("composer install without a composer.lock beside the composer.json is refused, wherever the file is", () => {
     // The same repositories had a composer.json and no lock: each build took the newest versions of that day.
-    const losses = said(withComposer("composer install", { "wp-content/composer.json": "{}\n", "site/composer.json": "{}\n", "site/composer.lock": "{}\n" }));
+    const losses = said(withComposer(install, { "wp-content/composer.json": "{}\n", "site/composer.json": verified["composer.json"], "site/composer.lock": verified["composer.lock"] }));
     assert.deepEqual(losses, ["wp-content/composer.json: `composer install` finds no composer.lock beside this file and takes whatever versions are newest today: run `composer update` once and commit composer.lock"]);
     // A composer.json that nothing here installs is not a loss: a library has no lock.
     accepts({ ...task("true"), "composer.json": "{}\n" });
     // A lock that git ignores is not there for the next clone.
-    refuses(withComposer("composer install", { ".gitignore": "composer.lock\n" }), /^composer\.json: `composer install` finds no composer\.lock/);
+    refuses(withComposer(install, { ".gitignore": "composer.lock\n" }), /^composer\.json: `composer install` finds no composer\.lock/);
+});
+
+test("composer install of archives that nothing checks is refused; of commits that git checks it is not", () => {
+    // One of the same repositories: every package of its composer.lock came from GitHub with `"shasum": ""`, and
+    // Composer installed the archives as they came.
+    refuses(withComposer(install, { "composer.json": "{}\n" }), /^composer\.json: Composer checks no archive that it downloads from GitHub, since composer\.lock has no checksum for it: add `"preferred-install": "source"` to `config`, so that git fetches each package at the commit that composer\.lock names, and keep `\.git` out of what the build copies$/);
+    refuses(withComposer(install, { "composer.json": `{ "config": { "preferred-install": "dist" } }\n` }), /^composer\.json: Composer checks no archive/);
+    const lock = (packages: object[], dev: object[] = []) => ({ "composer.lock": JSON.stringify({ packages, "packages-dev": dev }) });
+    // An archive with no repository of git behind it, and no checksum: a tool of development as well.
+    refuses(withComposer(install, lock([{ name: "a/zip", dist: { type: "zip", url: "https://example.com/a.zip", shasum: "" } }])), /^composer\.lock: a\/zip comes with no commit of git and no checksum, so nothing checks its download: take it from a repository of git, or copy it here with Copybara$/);
+    refuses(withComposer(install, lock([], [{ name: "a/branch", source: { type: "git", reference: "main" }, dist: { shasum: "" } }])), /^composer\.lock: a\/branch comes with no commit/);
+    refuses(withComposer(install, lock([{ name: "a/hg", source: { type: "hg", reference: commit } }])), /^composer\.lock: a\/hg comes with no commit/);
+    // Composer does check an archive that has a checksum, and a package of no files downloads nothing.
+    accepts(withComposer(install, lock([{ name: "a/zip", dist: { type: "zip", url: "https://example.com/a.zip", shasum: "da39a3ee5e6b4b0d3255bfef95601890afd80709" } }, { name: "a/name-only", type: "metapackage" }])));
 });
 
 test("a download run as it comes is refused", () => {
