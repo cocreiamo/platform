@@ -151,7 +151,12 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
 - **A change is verified once** before it reaches main: when it is sent to the merge queue, on the pull request that
   the queue opens from `trunk-merge/*`, on top of what is ahead of it. The pull request of the author starts no job:
   `mise run check` ran before the push, and `mise run ci` is there for the rest. It is the same in every repository,
-  public or private.
+  public or private. Main does not verify it again: the queue merges the very tree that it verified. On main the job
+  runs `mise run ci build`, which is `update` and `build` alone, and only where `resources.yaml` publishes what
+  `build` writes; elsewhere it is skipped, and its check is reported all the same. This rests on one thing: nothing
+  reaches main but through the queue. The rules of the organization refuse any other way, and the platform does not
+  take their word for it: it asks GitHub who merged, and a push to main that the queue did not make is verified
+  there, whole, as before.
 - **OpenSSF Scorecard** measures a public project every week and on main, and publishes the result on
   [scorecard.dev](https://scorecard.dev) and in the Security tab. Its workflow cannot be called from here, so a project
   keeps a copy of [`.github/workflows/scorecard.yml`](../.github/workflows/scorecard.yml), which cocreiamo/template brings.
