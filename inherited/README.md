@@ -37,6 +37,7 @@ With this and its `.github/workflows/lifecycle.yml`, which is the same in every 
 | `mise run export-packages <from> <to>` | Copies a folder of packages, such as the `vendor` of Composer, for publishing: a package that git fetched is written as its authors export it, without `.git` and without its tests | calls it in its `build` |
 | `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
 | `mise run tool <folder> <program>` | Writes the path of a program that another repository of commands locks: see "A repository that offers commands to others" below | |
+| `mise run workers <kind>` | Writes how many workers of a kind of work fit this machine: see "Elastic" below | calls it where it would write a number |
 | `mise run ci` | Everything the merge queue asks, those that exist: the inherited checks beside `update`, then the checks of the project, `build`, `test`, and the pages measured last. It stops at the first step that fails | |
 
 A repository holds one project at its root, or several, each in a folder of the root, such as `www/` and `site/`. Its
@@ -54,7 +55,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   line for each loss that names the file and says what to do. [`shape.ts`](shape.ts) defines it, here and nowhere else,
   so a release can change it. Every repository has `README.md`, `LICENSE`, `.gitignore`, `REUSE.toml` with the text of
   each licence it names in `LICENSES/`, `mise.toml`, and `.github/workflows/lifecycle.yml`, which starts on a pull
-  request and on a push and is the only workflow that calls `lifecycle.yml` here. The release of the platform is
+  request and on a push and is the only workflow that calls `lifecycle.yml` here, from a job named `lifecycle`: the
+  check that a repository requires, `lifecycle / verify / Verify`, takes its first word from it. The release of the platform is
   written in two places, the include above and that call: each names a commit with its version beside it, and
   the two agree. Not on the newest release: a repository may follow an older one for a while. `SECURITY.md` and
   `.github/workflows/scorecard.yml` are those of this repository, to the letter, in every repository, public or
@@ -104,6 +106,44 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
     (the plugins and the scripts of a `composer.json`). A build of conda-forge comes with a checksum and no proof of
     who built it. It stops a mistake, not somebody who wants to go round it. A line that it refuses wrongly is
     rewritten, and the rule is corrected here: there is no way to silence it.
+- **Elastic**: the same command runs on a machine with 4 GB and on one with 16 GB. It starts as many workers as the
+  machine has room for, and no command has the number written in it. A command says what one worker costs: CPUs,
+  MiB of memory, and the most that are of use. One formula gives the number, in [`lib/machine.ts`](../lib/machine.ts):
+
+      workers = max(1, min(cost.max, floor(cpus ÷ cost.cpu), floor((memory − reserve) ÷ cost.memory)))
+
+  - **The machine.** `cpus` is the CPUs that the process may use, with the quota of its group: Node counts them
+    ([`os.availableParallelism()`](https://nodejs.org/api/os.html#osavailableparallelism)). `memory` is
+    `MemAvailable` of `/proc/meminfo`, in MiB, and no more than the limit of the group of the process (`memory.max`).
+    `reserve` is 512 MiB and a tenth of `memory`.
+  - **No room for one worker** ends the command at once, with one line: what the machine has, what one worker needs.
+    The other way to learn it is the kernel that kills the job half way.
+  - **The costs** of the kinds that the platform knows are in one table, [`lib/costs.ts`](../lib/costs.ts), each with
+    its reason: `check`, `node-test`, `php-test`, `tofu`, `measure-pages`. They are first estimates, not measures. A
+    measured number replaces a guess in that file.
+  - **A project asks** where it would write a number. The command writes the number and nothing else:
+
+        node --test --test-concurrency=$(mise run workers node-test) 'tests/*.test.ts'
+        mise run --jobs $(mise run workers --cpu 1 --memory 800 --max 4) 'build:*'
+
+    The first names a kind of the table. The second gives the cost of a kind of its own.
+  - **A command that declares nothing** gets one worker, which is taken to need 4 GiB: `mise run workers` with no
+    word answers 1. It runs, and never beside itself. On a machine with less than 4 GiB for work, which is less than
+    5120 MiB free, it still answers 1, with a warning. It never fails: nothing knows what that command needs.
+  - **To pretend a machine**, set `MACHINE` to its CPUs and its MiB of free memory: `MACHINE=4x3500 mise run ci` runs
+    on a large computer as on our small machine for a job.
+  - **What asks already**: `mise run check` runs the checks side by side (mise alone starts 8 on every machine), and
+    `measure-pages` asks for room for its one Chrome.
+  - **What is left to the tool**, because it reads the machine itself or its number is not about the machine: the
+    CodeQL action, Go, Bazel, `-parallelism` of OpenTofu, `npm ci`, Composer and `mise install`. `lib/costs.ts` gives
+    the reason for each, and `mise run workers codeql` answers with it.
+  - **`check:shape` refuses a fixed number** above 1 in a workflow, an action, `mise.toml` or a command, and says
+    what to write: [`elastic.ts`](elastic.ts). It knows `--jobs`, `--test-concurrency`, `--maxWorkers`,
+    `--max-workers`, `--workers`, `--processes`, `--threads`, `-j` of make, Ninja, Bazel and mise, and the variables
+    `MISE_JOBS` and `GOMAXPROCS`. 1 is accepted: one at a time fits every machine. It does not see a number in an
+    input of an action (`threads: 4`), in a file of settings of a tool, or behind a flag that it does not know.
+  - **What it does not do yet.** Two commands that run side by side each take the whole machine: nothing divides it
+    between them.
 - **Tools** of a project are locked in its `mise.lock`: each version with the address and the checksum of its
   download, so a download that changes no longer installs. `mise lock` writes it (commit `.mise/locks` with it), and
   `check:tools` fails when it is missing or behind `mise.toml`, or when the project names no Node.

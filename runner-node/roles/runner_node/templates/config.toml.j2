@@ -1,0 +1,42 @@
+# The configuration of GARM, as its reference gives it (doc/configuration.md). Written by the role runner_node.
+# It holds two secrets, read from {{ runner_node_secrets_dir }}: root writes it, the group of GARM reads it.
+
+[default]
+# Scale sets need no webhook: GARM asks GitHub, GitHub never calls the node.
+enable_webhook_management = false
+
+[logging]
+enable_log_streamer = true
+log_format = "text"
+log_level = "info"
+log_source = false
+
+[metrics]
+enable = false
+disable_auth = false
+
+[jwt_auth]
+secret = {{ runner_node_secrets.results[1].content | b64decode | trim | to_json }}
+time_to_live = "8760h"
+
+[apiserver]
+  # The address of the bridge of the jobs and no other: a job VM reaches it, the network of the node does not.
+  bind = "{{ runner_node_bridge_address }}"
+  port = {{ runner_node_garm_port }}
+  use_tls = false
+  [apiserver.webui]
+    enable = false
+
+[database]
+  backend = "sqlite3"
+  passphrase = {{ runner_node_secrets.results[0].content | b64decode | trim | to_json }}
+  [database.sqlite3]
+    db_file = "/etc/garm/garm.db"
+
+[[provider]]
+  name = "incus"
+  provider_type = "external"
+  description = "One virtual machine of the local Incus for each job"
+  [provider.external]
+    provider_executable = "/opt/garm/providers.d/garm-provider-incus"
+    config_file = "/etc/garm/garm-provider-incus.toml"

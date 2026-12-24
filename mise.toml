@@ -51,9 +51,11 @@ description = "Prove that the status page and its checker can be built, with the
 env = { SITES = "services/status/sites.example.yaml" }
 run = "mise run services:status:build"
 
+# As many test files side by side as this machine has room for. Node by itself starts one for each CPU but one, and
+# does not look at the memory.
 [tasks.test]
 description = "Run the tests"
-run = "node --test '*/*.test.ts' '*/*/*.test.ts'"
+run = "node --test --test-concurrency=$(mise run workers node-test) '*/*.test.ts' '*/*/*.test.ts'"
 
 [tasks."test:provide"]
 description = "Test the resources with the real OpenTofu and Atmos, and a simulated Cloudflare"
@@ -140,6 +142,11 @@ run = "node release/prepare.ts"
 [tasks."release:publish"]
 description = "Create the GitHub release of the tag with its files, signed in a public repository"
 run = "node release/publish.ts"
+
+# ask-claims.yml calls this one.
+[tasks."claims:compare"]
+description = "Compare the claims that GitHub gave the called jobs of this run with the recorded ones"
+run = "node claims/compare.ts"
 
 [tasks."cache"]
 description = "Point the build tools of the job at the shared cache"

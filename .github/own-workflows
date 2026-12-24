@@ -1,5 +1,6 @@
 # The workflows of this repository beside lifecycle.yml and scorecard.yml, each with its reason: check:shape fails on
 # a file of .github/workflows that is not named here. The platform has many: they are what it gives to the projects.
+ask-claims.yml: asks GitHub every week which claims it gives a called job, since the brokers decide on them
 back-up.yml: lifecycle.yml calls it to store the backup of a WordPress
 platform-ci.yml: verifies the platform itself, which cannot call a release of its own lifecycle.yml
 platform-release.yml: releases the platform when a tag is pushed
@@ -14,7 +15,9 @@ publish.yml: lifecycle.yml calls it to put a site or a theme online
 release.yml: lifecycle.yml calls it to release a version of a project
 restore.yml: lifecycle.yml calls it to restore the backup of a WordPress
 share-vitals.yml: the organization calls it to say who may see the vitals of which site
+tell-claims.yml: ask-claims.yml calls it to learn which claims GitHub gives a job of a called workflow
 update-copies.yml: proposes the newer version of each copy that Copybara keeps, in every repository
 update-dependencies.yml: runs Renovate for every repository
 update-forks.yml: proposes to each fork what its upstream has added
 verify.yml: lifecycle.yml calls it to verify a change
+runner-canary.yml: a private repository calls it to prove, in real jobs, what the runner of the organization promises

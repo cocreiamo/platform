@@ -49,7 +49,10 @@ test("a check that the project defines waits for update, whatever its name and w
 test("in this repository, ci runs every check that `mise run check` runs, and no check twice", () => {
     const mise = (...args: string[]) => spawnSync("mise", args, { encoding: "utf8", cwd: join(import.meta.dirname, "..") }).stdout;
     const tasks = JSON.parse(mise("tasks", "ls", "--json", "--hidden")) as Task[];
-    const ofCheck = [...mise("tasks", "deps", "check").matchAll(/── (\S+)/g)].map((found) => found[1]!).sort();
+    // Without colours: a job of GitHub asks every program for them, and the names are matched as text.
+    const dry = spawnSync("mise", ["run", "--dry-run", "check:*"], { encoding: "utf8", cwd: join(import.meta.dirname, ".."), env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0", CLICOLOR_FORCE: "0", MISE_COLOR: "0" } });
+    // `mise run check` starts `check:*` (tasks/check.ts): a dry run of that pattern names what mise would start.
+    const ofCheck = [...new Set([...(dry.stdout + dry.stderr).matchAll(/^\[(check:[^\]]+)\]/gm)].map((found) => found[1]!))].sort();
     assert.ok(ofCheck.length > 0, "mise names no check");
     const stages = stagesOf(tasks, join(import.meta.dirname, "tasks"), false);
     assert.deepEqual(stages.flat().flatMap((step) => step.tasks.filter((name) => name.startsWith("check:"))).sort(), ofCheck);

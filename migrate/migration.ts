@@ -20,6 +20,20 @@ import { lockPlatforms, lockPlatformsSetting } from "../lib/lock-platforms.ts";
 import { run } from "../lib/run.ts";
 import { Failure } from "../lib/task.ts";
 
+/**
+ * The breaking releases that a repository can still be on the wrong side of, by their major: what this command does
+ * for each, or why it has nothing to do. Somebody writes the line with the release, having asked what it breaks in a
+ * repository. A release `vN.0.0` of the platform with no line here is refused (release/breaking.ts), and so is one
+ * for which fixtures.ts has no repository `v<N-1>`, as the release before left it, for the tests to move.
+ * A line may be deleted with its steps, 30 days after its release.
+ */
+export const breakingReleases: Record<number, string> = {
+    5: "steps 1, 4 and 9: one include of the platform, Node as a tool of the repository, a lock of its own tools alone",
+    6: "steps 3, 5 and 8: the inherited check of the licences, without the tools that only the repository's own check used, and each workflow of its own declared",
+    7: "nothing: it breaks only a repository that runs Composer, and check:shape says there which lines to write",
+    8: "step 10: the tools are locked for Linux alone",
+};
+
 /** The tools that only the check of the licences used, each with the words that show somebody else uses it. */
 const TOOLS_OF_REUSE = [["pipx:reuse", "reuse"], ["uv", "uvx?"], ["python", "python3?|pip3?"]] as const;
 
@@ -144,9 +158,10 @@ export function migrate(repository: string, platform: string, say: (line: string
     //    platforms of step 10 only. A plain `mise lock` over the old lock does both: it takes away the tools and the
     //    platforms that the new mise.toml no longer names, and keeps the version and the packages that each other tool
     //    was locked at. With `--platform` it would keep the platforms that left; over no lock it would lock every tool
-    //    again at what is newest today (seen with mise 2026.12.8). So the lock is not deleted first, and a repository
-    //    is never left without one. mise reads mise.toml in the folder, so that file is written before mise is asked,
-    //    and put back with the lock if mise fails: they are the two files changed so far.
+    //    again at what is newest today (seen with mise 2026.12.8; mise-lock.test.ts asks the real mise again at each
+    //    run of the tests). So the lock is not deleted first, and a repository is never left without one. mise reads
+    //    mise.toml in the folder, so that file is written before mise is asked, and put back with the lock if mise
+    //    fails: they are the two files changed so far.
     const asItWas = { "mise.toml": readFileSync(here("mise.toml")), "mise.lock": existsSync(here("mise.lock")) ? readFileSync(here("mise.lock")) : undefined };
     writeFileSync(here("mise.toml"), miseToml);
     try {
