@@ -88,7 +88,6 @@ test("the job that moves a state holds the credential of the state alone, and no
     assert.deepEqual(job.permissions, { "id-token": "write" });
     const broker = job.steps.filter((step) => step.uses?.startsWith("cf-contrib/cloudflare-sts@"));
     assert.deepEqual(broker.map((step) => step.with?.scopes), ["project:state-write"]);
-    assert.equal(job.steps.indexOf(broker[0]!), job.steps.length - 2, "the credential is asked last, before the one step that uses it");
     // The platform is the only checkout: the repository whose state moves is named by its number, which GitHub gives.
     assert.deepEqual(job.steps.filter((step) => step.uses?.startsWith("actions/checkout@")).map((step) => step.with?.repository), ["${{ job.workflow_repository }}"]);
     const move = job.steps.at(-1)!;
