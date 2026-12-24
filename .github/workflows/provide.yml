@@ -1,7 +1,8 @@
 # Gives a repository the resources that its resources.yaml asks for: a pull request shows what would change, main changes it,
 # and only if it is still what the pull request showed. Run again on main after that, the plan no longer fits: when a
 # new plan finds nothing left to change, the job says that the reviewed plan was already applied, and passes. Every
-# night it looks for what was changed by hand, and fails if it finds something. This job runs no code of the project.
+# night it looks for what was changed by hand, and fails if it finds something. Whether a plan would change something
+# is read from the plan itself, never from how Atmos ended: provide/look.ts. This job runs no code of the project.
 #
 # lifecycle.yml calls it when resources.yaml or the version of the platform changes, every night, and when a person
 # asks for `provide`.
@@ -9,9 +10,15 @@
 # What a repository made is known by the number of the repository, never by its name, which a person can change. A
 # record is of a repository when the state of that repository holds it: provide.ts reads what each state holds before
 # it plans, and a component refuses a record that is online, carries a mark and is not among them. The mark,
-# `Managed by repository <number>` in the comment of a record, is for people and for the other repositories;
-# `gh api repositories/<number>` gives the name. So a repository that gets another name keeps what it made, and nothing
-# is done here for it. Only the broker still asks for the name, in `scopes` below: the file of the repository in
+# `Managed by cocreiamo/<name> (repository <number>)` in the comment of a record, is for people and for the other
+# repositories: the name of today, so that a person recognises the owner, and the number, which stays. Any comment
+# that starts with `Managed by ` is a mark.
+#
+# So a repository that gets another name keeps what it made. What a rename costs: the name in the mark is then the old
+# one. The next plan shows one `will be updated in-place` for each record, where only `comment` changes, and no
+# refusal; the merge writes the new name. Until then the nightly look fails with "Not as resources.yaml says": the
+# records are right, and their comment is not. A pull request that changes resources.yaml or the version of the
+# platform makes that plan. The broker also asks for the name, in `scopes` below: the file of the repository in
 # clients/ of cocreiamo/organization is named after it, and gets the new name there.
 #
 # What OpenTofu knows it made is one state for each component, in the bucket resources-state, at

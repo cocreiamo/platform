@@ -1,5 +1,5 @@
 // Plans or applies what the resources.yaml of a project asks for, one component after the other.
-// With neither a pull request nor a change to apply, it only looks whether somebody changed something by hand.
+// With neither a pull request nor a change to apply, it only looks whether somebody changed something by hand: look.ts.
 // On main it applies the plan that the pull request showed; run again after that, it says so and changes nothing.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,19 +7,21 @@ import { stringify } from "yaml";
 import { required } from "../lib/inputs.ts";
 import { run, runAndRead } from "../lib/run.ts";
 import { Failure, task } from "../lib/task.ts";
+import { look } from "./look.ts";
 import { stackOf, type Held } from "./request.ts";
 import { outcomeOf } from "./reviewed-plan.ts";
 import { heldIn } from "./state.ts";
 
 await task(async () => {
-    // The repository is known by its number alone: nothing here may depend on its name, which a person can change.
-    const { ACCESS, PROJECT, GITHUB_EVENT_NAME, GITHUB_REPOSITORY_ID } = required(["ACCESS", "PROJECT", "GITHUB_EVENT_NAME", "GITHUB_REPOSITORY_ID"]);
+    // The repository is known by its number: nothing here may depend on its name, which a person can change. The name
+    // is only written beside the number, for people.
+    const { ACCESS, PROJECT, GITHUB_EVENT_NAME, GITHUB_REPOSITORY_ID, GITHUB_REPOSITORY } = required(["ACCESS", "PROJECT", "GITHUB_EVENT_NAME", "GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY"]);
     // The state, under the names that the S3 backend reads.
     const storage = required(["CLOUDFLARE_R2_ACCESS_KEY_ID", "CLOUDFLARE_R2_SECRET_ACCESS_KEY", "CLOUDFLARE_R2_SESSION_TOKEN", "CLOUDFLARE_R2_ENDPOINT"]);
     const file = join(PROJECT, "resources.yaml");
     const text = existsSync(file) ? readFileSync(file, "utf8") : "";
     const write = (held: Held): string[] => {
-        const stack = stackOf(text, { id: GITHUB_REPOSITORY_ID }, held);
+        const stack = stackOf(text, { id: GITHUB_REPOSITORY_ID, name: GITHUB_REPOSITORY }, held);
         writeFileSync(join(import.meta.dirname, "production.yaml"), stringify(stack));
         return Object.keys((stack as { components: { terraform: object } }).components.terraform);
     };
@@ -45,18 +47,16 @@ await task(async () => {
     }
     const asked = write(held);
     const looks = ACCESS !== "write" && GITHUB_EVENT_NAME !== "pull_request";
-    // A plan that nobody reviews must not be kept: the next change on main could take it for a reviewed one.
-    const look = ["plan", "--skip-planfile", "-detailed-exitcode"];
     const changed: string[] = [];
     for (const component of readdirSync(join(import.meta.dirname, "components")).filter((each) => asked.includes(each))) {
         const args = ([verb = "", ...options]: string[]) => ["terraform", verb, component, "--stack", "production", ...options];
         if (ACCESS === "write") {
             const deploy = await runAndRead("atmos", args(["deploy", "--ci"]), where);
-            const outcome = outcomeOf(deploy, () => run("atmos", args(look), { ...where, accept: [0, 1, 2] }).status);
+            const outcome = outcomeOf(deploy, () => look(component, where));
             if (outcome === "failed") throw new Failure(`atmos terraform ended with ${deploy.status}`);
             if (outcome === "applied before") console.log(`${component}: the reviewed plan was already applied. What is online is what resources.yaml says, and nothing was changed.`);
         } else if (looks) {
-            if (run("atmos", args(look), { ...where, accept: [0, 2] }).status === 2) changed.push(component);
+            if (look(component, where).length > 0) changed.push(component);
         } else {
             run("atmos", args(["plan", "--ci"]), where);
         }
