@@ -6,10 +6,11 @@ override_module {
 }
 
 variables {
-  repository = "42"
-  held       = []
-  name       = "example.com"
-  enabled    = true
+  repository      = "42"
+  repository_name = "cocreiamo/example"
+  held            = []
+  name            = "example.com"
+  enabled         = true
 }
 
 run "gives_the_site_its_host" {
@@ -19,8 +20,8 @@ run "gives_the_site_its_host" {
     error_message = "The host goes through Cloudflare to the service."
   }
   assert {
-    condition     = cloudflare_dns_record.this["vitals.example.com"].comment == "Managed by repository 42"
-    error_message = "The record says whose it is, by the number that a repository keeps when it is renamed."
+    condition     = cloudflare_dns_record.this["vitals.example.com"].comment == "Managed by cocreiamo/example (repository 42)"
+    error_message = "The record says whose it is: the name of today for people, and the number that a repository keeps when it is renamed."
   }
 }
 
@@ -53,11 +54,11 @@ run "keeps_its_host_after_a_rename" {
   }
   override_module {
     target  = module.online
-    outputs = { zone_id = "zone", records = [{ id = "1", name = "vitals.example.com", type = "AAAA", content = "100::", comment = "Managed by cocreiamo/example-as-it-was-called", automatic = false }] }
+    outputs = { zone_id = "zone", records = [{ id = "1", name = "vitals.example.com", type = "AAAA", content = "100::", comment = "Managed by cocreiamo/example-as-it-was-called (repository 42)", automatic = false }] }
   }
   assert {
-    condition     = cloudflare_dns_record.this["vitals.example.com"].comment == "Managed by repository 42"
-    error_message = "The comment is brought to the number of the repository."
+    condition     = cloudflare_dns_record.this["vitals.example.com"].comment == "Managed by cocreiamo/example (repository 42)"
+    error_message = "The comment is brought to the name of today."
   }
 }
 
@@ -65,7 +66,7 @@ run "refuses_a_host_of_another_repository" {
   command = plan
   override_module {
     target  = module.online
-    outputs = { zone_id = "zone", records = [{ id = "1", name = "vitals.example.com", type = "AAAA", content = "100::", comment = "Managed by repository 7", automatic = false }] }
+    outputs = { zone_id = "zone", records = [{ id = "1", name = "vitals.example.com", type = "AAAA", content = "100::", comment = "Managed by cocreiamo/example (repository 7)", automatic = false }] }
   }
   expect_failures = [cloudflare_dns_record.this["vitals.example.com"]]
 }

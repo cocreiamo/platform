@@ -11,10 +11,24 @@ terraform {
 
 variable "repository" {
   type        = string
-  description = "The number of the repository that asks, written on the record. Its name is not known here: a repository can be renamed, and keeps its number."
+  description = "The number of the repository that asks. It is the repository: a repository can be renamed, and keeps its number."
   validation {
     condition     = can(regex("^[0-9]+$", var.repository))
     error_message = "The repository is named by its number, which GitHub never changes."
+  }
+}
+
+variable "repository_name" {
+  type        = string
+  description = "What the repository is called today, with its owner: cocreiamo/example. Written on the record for the people who read it, beside the number. Nothing is decided by it."
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", var.repository_name))
+    error_message = "The name of the repository is written as GitHub gives it: owner/name."
+  }
+  validation {
+    # Cloudflare keeps 100 characters of a comment on its free plan.
+    condition     = length("Managed by ${var.repository_name} (repository ${var.repository})") <= 100
+    error_message = "The name of the repository is too long for the comment of a record: the mark must fit in 100 characters."
   }
 }
 
@@ -34,7 +48,8 @@ variable "enabled" {
 
 locals {
   host   = "vitals.${var.name}"
-  mark   = "Managed by repository ${var.repository}"
+  # As in ../domain: for people, with the name of today beside the number. The state says whose the host is.
+  mark   = "Managed by ${var.repository_name} (repository ${var.repository})"
   wanted = var.enabled ? { (local.host) = true } : {}
 }
 
