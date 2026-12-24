@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { required } from "../../lib/inputs.ts";
 import { run } from "../../lib/run.ts";
 import { Failure, task } from "../../lib/task.ts";
-import { BUILT, ENTRY, UPSTREAM } from "./built.ts";
+import { BUILT, ENTRY, INSTALLED, UPSTREAM } from "./built.ts";
 import { sitesOf } from "./sites.ts";
 
 await task(() => {
@@ -22,7 +22,7 @@ await task(() => {
     const env = { NEXT_TELEMETRY_DISABLED: "1", VERCEL_TELEMETRY_DISABLED: "1", WRANGLER_SEND_METRICS: "false" };
     const worker = join(copy, "worker");
     // What their lock files name, and nothing newer. No package runs a program of its own while it is installed.
-    for (const folder of [copy, worker]) run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: folder, env });
+    for (const folder of INSTALLED) run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: join(copy, folder), env });
     run("npx", ["--no-install", "next-on-pages"], { cwd: copy, env });
     rmSync(BUILT, { recursive: true, force: true });
     run("npx", ["--no-install", "wrangler", "deploy", "--dry-run", "--outdir", resolve(BUILT, "checker")], { cwd: worker, env });

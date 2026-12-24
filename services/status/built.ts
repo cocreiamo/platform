@@ -5,6 +5,12 @@
 /** From the root of the repository: the code of UptimeFlare, as its authors wrote it. */
 export const UPSTREAM = "services/status/upstream";
 
+/**
+ * In UPSTREAM: each folder whose package-lock.json build.ts installs, the page and the checker. The copy holds no other
+ * package of npm: copy.bara.sky leaves out the rest, so that a reported weakness is always in something that is installed here.
+ */
+export const INSTALLED = ["", "worker"] as const;
+
 /** From the root of the repository: what build.ts writes and publish.ts reads. */
 export const BUILT = "services/status/built";
 
