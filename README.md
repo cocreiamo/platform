@@ -12,7 +12,8 @@ our own projects: nothing here is promised to others.
 |---|---|
 | wants the same commands as the others: `mise run setup`, `check`, `build`, `test`, `ci` | [`inherited/`](inherited/README.md), which its `mise.toml` includes |
 | wants every pull request verified, and what is on `main` put online | [`lifecycle.yml`](.github/workflows/lifecycle.yml), the one workflow it calls |
-| must keep the shape that `cocreiamo/template` gave it, with no workflow or command that is only its own way, and no install without a lock | `check:shape`, which `mise run check` runs: the rules are in [`inherited/shape.ts`](inherited/shape.ts) and [`inherited/hermetic.ts`](inherited/hermetic.ts) |
+| must keep the shape that `cocreiamo/template` gave it, with no workflow or command that is only its own way, no install without a lock, and no fixed number of workers | `check:shape`, which `mise run check` runs: the rules are in [`inherited/shape.ts`](inherited/shape.ts), [`inherited/hermetic.ts`](inherited/hermetic.ts) and [`inherited/elastic.ts`](inherited/elastic.ts) |
+| runs on a small machine and on a large one, and uses what each has | `mise run workers <kind>` in place of a number: [`inherited/README.md`](inherited/README.md), "Elastic" |
 | wants every file to have a licence | nothing more: `check:licences` is inherited, with its `reuse` |
 | is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml`. A site is then asked which commit it serves |
 | needs a domain and its DNS records | `domain:` in its `resources.yaml` |
