@@ -25,8 +25,10 @@ function mise(args: string[], env: NodeJS.ProcessEnv = {}): { status: number; ou
 export function tool(program: string, from = program): string {
     const found = mise(["which", program]);
     if (found.status === 0) return found.output;
+    // A tool that npm brings is installed by the Node of the platform, which a project with another Node does not have.
+    const needed = from.startsWith("npm:") ? ["node", from] : [from];
     // Only what mise.lock records, with its checksum: never a version that mise would choose now.
-    const installed = mise(["install", from], { MISE_LOCKED: "1" });
+    const installed = mise(["install", ...needed], { MISE_LOCKED: "1" });
     if (installed.status !== 0) throw new Failure(`mise could not install ${from}, a tool of the platform in ${platform}:\n${installed.errors}`);
     const now = mise(["which", program]);
     if (now.status !== 0) throw new Failure(`${program} is not a program of ${from}, a tool of the platform in ${platform}:\n${now.errors}`);
