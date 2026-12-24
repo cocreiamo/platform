@@ -54,7 +54,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   line for each loss that names the file and says what to do. [`shape.ts`](shape.ts) defines it, here and nowhere else,
   so a release can change it. Every repository has `README.md`, `LICENSE`, `.gitignore`, `REUSE.toml` with the text of
   each licence it names in `LICENSES/`, `mise.toml`, and `.github/workflows/lifecycle.yml`, which starts on a pull
-  request and on a push and is the only workflow that calls `lifecycle.yml` here. The release of the platform is
+  request and on a push and is the only workflow that calls `lifecycle.yml` here, from a job named `lifecycle`: the
+  check that a repository requires, `lifecycle / verify / Verify`, takes its first word from it. The release of the platform is
   written in two places, the include above and that call: each names a commit with its version beside it, and
   the two agree. Not on the newest release: a repository may follow an older one for a while. `SECURITY.md` and
   `.github/workflows/scorecard.yml` are those of this repository, to the letter, in every repository, public or

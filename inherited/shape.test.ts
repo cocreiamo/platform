@@ -130,6 +130,20 @@ test("lifecycle.yml of the platform called twice fails: a repository has one ent
     fails({ ".github/workflows/nightly.yml": lifecycle, ".github/own-workflows": "nightly.yml: it runs at night\n" }, /^\.github\/workflows\/nightly\.yml calls lifecycle\.yml of the platform too: \.github\/workflows\/lifecycle\.yml is the one entry workflow, move what it starts there/m);
 });
 
+test("a job that calls the platform under another name than `lifecycle` fails, and the message gives the line to write", () => {
+    // The rules of a repository and its merge queue wait for `lifecycle / verify / Verify`. GitHub names that check
+    // after the calling job: under another name it is never reported, and the queue waits for ever, in silence.
+    const says = (name: string) => new RegExp(`^\\.github/workflows/lifecycle\\.yml names the job that calls the platform \`${name}\`: write \`  lifecycle:\` on the line above its \`uses:\`, and no \`name:\` in the job\\. The rules of the repository wait for the check \`lifecycle / verify / Verify\`: a job with another name never reports it, and no pull request is merged$`, "m");
+    const path = ".github/workflows/lifecycle.yml";
+    fails({ [path]: lifecycle.replace("  lifecycle:\n", "  ci:\n") }, says("ci"));
+    // GitHub takes `name:` when the job has one, above or below `uses:`.
+    fails({ [path]: lifecycle.replace(call(), `    name: Everything\n${call()}`) }, says("Everything"));
+    fails({ [path]: `${lifecycle}    name: "Verify and publish" # as the others\n` }, says("Verify and publish"));
+    // The name of another job is its own, and a `name:` inside `with:` is not the name of the job.
+    passes({ [path]: `${lifecycle.replace("  lifecycle:\n", "  lifecycle: # the one job\n")}    with:\n      name: something\n  another:\n    name: Another\n    runs-on: ubuntu-24.04\n    steps: [{ run: "true" }]\n` });
+    passes({ [path]: lifecycle.replace(call(), `    name: 'lifecycle'\n${call()}`) });
+});
+
 test("an entry workflow that no longer starts on a pull request or on a push fails", () => {
     fails({ ".github/workflows/lifecycle.yml": lifecycle.replace("  pull_request:\n", "") }, /^\.github\/workflows\/lifecycle\.yml does not start on `pull_request`: add it under `on:`/m);
     fails({ ".github/workflows/lifecycle.yml": lifecycle.replace("  push:\n    branches: [main]\n", "  pull_request_target:\n") }, /^\.github\/workflows\/lifecycle\.yml does not start on `push`: add it under `on:`/m);
