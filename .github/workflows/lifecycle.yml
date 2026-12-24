@@ -109,6 +109,7 @@ jobs:
           PROJECT: ${{ github.workspace }}/request
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
+          ACTOR: ${{ github.actor }}
           DO: ${{ inputs.do }}
           DAY: ${{ inputs.day }}
           OLD: ${{ inputs.old }}
@@ -118,14 +119,16 @@ jobs:
   verify:
     needs: read
     # It is called also where Read was skipped, on the pull request of an author: there verify.yml skips its own jobs,
-    # and the check that the rules of the repository ask for is reported as skipped, not left missing.
-    if: always() && (needs.read.result == 'skipped' || needs.read.outputs.verify == 'true')
+    # and the check that the rules of the repository ask for is reported as skipped, not left missing. The same on
+    # main, where Read answers `nothing`: the merge queue verified that tree, the job is skipped and still reported.
+    if: always() && (needs.read.result == 'skipped' || needs.read.outputs.verify != '')
     permissions:
       contents: read
       id-token: write
       security-events: write
     uses: $/.github/workflows/verify.yml
     with:
+      run: ${{ needs.read.outputs.verify || 'all' }}
       built-files: ${{ needs.read.outputs.built-files || '{}' }}
       also-allow-licenses: ${{ needs.read.outputs.also-allow-licenses }}
 
@@ -166,8 +169,9 @@ jobs:
     secrets:
       WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
 
+  # It reads nothing that Verify builds, and main is verified before the merge: it does not wait for the build.
   publish-tag-manager:
-    needs: [read, verify]
+    needs: read
     if: needs.read.outputs.publish-tag-manager != ''
     permissions:
       id-token: write

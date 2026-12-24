@@ -8,10 +8,10 @@ import { changedFiles } from "./changed-files.ts";
 import { jobsFor } from "./lifecycle.ts";
 
 await task(() => {
-    const { PROJECT, EVENT, REF } = required(["PROJECT", "EVENT", "REF"]);
+    const { PROJECT, EVENT, REF, ACTOR } = required(["PROJECT", "EVENT", "REF", "ACTOR"]);
     const file = join(PROJECT, "resources.yaml");
     const changed = ["push", "pull_request"].includes(EVENT) ? changedFiles(PROJECT) : [];
-    const jobs = jobsFor({ name: EVENT, ref: REF, do: process.env.DO ?? "", day: process.env.DAY ?? "", old: process.env.OLD ?? "", new: process.env.NEW ?? "", changed }, existsSync(file) ? readFileSync(file, "utf8") : "");
+    const jobs = jobsFor({ name: EVENT, ref: REF, actor: ACTOR, do: process.env.DO ?? "", day: process.env.DAY ?? "", old: process.env.OLD ?? "", new: process.env.NEW ?? "", changed }, existsSync(file) ? readFileSync(file, "utf8") : "");
     console.log(Object.entries(jobs).filter(([, value]) => value && value !== "{}").map(([name, value]) => `${name}: ${name.startsWith("hosting") ? "declared" : value}`).join("\n") || "nothing to do");
     hand("GITHUB_OUTPUT", jobs);
 });

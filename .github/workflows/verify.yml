@@ -4,6 +4,12 @@
 # lifecycle.yml calls it for every pull request and every push to main. What a later job publishes is named by
 # `publish` in the resources.yaml of the repository.
 #
+# A change is verified once: by the merge queue, on main plus the change, which is the tree that the queue then
+# merges. So on main the job does not verify again. With `run: build` it runs `update` and `build` alone, for the
+# job that publishes; with `run: nothing` it is skipped, and its check is reported all the same. This rests on one
+# thing: nothing reaches main but through the queue. lifecycle/lifecycle.ts asks GitHub who merged, and answers `all`
+# for a push that the queue did not make.
+#
 # This job runs code of the project, so the brokers never give it more than the build cache.
 #
 # Beside it, CodeQL reads the languages of the project and puts what it finds in the Security tab; on a pull request its
@@ -20,6 +26,12 @@ name: Verify
 on:
   workflow_call:
     inputs:
+      run:
+        description: >-
+          How much of `mise run ci` the job Verify runs: `all`; `build`, which is `update` and `build` alone; or
+          `nothing`, which skips the job and still reports its check. The other jobs do not read it
+        type: string
+        default: all
       built-files:
         description: >-
           The folders that `mise run ci` writes and a later job publishes, as a JSON object from the name of what
@@ -40,7 +52,7 @@ jobs:
   # merge queue opens from trunk-merge/*. A skipped job costs nothing and still reports its check.
   verify:
     name: Verify
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
+    if: inputs.run != 'nothing' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -59,7 +71,10 @@ jobs:
       # The step above installed the tools of the project. The inherited commands install their own here the first
       # time each runs, from the mise.lock of the platform at the release that the project follows: downloads that
       # anybody can fetch, checked by their checksum, so the step needs no token.
-      - run: mise run ci
+      - if: inputs.run != 'build'
+        run: mise run ci
+      - if: inputs.run == 'build'
+        run: mise run ci build
       - id: built
         if: inputs.built-files != '{}'
         uses: $/verify/built-files
