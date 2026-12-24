@@ -2,8 +2,7 @@
 # Each folder is named after what it does, and holds its command, its logic and its tests; the services that all the
 # projects share are in services/. What two of them share is in lib/, what every project inherits in inherited/.
 # A command is named after its folder: `publish:site`, `services:vitals:publish`. No shell scripts.
-# This repository inherits inherited/ like the others, from here instead of from a release.
-include = ["inherited/mise.toml"]
+# This repository inherits the commands of inherited/ like the others, from here instead of from a release.
 
 [settings]
 experimental = true
@@ -15,12 +14,25 @@ lockfile_platforms = ["linux-x64", "macos-arm64"]
 includes = ["inherited/tasks"]
 
 [tools]
+# The commands are TypeScript, run by Node.
+node = "24"
 bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"
 rclone = "1.76.1"
-java = "temurin-25.0.5+8.0.LTS"
 trivy = "0.77.0"
+# The tools of the commands that every project inherits. A project does not name them: lib/tool.ts finds each one
+# here, in the copy of this repository that mise fetched with the commands, and installs it from mise.lock beside this file.
+actionlint = "1.7.12"
+"aqua:cloudflare/cloudflared" = "2026.12.2"
+committed = "1.1.12"
+gitleaks = "8.30.1"
+# Copybara runs on it.
+java = "temurin-25.0.5+8.0.LTS"
+# 0.16 and later need a chromium-bidi published without proof of origin, which mise refuses (2026-12-15):
+# dependency-updates.json keeps Renovate below it.
+"npm:@lhci/cli" = "0.15.1"
+zizmor = "1.33.1"
 # reuse, which check:licences runs.
 uv = "0.13.15"
 

@@ -1,29 +1,18 @@
 #!/usr/bin/env node
 //MISE description="Once per person and project: Bazel on this computer reads the project's space of the shared build cache, as CI does, signed in with Cloudflare Access"
-//MISE tools={"aqua:cloudflare/cloudflared"="2026.12.2"}
 // Run it again when the session of Access has ended (24 hours): it signs in again in the browser.
 // The cache is served by services/build-cache/ of the platform, read only, behind Cloudflare Access: no key is kept on this
 // computer. `cloudflared access login` keeps the token of the session in ~/.cloudflared; the credential helper written
 // here hands it to Bazel (https://github.com/EngFlow/credential-helper-spec). The project's .bazelrc names its settings
 // with `common --config=build-cache-<repository>`.
 // A computer connected before this version ran bazel-remote as a service of the user: it is stopped and removed.
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { bazelrcOf, CACHE_URL, cacheUrlOf, configOf, helperOf } from "../../../cache/build-cache.ts";
 import { run } from "../../../lib/run.ts";
-import { Failure, task } from "../../../lib/task.ts";
-
-/** The program on PATH, by its full path: Bazel starts the helper without mise. */
-function located(program: string): string {
-    for (const folder of (process.env.PATH ?? "").split(delimiter)) {
-        try {
-            accessSync(join(folder, program), constants.X_OK);
-            return join(folder, program);
-        } catch { /* the next folder */ }
-    }
-    throw new Failure(`${program} is not installed`);
-}
+import { task } from "../../../lib/task.ts";
+import { tool } from "../../../lib/tool.ts";
 
 /** The bazel-remote of the previous version, a systemd service of the user with a key of R2 beside it. */
 function removeOldService(id: number, config: string): void {
@@ -44,8 +33,9 @@ await task(() => {
     removeOldService(repository.id, config);
 
     // The browser opens on the sign-in of Access; the token stays in ~/.cloudflared until the session ends.
-    const cloudflared = located("cloudflared");
-    run("cloudflared", ["access", "login", CACHE_URL]);
+    // cloudflared is a tool of the platform. The helper keeps its full path: Bazel starts it without mise.
+    const cloudflared = tool("cloudflared", "aqua:cloudflare/cloudflared");
+    run(cloudflared, ["access", "login", CACHE_URL]);
 
     const helper = join(config, "credential-helper");
     writeFileSync(helper, helperOf(cloudflared));

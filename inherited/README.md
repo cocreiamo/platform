@@ -4,9 +4,6 @@ A project says only what is different. Its `mise.toml` starts like this, and it 
 
 ```toml
 min_version = "2026.12.5"
-include = [
-  "git::https://github.com/cocreiamo/platform.git//inherited/mise.toml?ref=<commit>", # <version>
-]
 
 [settings]
 experimental = true
@@ -18,7 +15,13 @@ includes = [
   "mise-tasks",
   "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=<commit>", # <version>
 ]
+
+[tools]
+node = "24"
 ```
+
+The commands are TypeScript files that Node runs, so Node is a tool of the project: version 24 or newer. It is the
+only tool that a project names for them.
 
 With this and its `.github/workflows/lifecycle.yml`, which is the same in every repository and is shown at the top of
 [`lifecycle.yml`](../.github/workflows/lifecycle.yml) here, it has:
@@ -48,14 +51,20 @@ inherited command, define one with the same name. A command with logic is a Type
   so a release can change it. Every repository has `README.md`, `LICENSE`, `.gitignore`, `REUSE.toml` with the text of
   each licence it names in `LICENSES/`, `mise.toml`, and `.github/workflows/lifecycle.yml`, which starts on a pull
   request and on a push and is the only workflow that calls `lifecycle.yml` here. The release of the platform is
-  written in three places, the two includes above and that call: each names a commit with its version beside it, and
-  the three agree. Not on the newest release: a repository may follow an older one for a while. A public repository
+  written in two places, the include above and that call: each names a commit with its version beside it, and
+  the two agree. Not on the newest release: a repository may follow an older one for a while. A public repository
   has `SECURITY.md` and `.github/workflows/scorecard.yml` too; a job knows that its repository is public, a computer
   does not, so there the two are not asked. `scorecard.yml` is the one of this repository, to the letter. What a
   repository writes itself is not compared.
-- **Tools** are locked in `mise.lock`, its own and those inherited from here: each version with the address and the
-  checksum of its download, for Linux and macOS, so a download that changes no longer installs. `mise lock` writes it
-  (commit `.mise/locks` with it), and `check:tools` fails when it is missing or behind `mise.toml`.
+- **Tools** of a project are locked in its `mise.lock`: each version with the address and the checksum of its
+  download, for Linux and macOS, so a download that changes no longer installs. `mise lock` writes it (commit
+  `.mise/locks` with it), and `check:tools` fails when it is missing or behind `mise.toml`, or when the project names
+  no Node.
+- **The tools of the commands**, such as actionlint, gitleaks and Lighthouse CI, are not tools of the project. They
+  are named in the [`mise.toml`](../mise.toml) of this repository and locked in its `mise.lock`. mise fetches the whole
+  repository with the commands, at the release that the project follows, and a command installs what it needs from
+  that lock the first time it runs ([`lib/tool.ts`](../lib/tool.ts)). So the `mise.lock` of a project holds only its
+  own tools, and a release that changes a tool here changes one line of a project: the commit it follows.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
 - **OpenSSF Scorecard** measures a public project every week and on main, and publishes the result on
   [scorecard.dev](https://scorecard.dev) and in the Security tab. Its workflow cannot be called from here, so a project

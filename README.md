@@ -62,8 +62,9 @@ Both are named by the commit of a release, with the version beside it:
 
     uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<commit> # <version>
 
-The commit is written in three places, the two includes of `mise.toml` and this line, and `check:shape` fails when
-they disagree.
+The commit is written in two places, the include of `mise.toml` and this line, and `check:shape` fails when
+they disagree. The commands run on Node 24 or newer, which a repository names among its own tools; they bring every
+other tool they need, from the `mise.lock` of this repository at that commit.
 
 The weekly update of the dependencies proposes the next release.
 
@@ -84,7 +85,7 @@ A site or a service published here is a Cloudflare Worker, and each publish is a
 - A job that holds a credential runs no code of the project, and a job that runs code of the project holds none. No
   credential is stored: a job asks a broker for one that ends by itself, and the broker gives it only to a released
   version of this repository.
-- This repository inherits `inherited/` like the others, from here instead of from a release.
+- This repository inherits the commands of `inherited/` like the others, from here instead of from a release.
 
 ## Working here
 

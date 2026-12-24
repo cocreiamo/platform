@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-//MISE description="Every tool is locked in mise.lock, with the checksum of its download for Linux and for macOS"
+//MISE description="Every tool is locked in mise.lock, with the checksum of its download for Linux and for macOS, and Node is one of them"
 // mise installs from mise.lock what it records, and jdx/mise-action does so in every job: a tool whose download
 // changes no longer installs. `mise lock` writes it, and `mise lock --check` reads it without the network.
 // https://mise.jdx.dev/dev-tools/mise-lock.html#checking-the-lockfile
-// The tools of the inherited tasks, such as Copybara's Java, are locked too, but not checked: the check reads only
-// local files. A folder of its own with a mise.lock, such as provide/ in platform, is checked as well.
-import { dirname } from "node:path";
+// A folder of its own with a mise.lock, such as provide/ in platform, is checked as well.
+// The tools of the inherited commands, such as actionlint, are not tools of the repository: they are locked in the
+// mise.lock of the platform, and lib/tool.ts installs them from there. Node is the one tool that the repository must
+// name itself: the commands are Node scripts, so mise needs it before any of them starts.
+import { realpathSync } from "node:fs";
+import { dirname, sep } from "node:path";
 import { copied } from "../../../lib/copied.ts";
 import { run } from "../../../lib/run.ts";
 import { Failure, task } from "../../../lib/task.ts";
@@ -14,6 +17,11 @@ import { Failure, task } from "../../../lib/task.ts";
 const platforms = "linux-x64,macos-arm64";
 
 await task(() => {
+    const nodes = JSON.parse(run("mise", ["ls", "--current", "--json", "node"], { capture: true }).output) as { source?: { path?: string } }[];
+    // Not the Node of the computer or of the runner, which is another one on each.
+    if (!nodes.some(({ source }) => source?.path?.startsWith(`${realpathSync(".")}${sep}`))) {
+        throw new Failure('mise.toml names no Node, and the inherited commands run on it: add `node = "<version>"` to its `[tools]`, the version that README.md of cocreiamo/platform names, and run `mise lock`');
+    }
     const theirs = copied().map((each) => new RegExp(each));
     const folders = run("git", ["ls-files", "-z", "--", "**/mise.lock"], { capture: true })
         .output.split("\0")
