@@ -36,8 +36,11 @@ on:
 permissions: {}
 
 jobs:
+  # Every job here is skipped on the pull request of an author: a change is verified once, on the pull request that the
+  # merge queue opens from trunk-merge/*. A skipped job costs nothing and still reports its check.
   verify:
     name: Verify
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -72,7 +75,7 @@ jobs:
 
   languages:
     name: Languages
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -93,7 +96,7 @@ jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
     needs: languages
-    if: ${{ !github.event.repository.private && needs.languages.outputs.languages != '[]' }}
+    if: ${{ !github.event.repository.private && needs.languages.result == 'success' && needs.languages.outputs.languages != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -118,7 +121,7 @@ jobs:
 
   dependencies:
     name: Dependency review
-    if: ${{ github.event_name == 'pull_request' && !github.event.repository.private }}
+    if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'trunk-merge/') && !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
