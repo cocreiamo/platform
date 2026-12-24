@@ -8,6 +8,7 @@
 // lock (hermetic.ts).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { lockPlatformsSetting } from "../lib/lock-platforms.ts";
 import { notHermetic, ours, taskFolders } from "./hermetic.ts";
 
 const template = "https://github.com/cocreiamo/template";
@@ -190,11 +191,23 @@ function copiedCommands(repository: string, platform: string, miseToml: string):
 }
 
 /**
- * What must stay equal in every repository and in the platform itself: no workflow that is not declared, and no
- * install without a lock.
+ * What must stay equal in every repository and in the platform itself: the platforms that the tools are locked for,
+ * no workflow that is not declared, and no install without a lock.
  */
 export function lostEverywhere(repository: string): string[] {
-    return [...strayWorkflows(repository), ...notHermetic(repository)];
+    return [...otherPlatforms(repository), ...strayWorkflows(repository), ...notHermetic(repository)];
+}
+
+/**
+ * A plain `mise lock` locks for the platforms that the mise.toml beside it names, so that line is in every
+ * repository. It says what lib/lock-platforms.ts declares, or the lock of one repository is not that of the others.
+ */
+function otherPlatforms(repository: string): string[] {
+    const path = join(repository, "mise.toml");
+    if (!existsSync(path)) return [];
+    const found = said(readFileSync(path, "utf8")).find((line) => /^\s*lockfile_platforms\s*=/.test(line))?.trim();
+    if (found?.replace(/\s+/g, " ") === lockPlatformsSetting) return [];
+    return [`mise.toml locks its tools for ${found === undefined ? "no platform that it names" : `\`${found}\``}, and the platform declares others: write \`${lockPlatformsSetting}\` in \`[settings]\` and run \`mise lock\`, which takes any other platform out of mise.lock`];
 }
 
 /**

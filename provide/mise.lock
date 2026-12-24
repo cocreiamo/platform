@@ -13,12 +13,6 @@ url = "https://github.com/cloudposse/atmos/releases/download/v1.235.1/atmos_1.23
 url_api = "https://api.github.com/repos/cloudposse/atmos/releases/assets/839394845"
 provenance = "cosign"
 
-[tools.atmos."platforms.macos-arm64"]
-checksum = "sha256:6f0a31b3581f617a5bd522fe2526f307937d36f5a3a6711683e628a6c511674f"
-url = "https://github.com/cloudposse/atmos/releases/download/v1.235.1/atmos_1.235.1_darwin_arm64"
-url_api = "https://api.github.com/repos/cloudposse/atmos/releases/assets/839394173"
-provenance = "cosign"
-
 [[tools.opentofu]]
 version = "1.13.11"
 backend = "aqua:opentofu/opentofu"
@@ -29,9 +23,3 @@ checksum = "sha256:a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79
 checksum_source = "mise-versions"
 url = "https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_amd64.tar.gz"
 url_api = "https://api.github.com/repos/opentofu/opentofu/releases/assets/813176762"
-
-[tools.opentofu."platforms.macos-arm64"]
-checksum = "sha256:c8ee182ccaef2385133724d5267143aa209908f959abfa90be327348f21d9c4e"
-checksum_source = "mise-versions"
-url = "https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/opentofu/opentofu/releases/assets/813176181"

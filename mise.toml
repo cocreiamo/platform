@@ -6,9 +6,10 @@
 
 [settings]
 experimental = true
-# mise.lock pins each tool to its download and checksum, for these platforms; check:tools keeps it whole.
+# mise.lock pins each tool to its download and checksum, for the platforms that lib/lock-platforms.ts declares;
+# check:tools keeps it whole, and check:shape keeps this line equal to that file.
 lockfile = true
-lockfile_platforms = ["linux-x64", "macos-arm64"]
+lockfile_platforms = ["linux-x64"]
 
 [task_config]
 includes = ["inherited/tasks"]
@@ -20,8 +21,7 @@ bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"
 rclone = "1.76.1"
-# The copies to and from the hosting of a website. conda-forge builds it for macOS 13.3 and later, and mise on Linux
-# locks for an older macOS, so its lock is written with `CONDA_OVERRIDE_OSX=13.3 mise lock`.
+# The copies to and from the hosting of a website.
 "conda:rsync" = "3.5.2"
 trivy = "0.77.0"
 # The tools of the commands that every project inherits. A project does not name them: lib/tool.ts finds each one
