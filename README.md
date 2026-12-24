@@ -92,6 +92,31 @@ as it was, and the next run moves it.
 The notes of a breaking release say what breaks. For the move they give these two lines with their version, and list
 only what the command leaves to a person.
 
+## Where a job runs
+
+Every job runs on a runner of GitHub, until an organization turns on a runner of its own. No repository chooses,
+and no workflow of a repository changes.
+
+To turn it on, an organization such as `example-org` does two things in its settings:
+
+1. Puts its runner in a runner group that only private repositories may use.
+2. Sets the organization variable `RUNNER_OF_PRIVATE_REPOSITORIES` to the one label of that runner, visible to its
+   private repositories. For a node of [`runner-node/`](runner-node/README.md) the label is the name of the scale
+   set, `linux-x64-ephemeral`.
+
+From then on, in a private repository, the jobs that hold at most the build cache run there: Read, Verify, and the
+build of the status page. A job that holds any other credential stays on a runner of GitHub: one that asks a broker
+for more than the cache, reads a stored secret, or has a token that writes. So does every job of a public
+repository. [`lifecycle/runner.test.ts`](lifecycle/runner.test.ts) reads the side of each job from the job itself.
+
+The machine of such a job must bring git, bash, curl, tar, gzip, xz and zstd, and no Docker is needed. Each job
+installs mise and its tools again, since the machine is new: correct, and slower than a machine that has them.
+What a project uses beyond that must be on the machine or among its tools in `mise.toml`: Chrome with its
+libraries for `measure-pages`, a C compiler for a build that needs one.
+
+To turn it off, take the variable away: the next job runs at GitHub. While the variable names a label that no
+runner has, the jobs of private repositories wait for one and do not start.
+
 ## Going back after a wrong publish
 
 A site or a service published here is a Cloudflare Worker, and each publish is a version of it named after the commit.
