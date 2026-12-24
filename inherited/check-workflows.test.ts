@@ -37,6 +37,9 @@ jobs:
 const USES_AN_ACTION = 10;
 const CALLS_A_WORKFLOW = 16;
 
+// A job of GitHub asks every program for colours (FORCE_COLOR), and the lines are matched as text here.
+const NO_COLOUR = { NO_COLOR: "1", FORCE_COLOR: "0", CLICOLOR_FORCE: "0" };
+
 /** Runs check:workflows in a new repository that tracks these files. */
 function check(files: Record<string, string>): { status: number; output: string } {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "check-workflows-")));
@@ -47,7 +50,7 @@ function check(files: Record<string, string>): { status: number; output: string 
     // The check asks git which workflows are of the repository.
     spawnSync("git", ["init", "--quiet"], { cwd: folder });
     spawnSync("git", ["add", "."], { cwd: folder });
-    const result = spawnSync("node", [task], { cwd: folder, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "" } });
+    const result = spawnSync("node", [task], { cwd: folder, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "", ...NO_COLOUR } });
     rmSync(folder, { recursive: true });
     return { status: result.status ?? 1, output: result.stdout + result.stderr };
 }
