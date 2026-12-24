@@ -103,7 +103,7 @@ function named(line: string): string[] {
         // A file of this repository (`./`), or of the repository of the workflow (`$/`), is at the commit that runs.
         if (uses.startsWith("./") || uses.startsWith("$/") || isUnknown(uses)) return [];
         if (uses.startsWith("docker://")) return pinnedImage(uses.slice("docker://".length));
-        if (!/@[0-9a-f]{40}$/.test(uses)) return [`\`uses: ${uses}\` follows a tag or a branch, which can move: write the commit, 40 characters, with the version after it, as in \`@<commit> # v1.2.3\``];
+        // An action or a workflow that follows a tag is refused by zizmor in check:workflows: one guard for one promise.
         return [];
     }
     const image = /^\s*(?:-\s*)?(?:image|container):\s*["']?([^\s"'#{]+)/.exec(line)?.[1];

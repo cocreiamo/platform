@@ -93,11 +93,8 @@ test("a download run as it comes is refused", () => {
     accepts(step("curl --fail https://example.com/health | jq .status"));
 });
 
-test("an action or a called workflow that is not named by a commit is refused; a file of the same repository is not", () => {
-    refuses(job("    steps:\n      - uses: actions/checkout@v7"), /^\.github\/workflows\/lifecycle\.yml:4: `uses: actions\/checkout@v7` follows a tag or a branch, which can move: write the commit, 40 characters, with the version after it, as in `@<commit> # v1\.2\.3`$/);
-    refuses(job("    uses: somebody/workflows/.github/workflows/build.yml@main"), /`uses: somebody\/workflows\/\.github\/workflows\/build\.yml@main` follows a tag or a branch/);
-    refuses({ "deploy/action.yml": "runs:\n  using: composite\n  steps:\n    - uses: actions/setup-node@v6\n" }, /^deploy\/action\.yml:4: `uses: actions\/setup-node@v6`/);
-    accepts(job(`    steps:\n      - uses: actions/checkout@${commit} # v7.0.1\n      - uses: ./.github/actions/mise\n      - uses: $/cache`));
+test("an action or a called workflow is left to zizmor, which refuses one that follows a tag", () => {
+    accepts(job(`    steps:\n      - uses: actions/checkout@v7\n      - uses: actions/checkout@${commit} # v7.0.1\n      - uses: ./.github/actions/mise\n      - uses: $/cache`));
 });
 
 test("a container image that is not named by its digest is refused", () => {
