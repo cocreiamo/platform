@@ -4,7 +4,7 @@
   "type": "module",
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261211.1",
-    "@grafana/faro-web-sdk": "2.16.0",
+    "@grafana/faro-web-sdk": "2.16.1",
     "@types/node": "24.19.5",
     "ajv": "8.20.0",
     "esbuild": "0.28.2",
