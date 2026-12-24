@@ -131,7 +131,9 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
 - **Pages** are measured with Lighthouse in every pull request when a project has a `lighthouserc.json` with its limits,
   at the root or in its folder: the pages are those of `_site` beside it.
 - **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
-  to add an exception. The rules move the include of the commands of the platform to the commit of a newer
+  to add an exception. Each update asks the merge queue for itself, with the comment `/trunk merge` on its pull
+  request, as a person would: a repository needs no label and no setting for it. The queue verifies the update and
+  merges it; one that fails there stays open for a person to read. The rules move the include of the commands of the platform to the commit of a newer
   release, and so the include of the commands of any other repository of ours:
 
       "git::https://github.com/cocreiamo/<repository>.git//<folder>?ref=<commit>", # <version>
