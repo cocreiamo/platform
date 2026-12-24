@@ -74,10 +74,10 @@ The weekly update of the dependencies proposes the next release.
 
 A breaking release carries its migration, as a command: [`migrate/`](migrate/migrate.ts). A repository cannot inherit
 it, because what it inherits is of the release it follows now. So fetch the release, and run the file in the folder of
-the repository, with the Node that mise brings:
+the repository, with a Node that mise brings without reading the `mise.toml` there, which a fresh clone does not trust yet:
 
     git clone --depth 1 --branch <version> https://github.com/cocreiamo/platform.git <folder>
-    mise exec node@24 -- node <folder>/migrate/migrate.ts
+    mise --no-config exec node@24 -- node <folder>/migrate/migrate.ts
 
 It moves the two pins to that release, takes away what the release made inherited, copies the files that are the same
 everywhere, and makes `mise.lock` again. It prints what it took away, what it kept and why, and what is left for a
