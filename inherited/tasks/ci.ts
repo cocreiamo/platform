@@ -1,13 +1,18 @@
 #!/usr/bin/env node
-//MISE description="Everything a pull request must pass: update, check, build and test, those that the project has"
+//MISE description="Everything a pull request must pass: update beside the inherited checks, then the checks of the project, build and test, those that the project has"
 import { foldersWith } from "../../lib/projects.ts";
 import { run } from "../../lib/run.ts";
 import { task } from "../../lib/task.ts";
+import { runStages, stagesOf, startWithMise, type Task } from "../ci.ts";
 
-await task(() => {
-    const tasks = JSON.parse(run("mise", ["tasks", "ls", "--json"], { capture: true }).output) as { name: string }[];
-    const steps = ["update", "check", "build", "test"].filter((step) => tasks.some(({ name }) => name === step));
-    // A project that says how good its pages must be has them measured, at the root or in its folder.
-    if (foldersWith("lighthouserc.json").length > 0) steps.push("measure-pages");
-    for (const step of steps) run("mise", ["run", step]);
+await task(async () => {
+    // With the hidden ones: `check` runs every `check:<name>`, also one that `mise tasks` does not list.
+    const tasks = JSON.parse(run("mise", ["tasks", "ls", "--json", "--hidden"], { capture: true }).output) as Task[];
+    const { start, stopAll } = startWithMise();
+    // A step that is kept has a process group of its own, which the terminal does not reach.
+    for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => {
+        stopAll();
+        process.exit(1);
+    });
+    await runStages(stagesOf(tasks, import.meta.dirname, foldersWith("lighthouserc.json").length > 0), start);
 });
