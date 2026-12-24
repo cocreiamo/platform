@@ -1,0 +1,57 @@
+# Asks GitHub, every week, which claims it gives a job of a called workflow, and fails when one is written another way
+# than the day we recorded it (claims/recorded.ts). Our credential brokers decide on these claims who gets what: a
+# change that nobody saw would turn every publish red, or give a credential to a job that must not have it.
+#
+# It calls tell-claims.yml by a commit, by a branch and, once a release holds that file, by a tag. `uses:` takes no
+# expression, so each call is written here in full. Until a release holds tell-claims.yml the job compare says that
+# the call by tag is not asked; from the first release that holds it, compare fails and gives the job to add here.
+# The repository is public, so these minutes are free.
+#
+# A run that ends at once, with no job and no message, means that GitHub refused one of the calls: the organization
+# asks that actions are named by a commit, and until today a called workflow could still be named by a tag or a branch.
+name: Ask claims
+
+on:
+  schedule: [{ cron: "23 4 * * 1" }]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ask-claims
+
+jobs:
+  # The commit that added tell-claims.yml. Any commit that holds the file would do.
+  by-commit:
+    permissions:
+      id-token: write
+    uses: cocreiamo/platform/.github/workflows/tell-claims.yml@0222129083f17ab8ec810c751351aa43544c99c9
+
+  by-branch:
+    permissions:
+      id-token: write
+    uses: cocreiamo/platform/.github/workflows/tell-claims.yml@main # zizmor: ignore[unpinned-uses] the call by a branch is what is asked
+
+  compare:
+    name: Compare
+    needs: [by-commit, by-branch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: $/.github/actions/mise
+        with:
+          install_args: node
+          cache: false
+      - env:
+          ANSWERS: ${{ toJSON(needs) }}
+          REF: ${{ github.ref }}
+        run: mise run claims:compare

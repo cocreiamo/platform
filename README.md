@@ -12,7 +12,8 @@ our own projects: nothing here is promised to others.
 |---|---|
 | wants the same commands as the others: `mise run setup`, `check`, `build`, `test`, `ci` | [`inherited/`](inherited/README.md), which its `mise.toml` includes |
 | wants every pull request verified, and what is on `main` put online | [`lifecycle.yml`](.github/workflows/lifecycle.yml), the one workflow it calls |
-| must keep the shape that `cocreiamo/template` gave it, with no workflow or command that is only its own way, and no install without a lock | `check:shape`, which `mise run check` runs: the rules are in [`inherited/shape.ts`](inherited/shape.ts) and [`inherited/hermetic.ts`](inherited/hermetic.ts) |
+| must keep the shape that `cocreiamo/template` gave it, with no workflow or command that is only its own way, no install without a lock, and no fixed number of workers | `check:shape`, which `mise run check` runs: the rules are in [`inherited/shape.ts`](inherited/shape.ts), [`inherited/hermetic.ts`](inherited/hermetic.ts) and [`inherited/elastic.ts`](inherited/elastic.ts) |
+| runs on a small machine and on a large one, and uses what each has | `mise run workers <kind>` in place of a number: [`inherited/README.md`](inherited/README.md), "Elastic" |
 | wants every file to have a licence | nothing more: `check:licences` is inherited, with its `reuse` |
 | is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml`. A site is then asked which commit it serves |
 | needs a domain and its DNS records | `domain:` in its `resources.yaml` |
@@ -50,6 +51,7 @@ Each folder is named after what it does for a project, and holds its command, it
 | `provide/`, `publish/`, `back-up/`, `cache/` | Make what `resources.yaml` asks for, put a site or a theme online, store and restore a backup, share the build cache |
 | `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
 | `services/status/upstream/` | [UptimeFlare](https://github.com/lyc8503/UptimeFlare) as its authors wrote it, copied at the commit that [`copy.bara.sky`](copy.bara.sky) pins: all of it but their check proxy, which nothing here installs. Never edited here: what we need different goes in `services/status/uptime.config.ts`, or to them as a pull request |
+| `claims/` | Asks GitHub every week which claims it gives a job of a called workflow, and compares them with the recorded ones: the brokers decide on them |
 | `inherited/` | What every repository inherits |
 | `migrate/` | Moves a repository to a breaking release: the one command that a repository runs from a checkout, not from what it inherits |
 | `lib/` | What two folders share |
@@ -123,6 +125,11 @@ version: the domain points to another Worker, a cache stands in front of it, or 
 
 A release is a `v1.2.3` tag pushed by an administrator. The brokers must then learn the new version before a project
 can use it.
+
+A breaking release, `v9.0.0`, carries its migration. Before its tag, write its line in `breakingReleases` of
+[`migrate/migration.ts`](migrate/migration.ts), which says what the command does for it or why nothing, and add to
+[`migrate/fixtures.ts`](migrate/fixtures.ts) a repository as the release before left it. Without both, the tag gets
+no release, and a tag cannot be taken back: the next one, `v9.0.1`, then carries them.
 
 ## Security
 
