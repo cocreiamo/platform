@@ -38,7 +38,9 @@ java = "temurin-25.0.5+8.0.LTS"
 zizmor = "1.33.1"
 # reuse, which check:licences runs. mise locks it with the hash of every package it is made of, in
 # .mise/locks/pipx-reuse: it asks uv for them, and uv builds its environment on this Python.
-"pipx:reuse" = "6.3.0"
+# charset-normalizer reads the encoding of a file in Python alone. Without it reuse asks libmagic, a library of the
+# machine that a small runner has not. https://mise.jdx.dev/dev-tools/backends/pypi.html: `extras`.
+"pipx:reuse" = { version = "6.3.0", extras = "charset-normalizer" }
 python = "3.15.3"
 uv = "0.13.15"
 
