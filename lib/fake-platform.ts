@@ -49,7 +49,7 @@ export function installed(tools: Record<string, string[]>): string {
     return data;
 }
 
-/** The environment of a person with no tool of their own and no network: what works here needs neither. */
+/** The environment of a person with no tool of their own, no download that mise kept, and no network: what works here needs none of them. */
 export function alone(data: string, trusted: string): NodeJS.ProcessEnv {
-    return { ...process.env, MISE_DATA_DIR: data, MISE_TRUSTED_CONFIG_PATHS: trusted, MISE_GLOBAL_CONFIG_FILE: join(data, "global.toml"), MISE_OFFLINE: "1", GITHUB_ACTIONS: "" };
+    return { ...process.env, MISE_DATA_DIR: data, MISE_CACHE_DIR: join(data, "cache"), MISE_TRUSTED_CONFIG_PATHS: trusted, MISE_GLOBAL_CONFIG_FILE: join(data, "global.toml"), MISE_OFFLINE: "1", GITHUB_ACTIONS: "" };
 }
