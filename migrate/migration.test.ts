@@ -26,17 +26,20 @@ const committed = (folder: string, message: string) => {
 };
 
 // The fake mise. `trust` and `lock` are all the migration asks of it; anything else is a failure of the test.
-// It locks only in a folder that it was asked to trust, as mise does.
+// It locks only in a folder that it was asked to trust, as mise does. Its lock says which platforms line it read in
+// mise.toml, so a lock of the old mise.toml cannot pass for one of the new, and it records whether a lock was there.
 const programs = temporary("programs");
 const calls = join(programs, "calls");
 writeFileSync(join(programs, "mise"), `#!/bin/sh
 echo "$PWD: $*" >> "${calls}"
 case "$*" in
   "trust -q") ;;
-  "lock --platform linux-x64")
+  "lock")
     grep -qxF "$PWD: trust -q" "${calls}" || { echo "Config files in $PWD/mise.toml are not trusted" >&2; exit 1; }
+    test ! -f mise.lock || echo "$PWD: mise.lock was there" >> "${calls}"
     test "$FAKE_MISE" != "cannot lock" || exit 1
-    echo "the tools of the repository, locked again" > mise.lock ;;
+    test "$FAKE_MISE" != "cannot lock, and leaves half a lock" || { echo "half a lock" > mise.lock; exit 1; }
+    echo "the tools of the repository, locked again for $(grep '^lockfile_platforms' mise.toml)" > mise.lock ;;
   *) exit 2 ;;
 esac
 `);
@@ -81,6 +84,7 @@ function filesOf(folder: string): Files {
 
 const release = platformAt("v6.0.0");
 const NOW = "Now: read `git diff`, `git add` the files by name (new: SECURITY.md, scorecard.yml, own-workflows; gone: .mise/locks), commit, and run `mise run ci`: check:tools passes only when mise.lock is committed, and check:shape says what is left.";
+const LOCK = 'the tools of the repository, locked again for lockfile_platforms = ["linux-x64"]\n';
 const LINUX = 'mise.toml: the tools are locked for linux-x64, no longer for ["linux-x64", "macos-arm64"]';
 
 /** Moves the fixture to the release. Gives what it printed and the files it left. */
@@ -96,7 +100,7 @@ const afterEvery = (name: string): Files => ({
     ...repositories[name]!,
     ...SAME_EVERYWHERE,
     ".github/workflows/lifecycle.yml": repositories[name]![".github/workflows/lifecycle.yml"]!.replace(/@[0-9a-f]{40} # v[0-9.]+/, `@${release.commit} # v6.0.0`),
-    "mise.lock": "the tools of the repository, locked again\n",
+    "mise.lock": LOCK,
 });
 const without = (files: Files, ...gone: string[]): Files => Object.fromEntries(Object.entries(files).filter(([path]) => !gone.includes(path)));
 
@@ -222,13 +226,14 @@ for (const name of Object.keys(repositories)) {
     });
 }
 
-test("mise is asked to trust the mise.toml before anything else, then to make the lock again", () => {
+test("mise is asked to trust the mise.toml before anything else, then to lock over the lock that is there", () => {
     // The script was run in a fresh clone, which mise does not trust, and stopped at its first step: `mise lock`
-    // fails there too. The fake refuses the same way.
+    // fails there too. The fake refuses the same way. The migration deleted mise.lock before it asked mise for a new
+    // one: a `mise lock` that failed left the repository without any.
     writeFileSync(calls, "");
     const { folder, files } = moved("v4");
-    assert.equal(readFileSync(calls, "utf8"), `${folder}: trust -q\n${folder}: trust -q\n${folder}: lock --platform linux-x64\n`);
-    assert.equal(files["mise.lock"], "the tools of the repository, locked again\n");
+    assert.equal(readFileSync(calls, "utf8"), `${folder}: trust -q\n${folder}: trust -q\n${folder}: lock\n${folder}: mise.lock was there\n`);
+    assert.equal(files["mise.lock"], LOCK);
 });
 
 test("a file with the line ends of Windows is written back with those of Unix, as the script did", () => {
@@ -257,23 +262,61 @@ test("it stops with one line, and writes nothing, when a pin is not where every 
     assert.equal(git(folder, "status", "--porcelain"), "");
 });
 
-test("a lock that mise cannot make is a failure, not a repository half moved in silence", () => {
-    const folder = repository(repositories.v4!);
-    process.env.FAKE_MISE = "cannot lock";
-    try {
-        assert.throws(() => migrate(folder, release.folder, () => {}), /mise lock ended with 1/);
-    } finally {
-        delete process.env.FAKE_MISE;
+for (const failure of ["cannot lock", "cannot lock, and leaves half a lock"]) {
+    for (const name of Object.keys(repositories)) {
+        test(`when mise ${failure}, the repository is as it was, lock included, and the next run moves it: ${name}`, () => {
+            // The network drops for minutes at times, and `mise lock` asks it for every tool.
+            const folder = repository(repositories[name]!);
+            const printed: string[] = [];
+            process.env.FAKE_MISE = failure;
+            try {
+                assert.throws(() => migrate(folder, release.folder, (line) => printed.push(line)), /mise lock ended with 1/);
+            } finally {
+                delete process.env.FAKE_MISE;
+            }
+            assert.deepEqual(filesOf(folder), repositories[name]);
+            assert.equal(git(folder, "status", "--porcelain"), "");
+            // Nothing was taken away, so nothing says so.
+            assert.deepEqual(printed, []);
+
+            migrate(folder, release.folder, () => {});
+            assert.deepEqual(filesOf(folder), moved(name).files);
+        });
+    }
+}
+
+test("when mise cannot lock, a mise.toml with the line ends of Windows is put back byte for byte, and a repository that had no lock has none", () => {
+    const files = repositories.v4!;
+    const windows = { ...files, "mise.toml": files["mise.toml"]!.replaceAll("\n", "\r\n") };
+    const { "mise.lock": _, ...noLock } = files;
+    for (const [failure, before] of [["cannot lock", windows], ["cannot lock, and leaves half a lock", noLock]] as const) {
+        const folder = repository(before);
+        process.env.FAKE_MISE = failure;
+        try {
+            assert.throws(() => migrate(folder, release.folder, () => {}), /mise lock ended with 1/);
+        } finally {
+            delete process.env.FAKE_MISE;
+        }
+        assert.deepEqual(filesOf(folder), before);
+        assert.equal(git(folder, "status", "--porcelain"), "");
     }
 });
 
-test("the tools are locked for the platforms that the release declares: the line of mise.toml says so, and mise is asked for them", () => {
+test("the lock of Lighthouse CI stays where the repository names that tool itself", () => {
+    const files = repositories.v4!;
+    const folder = repository({ ...files, "mise.toml": files["mise.toml"]!.replace("[tools]\n", '[tools]\n"npm:@lhci/cli" = "0.15.1"\n') });
+    migrate(folder, release.folder, () => {});
+    assert.equal(filesOf(folder)[PLATFORM_LOCK], "{}\n");
+});
+
+test("the tools are locked for the platforms that the release declares: the line of mise.toml says so, and mise reads it there", () => {
     // v8 declares Linux alone. Until then every repository said Linux and macOS, and its mise.lock held both.
     const before = repositories.v5!["mise.toml"]!;
     assert.match(before, /^lockfile_platforms = \["linux-x64", "macos-arm64"\]$/m);
     const { folder, printed, files } = moved("v5");
     assert.match(files["mise.toml"]!, /^\[settings\]\nexperimental = true\nlockfile = true\nlockfile_platforms = \["linux-x64"\]$/m);
     assert.ok(printed.includes(LINUX), printed.join("\n"));
+    assert.equal(files["mise.lock"], LOCK);
     // A second run has nothing to say of it.
     committed(folder, "moved");
     const again: string[] = [];
