@@ -1,8 +1,8 @@
 // The shape of a repository: what cocreiamo/template gives it at birth and it must keep. It is defined here and
 // nowhere else, so a release of the platform can change it and every repository learns it with that release.
 // check:shape reads it. What a repository writes itself is not compared: the words of its README, its resources.yaml,
-// its tools and commands, what it gives to lifecycle.yml, its other jobs and workflows, who owns its folders, the
-// licences of the code it holds. mise.lock is part of the shape too, and check:tools keeps it.
+// its tools and commands, what it gives to lifecycle.yml, its other jobs and workflows, the licences of the code it
+// holds. mise.lock is part of the shape too, and check:tools keeps it.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -10,16 +10,13 @@ const template = "https://github.com/cocreiamo/template";
 const entryWorkflow = ".github/workflows/lifecycle.yml";
 
 /** The files that every repository has. What each must hold, if anything, is in the rules below. */
-const inEveryRepository = ["README.md", "LICENSE", ".gitignore", "REUSE.toml", "mise.toml", ".github/CODEOWNERS", entryWorkflow];
+const inEveryRepository = ["README.md", "LICENSE", ".gitignore", "REUSE.toml", "mise.toml", entryWorkflow];
 
 /** The files that a public repository has as well: how to report a vulnerability, and its measure by OpenSSF Scorecard. */
 const inPublicRepository = ["SECURITY.md", ".github/workflows/scorecard.yml"];
 
-/** The files that are the same in every repository, comments apart, each with its original in the platform. */
+/** The files that are the same in every repository, to the letter, each with its original in the platform. */
 const sameAsInPlatform = { ".github/workflows/scorecard.yml": ".github/workflows/scorecard.yml" };
-
-/** The paths whose changes govern the repository: CODEOWNERS gives each an owner. */
-const governed = ["/.github/CODEOWNERS", "/.github/workflows/"];
 
 /** What the entry workflow starts on, at least: without them nothing verifies a change or publishes it. */
 const entryEvents = ["pull_request", "push"];
@@ -115,7 +112,7 @@ export function lostShape(repository: string, platform: string, isPublic: boolea
     }
     for (const [path, original] of Object.entries(sameAsInPlatform)) {
         const copy = read(path);
-        if (copy !== undefined && said(copy).join("\n") !== said(readFileSync(join(platform, original), "utf8")).join("\n")) {
+        if (copy !== undefined && copy !== readFileSync(join(platform, original), "utf8")) {
             losses.push(`${path} is not the one of the platform: copy ${original} of cocreiamo/platform over it, at the release that this repository follows`);
         }
     }
@@ -139,12 +136,6 @@ export function lostShape(repository: string, platform: string, isPublic: boolea
         if (path !== entryWorkflow && /\.ya?ml$/.test(name) && calls(read(path) ?? "").length > 0) {
             losses.push(`${path} calls lifecycle.yml of the platform too: ${entryWorkflow} is the one entry workflow, move what it starts there`);
         }
-    }
-
-    const owners = read(".github/CODEOWNERS");
-    const owned = said(owners ?? "");
-    for (const path of owners === undefined ? [] : governed) {
-        if (!owned.some((line) => line.split(/\s+/)[0] === path && /\s\S/.test(line))) losses.push(`.github/CODEOWNERS gives ${path} no owner: add the line \`${path} @<owner>\``);
     }
 
     const reuseToml = read("REUSE.toml");

@@ -22,7 +22,6 @@ const made: Record<string, string> = {
     "REUSE.toml": `version = 1\n\n[[annotations]]\npath = "**"\nprecedence = "aggregate"\nSPDX-FileCopyrightText = "2026 Somebody"\nSPDX-License-Identifier = "LicenseRef-Ours"\n`,
     "LICENSES/LicenseRef-Ours.txt": "All rights reserved.\n",
     "mise.toml": `min_version = "2026.12.5"\ninclude = [\n${include("mise.toml")}\n]\n\n[task_config]\nincludes = [\n  "mise-tasks",\n${include("tasks")}\n]\n`,
-    ".github/CODEOWNERS": "# Who owns what governs the repository.\n/.github/CODEOWNERS @cocreiamo/founder\n/.github/workflows/ @cocreiamo/founder\n",
     ".github/workflows/lifecycle.yml": `name: lifecycle\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  lifecycle:\n${call()}\n`,
     "SECURITY.md": "# Security policy\n",
     ".github/workflows/scorecard.yml": scorecard,
@@ -65,7 +64,7 @@ test("a repository as the template makes it passes, on a computer and in a job, 
     passes({}, "public");
 });
 
-for (const path of ["README.md", "LICENSE", ".gitignore", "REUSE.toml", "mise.toml", ".github/CODEOWNERS", ".github/workflows/lifecycle.yml"]) {
+for (const path of ["README.md", "LICENSE", ".gitignore", "REUSE.toml", "mise.toml", ".github/workflows/lifecycle.yml"]) {
     test(`without ${path} it fails, and says which file to bring back`, () => {
         fails({ [path]: null }, new RegExp(`^${path.replaceAll(".", "\\.")} is missing: copy it from https://github\\.com/cocreiamo/template and adapt it$`, "m"));
     });
@@ -79,9 +78,9 @@ for (const path of ["SECURITY.md", ".github/workflows/scorecard.yml"]) {
     });
 }
 
-test("a scorecard.yml that does something else fails; one with other comments passes", () => {
+test("a scorecard.yml that is not the one of the platform to the letter fails", () => {
     fails({ ".github/workflows/scorecard.yml": scorecard.replace("publish_results: true", "publish_results: false") }, /^\.github\/workflows\/scorecard\.yml is not the one of the platform: copy \.github\/workflows\/scorecard\.yml of cocreiamo\/platform over it/m);
-    passes({ ".github/workflows/scorecard.yml": `# Ours.\n${scorecard.replace(/^# .*\n/m, "")}` });
+    fails({ ".github/workflows/scorecard.yml": `# Ours.\n${scorecard}` }, /^\.github\/workflows\/scorecard\.yml is not the one of the platform/m);
 });
 
 test("mise.toml that does not include the tools or the commands of the platform fails", () => {
@@ -133,7 +132,7 @@ test("what a repository adds of its own passes", () => {
         ".gitignore": "_site/\n",
         "resources.yaml": "version: 1\npublish:\n  site: { built-files: _site }\n",
         "mise.toml": `${miseToml}\n[tools]\nnode = "26.15.0"\n\n[tasks.build]\nrun = "npx @11ty/eleventy"\n`,
-        ".github/CODEOWNERS": "/.github/CODEOWNERS @somebody\n/.github/workflows/ @somebody @cocreiamo/founder\n/www/ @somebody-else\n",
+        ".github/CODEOWNERS": "/www/ @somebody\n",
         ".github/workflows/lifecycle.yml": `${lifecycle.replace("  push:\n", `  schedule: [{ cron: "41 3 * * *" }]\n  workflow_dispatch:\n    inputs:\n      do: { description: What to do }\n  push:\n`)}    with:\n      do: \${{ inputs.do }}\n    secrets:\n      A_SECRET: \${{ secrets.A_SECRET }}\n  another:\n    runs-on: ubuntu-24.04\n    steps: [{ run: "true" }]\n`,
         ".github/workflows/catalog.yml": `name: catalog\non: [pull_request]\njobs:\n  catalog:\n    uses: cocreiamo/platform/.github/workflows/verify.yml@${older} # v9.9.8\n`,
         "REUSE.toml": `${made["REUSE.toml"]}\n[[annotations]]\npath = ["fonts/**", "theme/**"]\nprecedence = "override"\nSPDX-FileCopyrightText = ["Somebody", "Somebody else"]\nSPDX-License-Identifier = "OFL-1.1 AND (GPL-2.0-or-later OR MIT)"\n`,
@@ -143,22 +142,17 @@ test("what a repository adds of its own passes", () => {
     }, "public");
 });
 
-test("CODEOWNERS that gives no owner to itself or to the workflows fails", () => {
-    fails({ ".github/CODEOWNERS": "/.github/CODEOWNERS @somebody\n# /.github/workflows/ @somebody\n" }, /^\.github\/CODEOWNERS gives \/\.github\/workflows\/ no owner: add the line `\/\.github\/workflows\/ @<owner>`/m);
-    fails({ ".github/CODEOWNERS": "/.github/CODEOWNERS\n/.github/workflows/ @somebody\n" }, /^\.github\/CODEOWNERS gives \/\.github\/CODEOWNERS no owner: add the line `\/\.github\/CODEOWNERS @<owner>`/m);
-});
-
 test("REUSE.toml that says nothing, or names a licence whose text is not in LICENSES/, fails", () => {
     fails({ "REUSE.toml": "version = 1\n" }, /^REUSE\.toml gives no file a licence: add an `\[\[annotations\]\]` for `path = "\*\*"`, as in https:\/\/github\.com\/cocreiamo\/template/m);
     fails({ "LICENSES/LicenseRef-Ours.txt": null }, /^REUSE\.toml names the licence LicenseRef-Ours, and LICENSES\/LicenseRef-Ours\.txt is missing: add the text of the licence there/m);
 });
 
 test("every loss is said at once, one on each line", () => {
-    const { status, output } = check({ "LICENSE": null, ".github/CODEOWNERS": null, "mise.toml": miseToml.replace(include("tasks"), include("tasks", `${older}", # v9.9.8`)) });
+    const { status, output } = check({ "LICENSE": null, ".gitignore": null, "mise.toml": miseToml.replace(include("tasks"), include("tasks", `${older}", # v9.9.8`)) });
     assert.equal(status, 1, output);
     assert.match(output, /^This repository has lost its shape:$/m);
     assert.match(output, /^LICENSE is missing/m);
-    assert.match(output, /^\.github\/CODEOWNERS is missing/m);
+    assert.match(output, /^\.gitignore is missing/m);
     assert.match(output, /^The three pins of the platform disagree/m);
 });
 

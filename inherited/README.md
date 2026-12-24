@@ -40,14 +40,13 @@ inherited command, define one with the same name. A command with logic is a Type
 - **The shape** of a repository is what `cocreiamo/template` gave it, and `check:shape` fails when it is lost, with one
   line for each loss that names the file and says what to do. [`shape.ts`](shape.ts) defines it, here and nowhere else,
   so a release can change it. Every repository has `README.md`, `LICENSE`, `.gitignore`, `REUSE.toml` with the text of
-  each licence it names in `LICENSES/`, `mise.toml`, `.github/CODEOWNERS` with an owner for itself and for the
-  workflows, and `.github/workflows/lifecycle.yml`, which starts on a pull request and on a push and is the only
-  workflow that calls `lifecycle.yml` here. The release of the platform is written in three places, the two includes
-  above and that call: each names a commit with its version beside it, and the three agree. Not on the newest
-  release: a repository may follow an older one for a while. A public repository has `SECURITY.md` and
-  `.github/workflows/scorecard.yml` too; a job knows that its repository is public, a computer does not, so there
-  the two are not asked. `scorecard.yml` is the one of this repository, comments apart. What a repository writes itself
-  is not compared.
+  each licence it names in `LICENSES/`, `mise.toml`, and `.github/workflows/lifecycle.yml`, which starts on a pull
+  request and on a push and is the only workflow that calls `lifecycle.yml` here. The release of the platform is
+  written in three places, the two includes above and that call: each names a commit with its version beside it, and
+  the three agree. Not on the newest release: a repository may follow an older one for a while. A public repository
+  has `SECURITY.md` and `.github/workflows/scorecard.yml` too; a job knows that its repository is public, a computer
+  does not, so there the two are not asked. `scorecard.yml` is the one of this repository, to the letter. What a
+  repository writes itself is not compared.
 - **Tools** are locked in `mise.lock`, its own and those inherited from here: each version with the address and the
   checksum of its download, for Linux and macOS, so a download that changes no longer installs. `mise lock` writes it
   (commit `.mise/locks` with it), and `check:tools` fails when it is missing or behind `mise.toml`.
