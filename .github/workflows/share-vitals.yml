@@ -49,7 +49,7 @@ jobs:
         with:
           install_args: node
           cache: false
-      - run: mise run setup
+      - run: mise run update
       # Asked last: nothing is installed while the token exists.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:

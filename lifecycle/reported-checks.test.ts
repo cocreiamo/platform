@@ -7,7 +7,7 @@
 // The same holds on main. There the merge queue has verified the tree already, so the job has nothing to do, or only
 // a build: it is skipped by a word that Read gives, `nothing`, and never by not calling verify.yml.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { jobsFor } from "./lifecycle.ts";
 
@@ -139,4 +139,17 @@ test("no job that runs code of the project can start another job, or tell one wh
     for (const output of lifecycle.matchAll(/\$\{\{ *needs\.([a-z-]+)\.(outputs|result)/g)) assert.equal(output[1], "read", output[0]);
     // The action that reads inside a job gives the licences, and nothing that names a job.
     assert.deepEqual([...readFileSync(new URL("./action.yml", import.meta.url), "utf8").matchAll(/\n  ([a-z-]+):\n    description: .*\n    value:/g)].map((found) => found[1]), ["also-allow-licenses"]);
+});
+
+// `mise run setup` is for a person: beside the packages it writes two git hooks, and no job commits or pushes.
+test("no job prepares a clone as a person does: a job installs the packages, and no git hook", () => {
+    for (const file of readdirSync(new URL("../.github/workflows/", import.meta.url))) {
+        assert.ok(!workflow(file).includes("mise run setup"), `${file} runs \`mise run setup\`: a job runs \`mise run update\``);
+    }
+});
+
+// The provider is some 200 MB, and each component asks for the same one.
+test("the components of one run share the provider that the first downloaded", () => {
+    const provide = readFileSync(new URL("../provide/provide.ts", import.meta.url), "utf8");
+    assert.match(provide, /TF_PLUGIN_CACHE_DIR: mkdtempSync\(/);
 });

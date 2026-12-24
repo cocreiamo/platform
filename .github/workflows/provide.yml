@@ -100,7 +100,7 @@ jobs:
         with:
           install_args: node
           cache: false
-      - run: mise run setup
+      - run: mise run update
       - run: mise install --cd provide
       # GitHub gives the access to the artifacts, where the reviewed plan is, to actions only: this hands it to Atmos.
       # Not at night: that plan has no reviewer, and must not be kept as if it had one.
@@ -152,7 +152,7 @@ jobs:
         with:
           install_args: node rclone
           cache: false
-      - run: mise run setup
+      - run: mise run update
       # Asked last: nothing is installed while the credential exists. The broker refuses it outside main.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
         with:

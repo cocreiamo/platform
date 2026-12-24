@@ -82,7 +82,8 @@ export function jobsFor(event: Event, resources: string): Jobs {
 
     return {
         verify,
-        "built-files": JSON.stringify(verify === "all" || verify === "build" ? built : {}),
+        // Kept only where a job publishes them. A branch and the pull request of the queue build them to verify, and no more.
+        "built-files": JSON.stringify(publish ? built : {}),
         "also-allow-licenses": verify === "all" ? (declared.verify?.["also-allow-licenses"] ?? []).join(", ") : "",
         release: yes(tag),
         // A plan is made and applied only for a change of the declaration: main applies the plan that the pull request

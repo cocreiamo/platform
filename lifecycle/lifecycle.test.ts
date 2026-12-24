@@ -25,7 +25,7 @@ test("a repository that declares nothing is verified by the queue, not again on 
 
 test("the pull request of the queue verifies, and plans and publishes nothing", () => {
     for (const changed of [["resources.yaml"], [".github/workflows/lifecycle.yml"], ["src/index.html"]]) {
-        assert.deepEqual(jobsFor(ofTheQueue({ changed }), SITE), { ...NOTHING, verify: "all", "built-files": '{"site":"_site"}' }, changed[0]);
+        assert.deepEqual(jobsFor(ofTheQueue({ changed }), SITE), { ...NOTHING, verify: "all" }, changed[0]);
     }
     assert.equal(jobsFor(ofTheQueue(), WORDPRESS)["also-allow-licenses"], "GPL-2.0-or-later");
 });
@@ -72,6 +72,12 @@ test("what reached main without the merge queue is verified there, whole", () =>
     assert.equal(jobsFor(on({ actor: PERSON }), WORDPRESS)["built-files"], '{"wordpress-theme":"_theme"}');
     // A branch that is not main is no business of the queue.
     assert.equal(jobsFor(on({ ref: "refs/heads/other" }), SITE).verify, "all");
+});
+
+test("the built files are kept only where a job publishes them: on main", () => {
+    assert.equal(jobsFor(on({ ref: "refs/heads/other" }), SITE)["built-files"], "{}", "a branch is verified, and publishes nothing");
+    assert.equal(jobsFor(ofTheQueue(), SITE)["built-files"], "{}");
+    assert.equal(jobsFor(on({}), SITE)["built-files"], '{"site":"_site"}');
 });
 
 test("whatever is published from built files, the job that builds them runs first", () => {

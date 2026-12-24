@@ -46,7 +46,7 @@ jobs:
         with:
           install_args: node
           cache: false
-      - run: mise run setup
+      - run: mise run update
       - id: worker
         env:
           DOMAIN: ${{ inputs.domain }}

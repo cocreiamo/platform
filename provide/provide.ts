@@ -2,7 +2,8 @@
 // With neither a pull request nor a change to apply, it only looks whether somebody changed something by hand: look.ts.
 // On main it applies the plan that the pull request showed; run again after that, it says so and changes nothing.
 // A plan that would destroy something needs a word in resources.yaml, on the pull request and again on main: destroys.ts.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { required } from "../lib/inputs.ts";
@@ -37,6 +38,10 @@ await task(async () => {
             AWS_SECRET_ACCESS_KEY: storage.CLOUDFLARE_R2_SECRET_ACCESS_KEY,
             AWS_SESSION_TOKEN: storage.CLOUDFLARE_R2_SESSION_TOKEN,
             AWS_ENDPOINT_URL_S3: storage.CLOUDFLARE_R2_ENDPOINT,
+            // Every component asks for the same provider, some 200 MB: the first downloads it here and the others
+            // use it. OpenTofu checks it against the .terraform.lock.hcl of each component all the same. The folder
+            // ends with the job: nothing is kept between runs.
+            TF_PLUGIN_CACHE_DIR: mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), "tofu-plugins-")),
         },
     };
     // What each state holds is read first, and told to its component: a record that the state of this repository holds
