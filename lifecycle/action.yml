@@ -1,0 +1,37 @@
+name: Read the lifecycle
+description: >-
+  Reads the event and the resources.yaml of a project, checks that the file is right, and gives what the job it is
+  in needs of it. A project does not call it: verify.yml does, on a pull request, where lifecycle.yml starts no job
+  to read. It runs the one file of lifecycle/bundled, on the Node of the platform, with no package installed.
+# What this gives stays in the job that asks. Which job gets a credential is decided by the job Read of
+# lifecycle.yml alone, which runs no code of the project.
+inputs:
+  project:
+    description: >-
+      The folder of the project: its resources.yaml, when it has one, and its last commit with the one before, to
+      see what changed
+    default: ${{ github.workspace }}
+outputs:
+  also-allow-licenses:
+    description: The SPDX licences that the project takes beyond the list of Dependency review, comma-separated
+    value: ${{ steps.read.outputs.also-allow-licenses }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PLATFORM: ${{ github.action_path }}/..
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
+      run: mise install --cd "$PLATFORM" node
+    - id: read
+      shell: bash
+      env:
+        PLATFORM: ${{ github.action_path }}/..
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
+        MISE_TASK_RUN_AUTO_INSTALL: "false"
+        PROJECT: ${{ inputs.project }}
+        EVENT: ${{ github.event_name }}
+        REF: ${{ github.ref }}
+        ACTOR: ${{ github.actor }}
+        HEAD_REF: ${{ github.head_ref }}
+      run: mise run --cd "$PLATFORM" lifecycle:read

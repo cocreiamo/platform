@@ -27,7 +27,9 @@ const NOT_OF_AN_AUTHOR = "github.event_name != 'pull_request' || startsWith(gith
 // so that a plan is made there when the change touches what is provided, and only then.
 test("on the pull request of an author one job always runs, Read, and it holds nothing of the project but resources.yaml", () => {
     const read = job(workflow("lifecycle.yml"), "read");
-    assert.ok(!/\n    if:/.test(read), "Read runs for every event");
+    assert.ok(read.includes("    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'trunk-merge/')\n"), "Read runs for every event but the pull request of the queue");
+    // It installs nothing of the platform either: its command is one file.
+    assert.deepEqual([...read.matchAll(/\n +(?:- )?run: (.*)/g)].map((found) => found[1]), ["mise run lifecycle:read"]);
     assert.ok(!/\n    needs:/.test(read));
     assert.ok(read.includes("    permissions:\n      contents: read\n    outputs:"), "Read holds no credential: it reads, and nothing more");
     const checkouts = read.split("- uses: actions/checkout@").slice(1);
@@ -44,9 +46,9 @@ test("every other job of lifecycle.yml waits for Read, and is told what to do by
     for (const name of names) assert.match(job(text, name), /\n    needs: (read|\[read, verify\])\n/, name);
 });
 
-test("provide.yml is called whenever Read ended well, so that its check is reported on every pull request", () => {
+test("provide.yml is called whenever Read ended well or was skipped, so that its check is reported on every pull request", () => {
     const provide = job(workflow("lifecycle.yml"), "provide");
-    assert.ok(provide.includes("    if: always() && needs.read.result == 'success'\n"), provide);
+    assert.ok(provide.includes("    if: always() && (needs.read.result == 'skipped' || needs.read.result == 'success')\n"), provide);
     assert.ok(provide.includes("      provide: ${{ needs.read.outputs.provide == 'true' }}\n"));
     const inner = job(workflow("provide.yml"), "provide");
     assert.ok(inner.includes("    name: Provide\n"), "the rules of a repository can ask for `lifecycle / provide / Provide`");
@@ -107,4 +109,34 @@ test("only what reads the built files waits for the build", () => {
     for (const name of ["release", "provide", "publish-tag-manager", "back-up", "restore"]) assert.ok(job(text, name).includes("    needs: read\n"), name);
     // And the plan, which a person reads, never waits for a job that runs code of the project.
     assert.ok(!job(text, "provide").includes("verify"));
+});
+
+// On the pull request of the queue nothing gets a credential, so no job is spent on reading: Verify is the one job
+// of a private repository there.
+test("on the pull request of the queue Read is skipped, and Verify reads resources.yaml itself, as a step", () => {
+    const text = workflow("lifecycle.yml");
+    // Every job but verify and provide waits for Read without `always()`: with Read skipped, they are skipped.
+    for (const name of ["release", "publish", "publish-tag-manager", "back-up", "restore"]) assert.ok(!job(text, name).includes("always()"), name);
+    const verify = job(workflow("verify.yml"), "verify");
+    assert.ok(verify.includes("      - if: github.event_name == 'pull_request'\n        uses: $/lifecycle\n"), "a resources.yaml that is wrong stops the change in the required job");
+    const dependencies = job(workflow("verify.yml"), "dependencies");
+    assert.ok(dependencies.includes("      - id: read\n        uses: $/lifecycle\n"));
+    assert.ok(dependencies.includes("sparse-checkout: resources.yaml\n") && dependencies.includes("fetch-depth: 2\n"), "of the project it holds resources.yaml alone, with the commit before to see what changed");
+    assert.ok(dependencies.includes("steps.read.outputs.also-allow-licenses"));
+});
+
+// The property that lets Read be a step there: what decides which job gets a credential never comes from a job that
+// ran code of the project.
+test("no job that runs code of the project can start another job, or tell one what to do", () => {
+    const verify = workflow("verify.yml");
+    assert.ok(!/\n {4}outputs:/.test(verify.slice(0, verify.indexOf("\njobs:\n"))), "verify.yml gives nothing to its caller");
+    // Languages names the languages for CodeQL, and runs no code of the project: it lists the files that git tracks.
+    for (const name of ["verify", "codeql", "dependencies"]) assert.ok(!job(verify, name).includes("    outputs:\n"), `${name} gives something to another job`);
+    assert.ok(!job(verify, "languages").includes("mise run"), "Languages runs a command of the project");
+    assert.deepEqual([...verify.matchAll(/\n    needs: (.*)/g)].map((found) => found[1]), ["languages"], "CodeQL waits for the list of languages, which runs no code of the project");
+    const lifecycle = workflow("lifecycle.yml");
+    assert.ok(!lifecycle.includes("needs.verify."), "no job of lifecycle.yml reads what Verify says");
+    for (const output of lifecycle.matchAll(/\$\{\{ *needs\.([a-z-]+)\.(outputs|result)/g)) assert.equal(output[1], "read", output[0]);
+    // The action that reads inside a job gives the licences, and nothing that names a job.
+    assert.deepEqual([...readFileSync(new URL("./action.yml", import.meta.url), "utf8").matchAll(/\n  ([a-z-]+):\n    description: .*\n    value:/g)].map((found) => found[1]), ["also-allow-licenses"]);
 });

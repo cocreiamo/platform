@@ -21,6 +21,11 @@
 # high or critical severity, or under a licence outside the list below: ours is all rights reserved, so we take the code
 # of others only under a licence that asks for no more than its notice. It reads the dependency graph of GitHub, and
 # needs no permission beyond contents: read. A private repository has no dependency review here, so the job is skipped.
+#
+# On the pull request of the merge queue lifecycle.yml starts no job that reads resources.yaml: nothing there gets a
+# credential. The jobs here that need the file read it themselves, as a step: lifecycle/action.yml. The job that
+# runs the code of the project has no output, and this workflow gives none to its caller: what such a job says
+# starts no other job.
 name: Verify
 
 on:
@@ -38,12 +43,6 @@ on:
           publishes to the folder: {"site":"_site"}. They are kept together as the artifact 'built', each under its name
         type: string
         default: "{}"
-      also-allow-licenses:
-        description: >-
-          SPDX licences that this project may take beyond the list of Dependency review, comma-separated, each only by a
-          decision recorded in the README of the project, such as GPL-2.0-or-later for a theme built on a GPL theme
-        type: string
-        default: ""
 
 permissions: {}
 
@@ -64,6 +63,9 @@ jobs:
           fetch-depth: 0 # some checks read every commit
           persist-credentials: false
       - uses: $/.github/actions/mise
+      # No job read resources.yaml before this one on a pull request: a file that is wrong stops the change here.
+      - if: github.event_name == 'pull_request'
+        uses: $/lifecycle
       # A pull request from a fork gets no identity, hence no cache. Without the cache the build is slower, not broken.
       - if: github.event.pull_request.head.repo.fork != true
         continue-on-error: true
@@ -142,7 +144,20 @@ jobs:
     permissions:
       contents: read
     steps:
-      # It compares the dependency graph of the base and of the head through the API: no checkout.
+      # It compares the dependency graph of the base and of the head through the API. Of the project only
+      # resources.yaml is written to the disk, for the licences that it takes beyond the list below, each only by a
+      # decision recorded in its README, such as GPL-2.0-or-later for a theme built on a GPL theme.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          sparse-checkout: resources.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: $/.github/actions/mise
+        with:
+          install: false
+      - id: read
+        uses: $/lifecycle
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
@@ -152,4 +167,4 @@ jobs:
           # stays in the files of the library. No GPL, LGPL or AGPL: they would ask our code to take their licence.
           allow-licenses: >-
             0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, BSL-1.0, CC-BY-3.0, CC-BY-4.0, CC0-1.0, ISC,
-            MIT, MIT-0, MPL-2.0, OFL-1.1, Python-2.0, Unicode-3.0, Unicode-DFS-2016, Unlicense, Zlib${{ inputs.also-allow-licenses != '' && format(', {0}', inputs.also-allow-licenses) || '' }}
+            MIT, MIT-0, MPL-2.0, OFL-1.1, Python-2.0, Unicode-3.0, Unicode-DFS-2016, Unlicense, Zlib${{ steps.read.outputs.also-allow-licenses != '' && format(', {0}', steps.read.outputs.also-allow-licenses) || '' }}

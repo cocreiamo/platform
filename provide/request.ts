@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { parseDocument } from "yaml";
 import { Failure } from "../lib/task.ts";
+// Imported, not read from the disk when the code runs: lifecycle/bundle.ts puts it in the one file that Read runs.
+import schema from "./resources.schema.json" with { type: "json" };
 
 /**
  * The repository that asks, as GitHub gives it to the job. Its number is the repository: it names the state, and
@@ -18,7 +18,6 @@ export interface Project {
 /** For each component, the ids of what its state holds: see `heldIn` of state.ts. */
 export type Held = Readonly<Record<string, readonly string[]>>;
 
-const schema = JSON.parse(readFileSync(join(import.meta.dirname, "resources.schema.json"), "utf8")) as object;
 const matches = new Ajv2020({ allErrors: true }).compile(schema);
 
 /** Every text in the values: Atmos runs what starts with "!" and fills what is between braces, also inside a text. */

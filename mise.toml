@@ -121,9 +121,14 @@ run = "node provide/move-state.ts"
 description = "Let the readers of each client see the vitals of its own sites, and the operators every site"
 run = "node services/vitals/share-with-clients.ts"
 
+# The one file of lifecycle:bundle, so that the job needs no package installed.
 [tasks."lifecycle:read"]
 description = "Tell the jobs of lifecycle.yml which of them run, from the event and the resources.yaml of the repository"
-run = "node lifecycle/read.ts"
+run = "node lifecycle/bundled/read.js"
+
+[tasks."lifecycle:bundle"]
+description = "Write lifecycle/bundled/read.js again, after a change to lifecycle/read.ts or to what it imports"
+run = "node lifecycle/bundle.ts"
 
 [tasks."verify:keep-built-files"]
 description = "Put the built folders of a project in one place, for the artifact that publish.yml reads"

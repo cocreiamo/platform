@@ -149,7 +149,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   block; when a step fails, the others are stopped and its block is the last one. `mise run check` is as it was:
   every check, before a push. [`ci.ts`](ci.ts) holds the order.
 - **A change is verified once** before it reaches main: when it is sent to the merge queue, on the pull request that
-  the queue opens from `trunk-merge/*`, on top of what is ahead of it. The pull request of the author is not verified:
+  the queue opens from `trunk-merge/*`, on top of what is ahead of it. In a private repository that is one job,
+  Verify. The pull request of the author is not verified:
   `mise run check` ran before the push, and `mise run ci` is there for the rest. One small job runs there, Read, which
   runs no code of the project: when the change touches `resources.yaml` or the release of the platform, it starts
   the plan, shown as a comment on that pull request for a person to read before asking for the merge. It is the same

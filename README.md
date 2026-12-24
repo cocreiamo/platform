@@ -25,7 +25,8 @@ our own projects: nothing here is promised to others.
 | copies the code of others, or is a fork | `update-copies.yml`, `update-forks.yml`, which run here |
 | releases only what was tested | `promote.yml` |
 
-`lifecycle.yml` reads the event and `resources.yaml`, and starts the workflow of each verb that they ask for:
+`lifecycle.yml` reads the event and `resources.yaml`, in a job of its own that runs no code of the project, and starts
+the workflow of each verb that they ask for:
 `verify.yml`, `release.yml`, `provide.yml`, `publish.yml`, `publish-tag-manager.yml`, `back-up.yml`, `restore.yml`.
 The others publish the services that all the projects share (`publish-vitals.yml`, `publish-status.yml`,
 `publish-build-cache.yml`, `publish-github-credential-broker.yml`) and say who may see the vitals of which site
@@ -115,6 +116,10 @@ version: the domain points to another Worker, a cache stands in front of it, or 
   version of this repository.
 - This repository inherits the commands of `inherited/` like the others, from here instead of from a release. Its
   workflows are what it gives to the projects: [`.github/own-workflows`](.github/own-workflows) names each with its reason.
+- One file here is written by a command and never by hand: [`lifecycle/bundled/read.js`](lifecycle/bundled/read.js),
+  which is `lifecycle/read.ts` with what it imports, the two packages included. The job Read runs for every event of
+  every repository, and with one file it installs no package. After a change to `read.ts` or to what it imports,
+  `mise run lifecycle:bundle` writes it again, and a test fails until it is committed.
 
 ## Working here
 

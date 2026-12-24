@@ -144,6 +144,7 @@ test("a file that is wrong stops everything, and says where", () => {
 
 test("lifecycle.yml hands every answer to the jobs that follow", () => {
     const workflow = readFileSync(new URL("../.github/workflows/lifecycle.yml", import.meta.url), "utf8");
-    for (const name of Object.keys(NOTHING)) assert.ok(workflow.includes(`      ${name}: \${{ steps.read.outputs.${name} }}\n`), `the job read has no output ${name}`);
+    // But the licences: they are for Dependency review, which reads them itself, on the pull request of the queue.
+    for (const name of Object.keys(NOTHING).filter((name) => name !== "also-allow-licenses")) assert.ok(workflow.includes(`      ${name}: \${{ steps.read.outputs.${name} }}\n`), `the job read has no output ${name}`);
     assert.ok(workflow.includes("      site-address: ${{ needs.read.outputs.publish-site-address }}\n"), "publish.yml is not told the address of the site");
 });

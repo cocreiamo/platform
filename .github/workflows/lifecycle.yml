@@ -65,6 +65,11 @@ jobs:
     # the only one that does every time: it checks out resources.yaml and no other file of the project, runs no code
     # of the project, and says whether the change touches what is provided. If it does, the plan is made there, where
     # a person reads it before asking for the merge. Every job below needs this one.
+    #
+    # It does not run on the pull request of the queue. Nothing there gets a credential, so nothing there needs a job
+    # that only reads: Verify is the one job, and reads resources.yaml itself, as a step (lifecycle/action.yml).
+    # What decides which job gets a credential comes from this job alone, never from one that ran code of the project.
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'trunk-merge/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -72,7 +77,6 @@ jobs:
     outputs:
       verify: ${{ steps.read.outputs.verify }}
       built-files: ${{ steps.read.outputs.built-files }}
-      also-allow-licenses: ${{ steps.read.outputs.also-allow-licenses }}
       release: ${{ steps.read.outputs.release }}
       provide: ${{ steps.read.outputs.provide }}
       publish-site: ${{ steps.read.outputs.publish-site }}
@@ -105,7 +109,7 @@ jobs:
         with:
           install_args: node
           cache: false
-      - run: mise run setup
+      # No package is installed: the command is one file, lifecycle/bundled/read.js.
       - id: read
         env:
           PROJECT: ${{ github.workspace }}/request
@@ -123,7 +127,8 @@ jobs:
     needs: read
     # It is called also where nothing is to verify: on the pull request of an author, and on main, where the merge
     # queue verified that very tree. There Read answers `nothing`, verify.yml skips its job, and the check that the
-    # rules of the repository ask for is reported as skipped, not left missing.
+    # rules of the repository ask for is reported as skipped, not left missing. On the pull request of the queue Read
+    # is skipped, and verify.yml verifies everything.
     if: always() && (needs.read.result == 'skipped' || needs.read.outputs.verify != '')
     permissions:
       contents: read
@@ -133,7 +138,6 @@ jobs:
     with:
       run: ${{ needs.read.outputs.verify || 'all' }}
       built-files: ${{ needs.read.outputs.built-files || '{}' }}
-      also-allow-licenses: ${{ needs.read.outputs.also-allow-licenses }}
 
   release:
     needs: read
@@ -144,12 +148,12 @@ jobs:
       attestations: write
     uses: $/.github/workflows/release.yml
 
-  # Called whenever Read ended well, also with nothing to provide: provide.yml then skips its job, and the check
-  # `lifecycle / provide / Provide` is reported as skipped. The rules of a repository can so ask for it on every pull
-  # request: a plan that failed, or that was never made because Read failed, keeps the change out of main.
+  # Called whenever Read ended well or was skipped, also with nothing to provide: provide.yml then skips its job, and
+  # the check `lifecycle / provide / Provide` is reported as skipped. The rules of a repository can so ask for it on
+  # every pull request: a plan that failed, or that was never made because Read failed, keeps the change out of main.
   provide:
     needs: read
-    if: always() && needs.read.result == 'success'
+    if: always() && (needs.read.result == 'skipped' || needs.read.result == 'success')
     permissions:
       contents: read
       id-token: write

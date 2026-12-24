@@ -13,3 +13,17 @@ path = "services/status/upstream/**"
 precedence = "override"
 SPDX-FileCopyrightText = "lyc8503 and the contributors of UptimeFlare"
 SPDX-License-Identifier = "Apache-2.0"
+
+# The one file that Read runs: our code, with the packages that lifecycle/bundle.ts names inside it. Theirs:
+# ajv, fast-deep-equal and json-schema-traverse (MIT), fast-uri (BSD-3-Clause), yaml (ISC). bundle.test.ts keeps this list true.
+[[annotations]]
+path = "lifecycle/bundled/read.js"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2026 Cocreiamo di Bilotta Francesco",
+  "2015-2021 Evgeny Poberezkin (ajv)",
+  "2017 Evgeny Poberezkin (fast-deep-equal, json-schema-traverse)",
+  "2011-2021 Gary Court, 2021-present The Fastify team (fast-uri)",
+  "Eemeli Aro <eemeli@gmail.com> (yaml)",
+]
+SPDX-License-Identifier = "LicenseRef-Cocreiamo AND MIT AND BSD-3-Clause AND ISC"
