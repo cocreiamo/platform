@@ -1,0 +1,17 @@
+# The three archives that pins.yml names: where each comes from, and where its one program goes.
+runner_node_archives:
+  - name: garm-{{ runner_node_garm_version }}.tgz
+    url: https://github.com/cloudbase/garm/releases/download/{{ runner_node_garm_version }}/garm-linux-amd64.tgz
+    sha256: "{{ runner_node_garm_sha256 }}"
+    to: /usr/local/bin
+    program: garm
+  - name: garm-cli-{{ runner_node_garm_version }}.tgz
+    url: https://github.com/cloudbase/garm/releases/download/{{ runner_node_garm_version }}/garm-cli-linux-amd64.tgz
+    sha256: "{{ runner_node_garm_cli_sha256 }}"
+    to: /usr/local/bin
+    program: garm-cli
+  - name: garm-provider-incus-{{ runner_node_provider_version }}.tgz
+    url: https://github.com/cloudbase/garm-provider-incus/releases/download/{{ runner_node_provider_version }}/garm-provider-incus-linux-amd64.tgz
+    sha256: "{{ runner_node_provider_sha256 }}"
+    to: /opt/garm/providers.d
+    program: garm-provider-incus

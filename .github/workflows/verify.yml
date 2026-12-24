@@ -52,7 +52,7 @@ jobs:
   verify:
     name: Verify
     if: inputs.run != 'nothing' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/'))
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -93,7 +93,7 @@ jobs:
   languages:
     name: Languages
     if: ${{ !github.event.repository.private && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -139,7 +139,7 @@ jobs:
   dependencies:
     name: Dependency review
     if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'trunk-merge/') && !github.event.repository.private }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read

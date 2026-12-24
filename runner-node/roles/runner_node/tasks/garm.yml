@@ -1,0 +1,155 @@
+# GARM as its own quickstart installs it (doc/quickstart-systemd.md): a system user, the programs in /usr/local/bin,
+# the provider in /opt/garm/providers.d, the configuration and the database in /etc/garm. The user is in the group
+# of Incus: whoever takes GARM takes the node. README.md says so under "What is not protected".
+- name: Make the user of GARM
+  ansible.builtin.user:
+    name: garm
+    system: true
+    shell: /usr/bin/false
+    create_home: false
+    groups: [incus-admin]
+    append: true
+  notify: Restart GARM
+
+- name: Make the folders of GARM
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /etc/garm, owner: garm, mode: "0750" }
+    - { path: /opt/garm/providers.d, owner: root, mode: "0755" }
+    - { path: /var/cache/runner-node, owner: root, mode: "0755" }
+  register: runner_node_garm_folders
+
+# In a dry run on a new machine there is no folder to download to, and then nothing to unpack: the two tasks are
+# skipped there, and the dry run says so by showing the folders as new.
+- name: Download the pinned archives, each with its checksum
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: /var/cache/runner-node/{{ item.name }}
+    checksum: "sha256:{{ item.sha256 }}"
+    mode: "0644"
+  loop: "{{ runner_node_archives }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: runner_node_downloads
+  when: not (ansible_check_mode and runner_node_garm_folders is changed)
+
+- name: Install the programs from the archives
+  ansible.builtin.unarchive:
+    src: /var/cache/runner-node/{{ item.name }}
+    dest: "{{ item.to }}"
+    remote_src: true
+    include: ["{{ item.program }}"]
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ runner_node_archives }}"
+  loop_control:
+    label: "{{ item.program }}"
+  when: not (ansible_check_mode and (runner_node_downloads is changed or runner_node_downloads is skipped))
+  notify: Restart GARM
+
+- name: Write the configuration of GARM
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: /etc/garm/config.toml
+    owner: root
+    group: garm
+    mode: "0640"
+  no_log: true
+  notify: Restart GARM
+
+- name: Write the configuration of the provider
+  ansible.builtin.template:
+    src: garm-provider-incus.toml.j2
+    dest: /etc/garm/garm-provider-incus.toml
+    owner: root
+    group: garm
+    mode: "0640"
+  notify: Restart GARM
+
+- name: Write the unit of GARM
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/garm.service
+    content: |
+      # GARM's own unit (contrib/garm.service), which starts after Incus: GARM listens on the bridge of the jobs.
+      [Unit]
+      Description=GitHub Actions Runner Manager (garm)
+      After=multi-user.target incus.service
+      Wants=incus.service
+
+      [Service]
+      Type=simple
+      ExecStart=/usr/local/bin/garm --config /etc/garm/config.toml
+      ExecReload=/bin/kill -HUP $MAINPID
+      Restart=always
+      RestartSec=5s
+      User=garm
+
+      [Install]
+      WantedBy=multi-user.target
+    mode: "0644"
+  register: runner_node_garm_unit
+  notify: Restart GARM
+
+- name: Start GARM now and at every start
+  ansible.builtin.systemd_service:
+    name: garm.service
+    state: started
+    enabled: true
+    daemon_reload: true
+  when: not (ansible_check_mode and runner_node_garm_unit is changed)
+
+- name: Restart GARM now if anything of it changed
+  ansible.builtin.meta: flush_handlers
+
+# 409 is GARM's answer before its first admin exists; 401 after. Anything else is not GARM, or not ready.
+- name: Ask GARM whether it has its admin
+  ansible.builtin.uri:
+    url: http://{{ runner_node_bridge_address }}:{{ runner_node_garm_port }}/api/v1/controller-info
+    status_code: [401, 409]
+  register: runner_node_garm_answer
+  until: runner_node_garm_answer.status in [401, 409]
+  retries: 20
+  delay: 3
+  check_mode: false
+  when: not (ansible_check_mode and runner_node_garm_unit is changed)
+
+- name: Give GARM its admin and its addresses, the first time
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/garm-cli
+      - init
+      - --name=node
+      - --url=http://{{ runner_node_bridge_address }}:{{ runner_node_garm_port }}
+      - --username=admin
+      - --email=admin@node.invalid
+      - --password-file={{ runner_node_secrets_dir }}/admin-password
+  environment:
+    HOME: /root
+  when: runner_node_garm_answer.status | default(409) == 409
+  changed_when: true
+
+- name: Look for the sign-in of root to GARM
+  ansible.builtin.stat:
+    path: /root/.local/share/garm-cli/config.toml
+  register: runner_node_garm_profile
+
+- name: Sign root in to GARM, when it is the admin of another day
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/garm-cli
+      - profile
+      - add
+      - --name=node
+      - --url=http://{{ runner_node_bridge_address }}:{{ runner_node_garm_port }}
+      - --username=admin
+      - --password-file={{ runner_node_secrets_dir }}/admin-password
+  environment:
+    HOME: /root
+  when: runner_node_garm_answer.status | default(409) == 401 and not runner_node_garm_profile.stat.exists
+  changed_when: true

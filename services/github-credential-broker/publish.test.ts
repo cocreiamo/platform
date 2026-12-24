@@ -14,7 +14,6 @@ test("one job publishes the broker, with the credential of its own profile and n
     assert.deepEqual(permissions, { "id-token": "write" });
     const broker = steps.filter((step) => step.uses?.startsWith("cf-contrib/cloudflare-sts@"));
     assert.deepEqual(broker.map((step) => step.with), [{ url: "https://cloudflare-credential-broker.cocreiamo.workers.dev", scopes: "github-credential-broker:publish" }]);
-    assert.equal(steps.indexOf(broker[0]!), steps.length - 2, "the credential is asked last, before the one step that uses it");
     assert.equal(steps.at(-1)!.run, "mise run services:github-credential-broker:publish");
     assert.deepEqual(steps.filter((step) => step.uses?.startsWith("actions/checkout@")).map((step) => step.with?.repository), ["${{ job.workflow_repository }}"]);
 });

@@ -1,9 +1,37 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "The one exception of this repository: the copy of UptimeFlare is theirs, and changes only when Copybara copies another commit (copy.bara.sky). A list here replaces the inherited one, so that one is repeated.",
+  "description": "The exceptions of this repository. The copy of UptimeFlare is theirs, and changes only when Copybara copies another commit (copy.bara.sky): a list here replaces the inherited one, so that one is repeated. And ask-claims.yml calls a workflow by a tag on purpose, to ask GitHub what it says of such a call: there Renovate moves the tag and does not write a commit in its place. And runner-node/pins.yml names two programs beside the checksums of their archives: Renovate proposes the version, a person writes the checksums in the same pull request (runner-node/README.md, \"Upgrade\"), so that one never merges by itself.",
   "ignorePaths": [
     "**/node_modules/**",
     "**/vendor/**",
     "services/status/upstream/**"
+  ],
+  "packageRules": [
+    {
+      "description": "The call by a tag in ask-claims.yml stays a tag",
+      "matchFileNames": [
+        ".github/workflows/ask-claims.yml"
+      ],
+      "pinDigests": false
+    },
+    {
+      "description": "A version in runner-node/pins.yml is wrong until a person has written the checksums of its archives beside it",
+      "matchFileNames": [
+        "runner-node/pins.yml"
+      ],
+      "automerge": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The programs that a runner node downloads: a comment names where the releases are, the line after it holds the version",
+      "managerFilePatterns": [
+        "/^runner-node/pins\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n\\w+_version: (?<currentValue>\\S+)"
+      ]
+    }
   ]
 }

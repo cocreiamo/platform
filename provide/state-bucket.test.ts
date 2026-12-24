@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,6 +8,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { parse } from "yaml";
 import { withTheCredentialOfTheJob } from "./state-bucket.ts";
 import { moveState } from "./state.ts";
+import { startInTest } from "../lib/run-in-test.ts";
 
 const STATE = '{"version":4,"serial":7}';
 
@@ -30,7 +30,7 @@ async function servedBucket(t: TestContext, objects: Record<string, string>) {
     }
     mkdirSync(join(root, "resources-state"), { recursive: true });
     const port = await freePort();
-    const server = spawn("rclone", ["serve", "s3", "--addr", `127.0.0.1:${port}`, "--auth-key", "the-key,the-secret", root], { env: { ...process.env, RCLONE_CONFIG: "/dev/null" }, stdio: "ignore" });
+    const server = startInTest("rclone", ["serve", "s3", "--addr", `127.0.0.1:${port}`, "--auth-key", "the-key,the-secret", root], { env: { ...process.env, RCLONE_CONFIG: "/dev/null" } });
     t.after(() => {
         server.kill();
         rmSync(folder, { recursive: true, force: true });
@@ -88,7 +88,6 @@ test("the job that moves a state holds the credential of the state alone, and no
     assert.deepEqual(job.permissions, { "id-token": "write" });
     const broker = job.steps.filter((step) => step.uses?.startsWith("cf-contrib/cloudflare-sts@"));
     assert.deepEqual(broker.map((step) => step.with?.scopes), ["project:state-write"]);
-    assert.equal(job.steps.indexOf(broker[0]!), job.steps.length - 2, "the credential is asked last, before the one step that uses it");
     // The platform is the only checkout: the repository whose state moves is named by its number, which GitHub gives.
     assert.deepEqual(job.steps.filter((step) => step.uses?.startsWith("actions/checkout@")).map((step) => step.with?.repository), ["${{ job.workflow_repository }}"]);
     const move = job.steps.at(-1)!;

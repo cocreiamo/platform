@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { notHermetic } from "./hermetic.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const commit = "1".repeat(40);
 const digest = `sha256:${"a".repeat(64)}`;
@@ -22,7 +22,7 @@ function said(files: Record<string, string>): string[] {
         mkdirSync(dirname(join(folder, path)), { recursive: true });
         writeFileSync(join(folder, path), text);
     }
-    spawnSync("git", ["init", "--quiet"], { cwd: folder });
+    runInTest("git", ["init", "--quiet"], { cwd: folder });
     const losses = notHermetic(folder);
     rmSync(folder, { recursive: true });
     return losses;
