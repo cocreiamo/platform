@@ -8,6 +8,8 @@ permissions: {}
 
 jobs:
   verify:
+    # Once for each change, as in lifecycle.yml: on the pull request of the merge queue, not on the author's.
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
     permissions:
       contents: read
       id-token: write
@@ -16,6 +18,8 @@ jobs:
 
   # release.yml as lifecycle.yml calls it, without releasing or signing anything.
   release-dry-run:
+    # Once for each change, as in lifecycle.yml: on the pull request of the merge queue, not on the author's.
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
     permissions:
       contents: write
       id-token: write
@@ -26,6 +30,8 @@ jobs:
 
   # A real job against the real cache: a pull request only reads, main writes and reads back.
   use-the-cache:
+    # Once for each change, as in lifecycle.yml: on the pull request of the merge queue, not on the author's.
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -44,6 +50,8 @@ jobs:
         run: mise run test:cache
 
   provide:
+    # Once for each change, as in lifecycle.yml: on the pull request of the merge queue, not on the author's.
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
     runs-on: ubuntu-24.04
     permissions:
       contents: read

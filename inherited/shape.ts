@@ -12,11 +12,12 @@ const entryWorkflow = ".github/workflows/lifecycle.yml";
 /** The files that every repository has. What each must hold, if anything, is in the rules below. */
 const inEveryRepository = ["README.md", "LICENSE", ".gitignore", "REUSE.toml", "mise.toml", entryWorkflow];
 
-/** The files that a public repository has as well: how to report a vulnerability, and its measure by OpenSSF Scorecard. */
-const inPublicRepository = ["SECURITY.md", ".github/workflows/scorecard.yml"];
-
-/** The files that are the same in every repository, to the letter, each with its original in the platform. */
-const sameAsInPlatform = { ".github/workflows/scorecard.yml": ".github/workflows/scorecard.yml" };
+/**
+ * The files that are the same in every repository, to the letter, each with its original in the platform: how to
+ * report a vulnerability, and the measure by OpenSSF Scorecard. Public or private, a repository has both: the job of
+ * Scorecard skips itself where the repository is private, so no rule here asks who can read the repository.
+ */
+const sameAsInPlatform = { "SECURITY.md": "SECURITY.md", ".github/workflows/scorecard.yml": ".github/workflows/scorecard.yml" };
 
 /** What the entry workflow starts on, at least: without them nothing verifies a change or publishes it. */
 const entryEvents = ["pull_request", "push"];
@@ -101,21 +102,18 @@ function licences(reuseToml: string): string[] {
 /**
  * Says what the repository in `repository` has lost of its shape, one line for each loss; nothing when it has it all.
  * `platform` is the folder of the platform at the release that the repository follows, where the originals are.
- * `isPublic` is undefined where nobody can say, such as on a computer: then what only a public repository needs is not asked.
  */
-export function lostShape(repository: string, platform: string, isPublic: boolean | undefined): string[] {
+export function lostShape(repository: string, platform: string): string[] {
     const losses: string[] = [];
     const read = (path: string) => (existsSync(join(repository, path)) ? readFileSync(join(repository, path), "utf8") : undefined);
 
     for (const path of inEveryRepository) {
         if (read(path) === undefined) losses.push(`${path} is missing: copy it from ${template} and adapt it`);
     }
-    for (const path of inPublicRepository) {
-        if (isPublic === true && read(path) === undefined) losses.push(`${path} is missing, and this repository is public: copy it from ${template}`);
-    }
     for (const [path, original] of Object.entries(sameAsInPlatform)) {
         const copy = read(path);
-        if (copy !== undefined && copy !== readFileSync(join(platform, original), "utf8")) {
+        if (copy === undefined) losses.push(`${path} is missing: copy it from ${template}`);
+        else if (copy !== readFileSync(join(platform, original), "utf8")) {
             losses.push(`${path} is not the one of the platform: copy ${original} of cocreiamo/platform over it, at the release that this repository follows`);
         }
     }
