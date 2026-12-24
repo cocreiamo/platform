@@ -13,7 +13,7 @@ type Rule = {
     skipArtifactsUpdate?: boolean;
     allowedVersions?: string;
 };
-type Rules = { ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; labels: string[]; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[]; datasourceTemplate: string }[] };
+type Rules = { ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; automerge: boolean; automergeType: string; automergeComment: string; ignoreTests: boolean; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[]; datasourceTemplate: string }[] };
 
 const rules = JSON.parse(readFileSync(join(import.meta.dirname, "dependency-updates.json"), "utf8")) as Rules;
 
@@ -76,9 +76,27 @@ test("only our own repositories are named", () => {
     assert.deepEqual(named.toSorted(), ours.toSorted());
 });
 
-test("every update goes to the merge queue, and is rebased only on a conflict", () => {
-    assert.deepEqual(rules.labels, ["trunk-merge-queue-submit"]);
+test("every update asks the merge queue for itself, in a comment, and is rebased only on a conflict", () => {
+    // Renovate 45.36.0 writes the comment once, when the pull request does not conflict and nobody else pushed to it
+    // (`checkAutoMerge` in its lib/workers/repository/update/pr/automerge.ts, read 2026-12-24). It never merges.
+    assert.deepEqual({ automerge: rules.automerge, automergeType: rules.automergeType }, { automerge: true, automergeType: "pr-comment" });
+    // The queue reads a command only at the start of a line, and nothing may follow it but its own options.
+    assert.equal(rules.automergeComment, "/trunk merge");
+    // Without it Renovate waits for a green check on the pull request, and never asks in the run that opens it
+    // (`statusChecksPending` in its lib/workers/repository/update/branch/index.ts): the next run is a week later.
+    // The pull request of an author starts no job, and the queue is what verifies.
+    assert.equal(rules.ignoreTests, true);
     assert.equal(rules.rebaseWhen, "conflicted");
+});
+
+test("no update is sent to the queue by a label", () => {
+    // GitHub does not make a label that a repository lacks: an update with such a label waited for a person.
+    for (const each of [rules, ...rules.packageRules]) for (const key of ["labels", "addLabels", "automergeLabel"]) assert.equal(key in each, false, key);
+});
+
+test("no rule merges an update by itself, or changes how it reaches the queue", () => {
+    // ignoreTests would let Renovate merge with no check at all, if a rule asked it to merge.
+    for (const rule of rules.packageRules) for (const key of ["automerge", "automergeType", "automergeComment", "ignoreTests", "platformAutomerge"]) assert.equal(key in rule, false, key);
 });
 
 test("Lighthouse CI stays below 0.16", () => {
