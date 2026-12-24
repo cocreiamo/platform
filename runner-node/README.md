@@ -14,7 +14,7 @@ where.
 | You want to | Read or run |
 |---|---|
 | Prepare a machine | [`bootstrap.sh`](bootstrap.sh), below: one command, with a dry run |
-| Know what the apply does | [`roles/runner_node/tasks/main.yml`](roles/runner_node/tasks/main.yml), eight steps in order |
+| Know what the apply does | [`roles/runner_node/tasks/main.yml`](roles/runner_node/tasks/main.yml), seven steps in order |
 | Change the size or the number of the job VMs | [`roles/runner_node/defaults/main.yml`](roles/runner_node/defaults/main.yml) names every value |
 | Know which versions are installed | [`pins.yml`](pins.yml): everything that is downloaded, each with its checksum |
 | Prove that a node is what it must be | [`ACCEPTANCE.md`](ACCEPTANCE.md): the list of tests, and how to run them |
@@ -240,27 +240,7 @@ when the pinned one has had a newer one for more than 42 days (`runner_node_agen
     the pinned runner agent v2.338.2 has had a newer one for 43 days, more than the 42 allowed, and GitHub gives it no job after 63: apply a newer release of this repository
 
 Three weeks are then left. The way out is always the same: Renovate has proposed the newer agent, a release of
-this repository holds it, and the node applies that release, by hand or by the follow below.
-
-### Following the releases
-
-A node can apply each new release by itself. The apply installs a weekly timer for that, **turned off**. An admin
-turns it on, on the node, after reading what it means:
-
-    sudo systemctl enable --now runner-node-follow.timer
-
-Every Saturday night it asks this repository for its newest release tag. When that is newer than what the node
-is, it fetches the `bootstrap.sh` of that tag and runs it with the tag, as section 2 above does by hand, and then
-runs `host_side.ts`. No dry run, and no person in between.
-
-    sudo systemctl disable --now runner-node-follow.timer    # off again
-    sudo systemctl start runner-node-follow.service          # once, now
-    sudo journalctl -u runner-node-follow.service            # what it did
-    systemctl list-units --failed                            # a follow that failed is here
-
-It only goes forward, and an apply by hand of an older version is replaced at the next run. The role never turns
-the timer on or off: an apply leaves the choice of the admin as it is.
-[What is not protected](#what-is-not-protected) says what the follow trusts.
+this repository holds it, and the admin applies that release. Nothing on the node follows the releases by itself.
 
 ## Turning it off, and leaving
 
@@ -295,8 +275,6 @@ Nothing here removes the node itself. It is a machine that does this alone: inst
 | The disk of the node fills | The storage file may grow to 95% of what was free at the first apply. What the machine writes elsewhere competes with it |
 | The image carries something bad | Its base and the runner agent are the files that `pins.yml` names, by checksum: whoever changes a pin in this repository changes them. Its packages are the newest of Ubuntu at each build, signed by Ubuntu and not pinned |
 | A pinned file was bad when it was pinned | A checksum proves that the file is the same one, not that it is good. The checksums are copied by a person from the publisher: nothing here checks a signature |
-| The follow runs, as root, what a release holds | Only when an admin turned it on. It trusts the tags of this repository: whoever can make a release tag runs code as root on the node a week later at most, and nobody reads it first. What holds: the rulesets of the repository on tags ("Only an administrator releases", "Versions never change"), its immutable releases, and the review of every change of `main`. The node checks no signature: it trusts GitHub to serve the repository |
-| The follow breaks the node at night | It applies with no dry run. A failed apply leaves the node as far as it got, and the unit failed; the image and the registrations stay |
 | The pinned agent grows too old | GitHub then gives it no job. The apply and the acceptance test fail three weeks before: "The agent grows old" |
 | A VM survives a crash of the node | GARM compares its list with Incus when it starts. Not proven here |
 | A runner stays listed at GitHub after its job | GARM destroys the VM and counts on GitHub to forget a runner that was made for one job. Not proven here: the fake GitHub forgets it because we believe GitHub does |
@@ -315,11 +293,15 @@ There is no wall between organizations beyond the wall between jobs.
 | The job side, in a real job (the canary) | Cannot be | No | No |
 | A registration: the App, its permissions, the runner group, the plan of the organization | Cannot be | No | No |
 | A real job runs and its VM is destroyed | Cannot be | No | No |
+| An upgrade from the release before, with the storage, the database of GARM and a registration kept | Yes, from v8.1.0 | No | Not needed |
+| An apply is refused when the pinned agent is too far behind | Yes, by hand | No | Not needed |
+| Renovate proposes a newer pin, and the day and checksum of the image base together | Cannot be | Cannot be | No: only that its patterns find every pin, and that its transform reads the index of Canonical |
 | The default size, 3 VMs of 3.5 GiB | No: the throwaway VM ran 2 of 2 GiB | No | Not needed |
 | What GARM does when Incus refuses a VM over the limit | No | No | No |
 
-"Yes" is one whole run of [`throwaway/prove.sh`](throwaway/prove.sh) from a new guest, on 2026-12-24, at commit
-`5d38dcd8b7e4df95db343fee03d8324d12f8c7b8`; only this page changed after it. Ubuntu 26.04 under QEMU on a laptop with an AMD
+"Yes" is two whole runs of [`throwaway/prove.sh`](throwaway/prove.sh), each from a new guest, on 2026-12-24, at
+commit `90da34fbe2658f68b2a9e193fe455cdf951fc17e`: one on a clean machine, and one with `FROM=v8.1.0`, on a machine
+first prepared with that release. Only this page changed after them. Ubuntu 26.04 under QEMU on a laptop with an AMD
 processor, with the same Incus, QEMU and ZFS packages as a node. It is not the node: other hardware, an Intel
 processor there, a rotational disk there. The fake GitHub is [`acceptance/github_fake.ts`](acceptance/github_fake.ts);
 each call it answers stands with the belief behind it and where the belief was read, and its first lines say where
@@ -341,8 +323,8 @@ it stops.
 - **TypeScript, run by Node, with no package.** The apply installs one pinned Node, from the archive of
   nodejs.org and not from Ubuntu: one file with one checksum, the version that the repository itself uses, and new
   enough to run TypeScript as it is written. Only the program is unpacked, about 120 MB. The programs of the node
-  ([`build-image.ts`](roles/runner_node/files/build-image.ts), [`follow.ts`](roles/runner_node/files/follow.ts)),
-  the tests and the fake GitHub import nothing but what Node brings: the node never runs `npm`.
+  ([`build-image.ts`](roles/runner_node/files/build-image.ts)), the tests and the fake GitHub import nothing but
+  what Node brings: the node never runs `npm`.
 - **The image of a job gets no Node for the tests.** `job_side.ts` is one file, run by the Node that the runner
   agent of GitHub already brings for the actions (`externals/node24`). The cost in the image is zero.
 - **What is not TypeScript, and why.**

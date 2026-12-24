@@ -111,14 +111,9 @@ describe("the services", () => {
         assert.ok(run("systemctl", "show", "--property=Requires", "--value", "incus.service").includes("runner-node-firewall.service"));
     });
 
-    test("the weekly follow of the releases is there, and it is the admin who turns it on", () => {
-        const unit = run("systemctl", "cat", "runner-node-follow.service");
-        assert.ok(unit.includes("ExecStart=/usr/local/bin/node /usr/local/lib/runner-node/follow.ts"));
-        assert.equal(sha256(readFileSync("/usr/local/lib/runner-node/follow.ts")), sha256(readFileSync(`${import.meta.dirname}/../roles/runner_node/files/follow.ts`)), "the follow on the node is not the one of this checkout");
-        // The role wrote it turned off. `enabled` is an admin's choice, and it stays through an apply.
-        const state = answer("systemctl", "is-enabled", "runner-node-follow.timer");
-        assert.ok(["disabled", "enabled"].includes(state), `runner-node-follow.timer is ${state || "missing"}`);
-        assert.match(readFileSync("/var/lib/runner-node/applied-version", "utf8"), /^(v\d+\.\d+\.\d+|[0-9a-f]{40})\n$/);
+    test("no timer applies a release: the one timer of the node builds the image", () => {
+        const timers = run("systemctl", "list-unit-files", "--type=timer", "--no-legend", "--plain", "runner-node-*").split("\n").filter((line) => line !== "").map((line) => line.split(/\s+/)[0]);
+        assert.deepEqual(timers, ["runner-node-image.timer"]);
     });
 
     test("GARM answers on the bridge and nowhere else, and asks for a login", async () => {

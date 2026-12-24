@@ -24,7 +24,7 @@ no GitHub. `host_side.ts` asks GitHub one thing, without signing in: which runne
 | A4 | A dry run after the apply shows no change | `prove.sh`: the recap says `changed=0` |
 | A5 | A machine that is not ready is refused before anything changes, with everything that is missing in one message | Seen by hand in the throwaway VM, with no secrets and too little memory |
 | A6 | An apply whose pinned runner agent is too far behind the newest is refused, with one line | The rule: `unit.test.ts`. The refusal itself: seen by hand in the throwaway VM, with an older agent and fewer days allowed written in the overrides |
-| A7 | An upgrade keeps the node: on a node prepared with an earlier release, the apply converges with no step by hand, and the storage, its recorded size, the database of GARM and a registration are the same ones after it | `FROM=<release tag> prove.sh`: every step of A to E on top of that release, and the comparison of before and after |
+| A7 | An upgrade keeps the node: on a node prepared with an earlier release, the apply converges with no step by hand, and the storage, its recorded size, the database of GARM and a registration are the same ones after it | `FROM=<release tag> prove.sh`: every step of A to D on top of that release, and the comparison of before and after |
 
 ## B. The host side (`host_side.ts`)
 
@@ -45,7 +45,7 @@ no GitHub. `host_side.ts` asks GitHub one thing, without signing in: which runne
 | B13 | Nested virtualization is on | `nested virtualization is on` |
 | B14 | The runner agent and the base of the image are the pinned files, the image was made from them, and the cache of downloads holds nothing that no pin names | `the runner agent and the base of the image are the pinned files`, `the image of a job was made from the pinned agent and the pinned base`, `nothing is in the cache that no pin names` |
 | B15 | The pinned runner agent has not had a newer one for more days than are allowed | `the pinned runner agent is not too far behind the newest`, and `unit.test.ts` for the rule, from a fixture |
-| B16 | The weekly follow of the releases is installed, and the node knows which version it is | `the weekly follow of the releases is there, and it is the admin who turns it on` |
+| B16 | No timer applies a release: a node changes when its admin applies one | `no timer applies a release: the one timer of the node builds the image` |
 
 ## C. The job side (`job_side.ts`, inside a job VM)
 
@@ -89,10 +89,9 @@ configuration and never takes a job. And the fake forgets a runner when its job 
 GitHub does: GARM v0.2.2 does not ask for it. That a real job runs, on the real GitHub, is the canary:
 `.github/workflows/runner-canary.yml`, which runs group C in two real jobs.
 
-## E. Pins, and the follow of the releases
+## E. Pins
 
 | | Property | How it is tested |
 |---|---|---|
 | E1 | Everything that is downloaded is a pin with a checksum, and Renovate finds every pin | `unit.test.ts`: `Renovate finds every pin, with where its releases are`, `every version in pins.yml is one that Renovate finds, and has a checksum beside it`, `nothing of the image is taken by a name that moves` |
-| E2 | The role never turns the follow on | `unit.test.ts`: `the role never turns the follow on`; `prove.sh`: the timer is `disabled` and `inactive` after the apply |
-| E3 | The follow takes the newest release tag, only goes forward, and applies it by the bootstrap of that release | `unit.test.ts` for the choice; `prove.sh`: a release tag that is newer is applied and the host side passes, then a second run finds nothing newer |
+| E2 | Nothing on the node follows the releases by itself | `unit.test.ts`: `nothing on the node follows the releases by itself`; B16 |

@@ -125,18 +125,4 @@ grep -E '^--- |^the fake answered' "$log-cd-github-side.log"
 results "$log-cd-github-side.log"
 passed "$log-cd-github-side.log" || fail "github_side.ts"
 
-said "E: the weekly follow is off; started by hand, it applies a newer release, and then finds nothing newer"
-follow_state() { echo "$(vm run "systemctl is-enabled runner-node-follow.timer" || true) $(vm run "systemctl is-active runner-node-follow.timer" || true)"; }
-[ "$(follow_state)" = "disabled inactive" ] || fail "E: the timer of the follow is $(follow_state) after the apply: the role must never turn it on"
-# A release that does not exist, of the same commit, in the copy of the repository that the guest holds.
-vm run "git -C /tmp/platform.git tag v999.0.0 $commit"
-vm sudo "RUNNER_NODE_REPOSITORY=file:///tmp/platform.git node /usr/local/lib/runner-node/follow.ts" >"$log-e-follow.log" 2>&1 || { tail -n 20 "$log-e-follow.log"; fail "the follow: $log-e-follow.log"; }
-recap "$log-e-follow.log"
-grep '^runner-node follow: ' "$log-e-follow.log"
-grep -qx 'runner-node follow: v999.0.0 is applied, and the tests of the host side pass' "$log-e-follow.log" || fail "E: the follow did not apply the newer release"
-[ "$(count "$log-e-follow.log" failed)" = 0 ] && [ "$(vm run "cat /var/lib/runner-node/applied-version")" = v999.0.0 ] || fail "E"
-vm sudo "RUNNER_NODE_REPOSITORY=file:///tmp/platform.git node /usr/local/lib/runner-node/follow.ts" 2>&1 | tee "$log-e-follow-again.log"
-grep -qx 'runner-node follow: nothing newer than v999.0.0' "$log-e-follow-again.log" || fail "E: the follow applied the same release twice"
-[ "$(follow_state)" = "disabled inactive" ] || fail "E: the timer of the follow is $(follow_state) after a run by hand"
-
 said "everything passed for commit $commit${from:+, as an upgrade from $from}; the logs are $log-*.log"

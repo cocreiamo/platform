@@ -4,10 +4,9 @@
 //
 // `mise run test` of the repository runs this file too.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { compare, newestRelease, toApply } from "../roles/runner_node/files/follow.ts";
 import { declared, flatYaml } from "./declared.ts";
 import { type AgentRelease, agentDaysBehind, agentTooOld, freeBytesOfDf, poolBytes } from "./rules.ts";
 
@@ -100,28 +99,12 @@ test("nothing of the image is taken by a name that moves", () => {
     assert.doesNotMatch(role, /images:|releases\/latest|\/current\//, "an image remote, a newest release or a `current` folder");
 });
 
-// The weekly follow of the releases: README.md, "Following the releases".
-test("the follow takes the newest release tag, and no other kind of tag", () => {
-    const listed = ["aaa\trefs/tags/v8.1.0", "bbb\trefs/tags/v10.0.0", "ccc\trefs/tags/v9.12.3", "ddd\trefs/tags/v11.0.0-rc.1", "eee\trefs/tags/vitals-3", "fff\trefs/tags/v9.2.0", ""].join("\n");
-    assert.equal(newestRelease(listed), "v10.0.0");
-    assert.equal(newestRelease("aaa\trefs/tags/nightly\n"), undefined);
-    assert.ok(compare("v9.12.3", "v10.0.0") < 0 && compare("v8.1.0", "v8.1.0") === 0 && compare("v8.10.0", "v8.9.9") > 0);
-});
-
-test("the follow only goes forward", () => {
-    assert.equal(toApply("v8.2.0", "v8.1.0"), "v8.2.0");
-    assert.equal(toApply("v8.1.0", "v8.1.0"), undefined);
-    assert.equal(toApply("v8.1.0", "v8.2.0"), undefined);
-    assert.equal(toApply(undefined, "v8.1.0"), undefined);
-    // A node that was prepared from a commit follows too, once the admin turned the follow on.
-    assert.equal(toApply("v8.1.0", "0123456789abcdef0123456789abcdef01234567"), "v8.1.0");
-});
-
-test("the role never turns the follow on", () => {
-    const role = ["tasks/follow.yml", "handlers/main.yml", "defaults/main.yml"].map((file) => read("..", "roles", "runner_node", file)).join("\n");
-    const started = [...role.matchAll(/name: (runner-node-follow\.\w+)\n\s+(state|enabled):/g)].map((match) => match[1]);
-    assert.deepEqual(started, [], "a task starts or enables the follow");
-    assert.doesNotMatch(read("..", "roles", "runner_node", "tasks", "follow.yml"), /systemd_service|systemctl|ansible\.builtin\.(systemd|service)\b/, "tasks/follow.yml asks systemd for something");
+// A node changes when its admin applies a release, and at no other time.
+test("nothing on the node follows the releases by itself", () => {
+    const folder = join(here, "..", "roles", "runner_node");
+    const role = (readdirSync(folder, { recursive: true }) as string[]).filter((file) => /\.(yml|j2|ts)$/.test(file)).map((file) => readFileSync(join(folder, file), "utf8")).join("\n");
+    assert.deepEqual([...new Set([...role.matchAll(/[\w-]+\.timer\b/g)].map((match) => match[0]))], ["runner-node-image.timer"], "the one timer of the node builds the image of a job again");
+    assert.doesNotMatch(role, /ansible-pull|bootstrap\.sh|ls-remote/, "something of the role applies a release");
 });
 
 // The reader of the three declared files.

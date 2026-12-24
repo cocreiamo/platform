@@ -19,6 +19,3 @@
 
 - name: Build the image of a job, now and every week
   ansible.builtin.import_tasks: image.yml
-
-- name: Write the weekly follow of the releases, which the admin alone turns on
-  ansible.builtin.import_tasks: follow.yml
