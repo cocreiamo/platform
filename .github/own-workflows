@@ -12,6 +12,7 @@ publish-status.yml: the organization calls it to publish the status page
 publish-tag-manager.yml: lifecycle.yml calls it to publish the Tag Manager of a site
 publish-vitals.yml: the organization calls it to publish the service of the vitals
 publish.yml: lifecycle.yml calls it to put a site or a theme online
+relay-claims.yml: ask-claims.yml calls it to stand between itself and tell-claims.yml, as lifecycle.yml stands between a project and verify.yml
 release.yml: lifecycle.yml calls it to release a version of a project
 restore.yml: lifecycle.yml calls it to restore the backup of a WordPress
 share-vitals.yml: the organization calls it to say who may see the vitals of which site
