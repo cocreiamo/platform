@@ -5,25 +5,36 @@ override_module {
   outputs = { zone_id = "zone", records = [] }
 }
 
+# The first run of a new repository, unless a run says otherwise: nothing is online, and its state holds nothing.
 variables {
-  owner = "cocreiamo/example"
-  name  = "example.com"
+  repository = "42"
+  held       = []
+  name       = "example.com"
   records = {
     shop = { host = "shop", type = "CNAME", content = "shops.example.net" }
     mail = { type = "TXT", content = "v=spf1 -all" }
   }
 }
 
-run "writes_the_owner_on_each_record" {
+run "writes_the_number_of_the_repository_on_each_record" {
   command = plan
   assert {
     condition     = cloudflare_dns_record.this["shop"].name == "shop.example.com" && cloudflare_dns_record.this["mail"].name == "example.com"
     error_message = "The host goes before the domain, and @ is the domain."
   }
   assert {
-    condition     = cloudflare_dns_record.this["shop"].comment == "Managed by cocreiamo/example"
-    error_message = "Each record says whose it is."
+    condition     = cloudflare_dns_record.this["shop"].comment == "Managed by repository 42"
+    error_message = "Each record says whose it is, by the number that a repository keeps when it is renamed."
   }
+}
+
+# The name of a repository must not reach a record: it changes, and the record would then be of nobody.
+run "refuses_the_name_of_a_repository_in_place_of_its_number" {
+  command = plan
+  variables {
+    repository = "cocreiamo/example"
+  }
+  expect_failures = [var.repository]
 }
 
 run "refuses_a_domain_that_is_not_given" {
@@ -35,16 +46,28 @@ run "refuses_a_domain_that_is_not_given" {
   expect_failures = [cloudflare_dns_record.this["shop"], cloudflare_dns_record.this["mail"]]
 }
 
+# Whose a record is, the state says: a record that carries a mark and is not in the state of this repository is of
+# another one, however the mark is written. Until 2026-12 a mark named the repository; now it gives its number. Not
+# even the mark of this repository is enough: a comment can be written by anybody.
 run "refuses_a_record_of_another_repository" {
   command = plan
   variables {
-    records = { shop = { host = "shop", type = "CNAME", content = "shops.example.net", existing = true } }
+    records = {
+      shop = { host = "shop", type = "CNAME", content = "shops.example.net", existing = true }
+      blog = { host = "blog", type = "CNAME", content = "blogs.example.net", existing = true }
+      docs = { host = "docs", type = "CNAME", content = "docs.example.net" }
+    }
+    held = ["9"]
   }
   override_module {
-    target  = module.online
-    outputs = { zone_id = "zone", records = [{ id = "1", name = "shop.example.com", type = "CNAME", content = "other.example.net", comment = "Managed by cocreiamo/other", automatic = false }] }
+    target = module.online
+    outputs = { zone_id = "zone", records = [
+      { id = "1", name = "shop.example.com", type = "CNAME", content = "other.example.net", comment = "Managed by cocreiamo/other", automatic = false },
+      { id = "2", name = "blog.example.com", type = "CNAME", content = "blogs.example.net", comment = "Managed by repository 7", automatic = false },
+      { id = "3", name = "docs.example.com", type = "CNAME", content = "docs.example.net", comment = "Managed by repository 42", automatic = false },
+    ] }
   }
-  expect_failures = [cloudflare_dns_record.this["shop"]]
+  expect_failures = [cloudflare_dns_record.this["shop"], cloudflare_dns_record.this["blog"], cloudflare_dns_record.this["docs"]]
 }
 
 run "refuses_a_record_made_by_hand_unless_told" {
