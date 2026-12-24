@@ -1,0 +1,23 @@
+# Stands between ask-claims.yml and tell-claims.yml, and does nothing else. A project calls the platform two calls
+# deep: its own workflow calls lifecycle.yml, and lifecycle.yml calls an inner workflow such as verify.yml as `$/…`.
+# That is the call whose claims our credential brokers really see. Here ask-claims.yml is the project, this file is
+# lifecycle.yml and tell-claims.yml is the inner workflow, so GitHub is asked every week about that form too.
+#
+# It calls tell-claims.yml the way lifecycle.yml calls its inner workflows: GitHub reads the file at the commit of
+# this one, so a call of this file by a commit or by a tag needs a commit that holds both.
+name: Relay claims
+
+on:
+  workflow_call:
+    outputs:
+      claims:
+        description: The claims that the job of tell-claims.yml names, as a JSON object
+        value: ${{ jobs.tell.outputs.claims }}
+
+permissions: {}
+
+jobs:
+  tell:
+    permissions:
+      id-token: write # tell-claims.yml asks for the token whose claims are told
+    uses: $/.github/workflows/tell-claims.yml

@@ -38,7 +38,9 @@ java = "temurin-25.0.5+8.0.LTS"
 zizmor = "1.33.1"
 # reuse, which check:licences runs. mise locks it with the hash of every package it is made of, in
 # .mise/locks/pipx-reuse: it asks uv for them, and uv builds its environment on this Python.
-"pipx:reuse" = "6.3.0"
+# charset-normalizer reads the encoding of a file in Python alone. Without it reuse asks libmagic, a library of the
+# machine that a small runner has not. https://mise.jdx.dev/dev-tools/backends/pypi.html: `extras`.
+"pipx:reuse" = { version = "6.3.0", extras = "charset-normalizer" }
 python = "3.15.3"
 uv = "0.13.15"
 
@@ -51,9 +53,11 @@ description = "Prove that the status page and its checker can be built, with the
 env = { SITES = "services/status/sites.example.yaml" }
 run = "mise run services:status:build"
 
+# As many test files side by side as this machine has room for. Node by itself starts one for each CPU but one, and
+# does not look at the memory.
 [tasks.test]
 description = "Run the tests"
-run = "node --test '*/*.test.ts' '*/*/*.test.ts'"
+run = "node --test --test-concurrency=$(mise run workers node-test) '*/*.test.ts' '*/*/*.test.ts'"
 
 [tasks."test:provide"]
 description = "Test the resources with the real OpenTofu and Atmos, and a simulated Cloudflare"
@@ -140,6 +144,20 @@ run = "node release/prepare.ts"
 [tasks."release:publish"]
 description = "Create the GitHub release of the tag with its files, signed in a public repository"
 run = "node release/publish.ts"
+
+# platform-release.yml calls these two, when a person asks for a release of the platform.
+[tasks."release:ask"]
+description = "Refuse a release of the platform that must not go out: its commit, its version, its migration, its notes, who approves"
+run = "node release/ask.ts"
+
+[tasks."release:tag"]
+description = "Create the version tag of a release of the platform that was asked and approved"
+run = "node release/tag.ts"
+
+# ask-claims.yml calls this one.
+[tasks."claims:compare"]
+description = "Compare the claims that GitHub gave the called jobs of this run with the recorded ones"
+run = "node claims/compare.ts"
 
 [tasks."cache"]
 description = "Point the build tools of the job at the shared cache"

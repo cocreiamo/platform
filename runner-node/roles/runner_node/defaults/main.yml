@@ -1,0 +1,54 @@
+# What a node is made of. Every value can be changed for one node in /etc/runner-node/overrides.yml, with the same
+# names. The versions of what is downloaded are not here: they are in pins.yml.
+
+# The capacity: how many jobs at once, and the size of the VM of each. Memory is taken when a job uses it, not
+# before. slots x memory must leave room for the node itself: about 2 GiB, and the cache of ZFS below.
+runner_node_slots: 3
+runner_node_vm_vcpus: 4
+runner_node_vm_memory_mib: 3584
+# The most that one job may write. The disk is thin: a job takes what it writes.
+runner_node_vm_disk_gib: 30
+
+# The storage of the jobs: ZFS on one file of the root filesystem, this share of the space that is free at the
+# first apply. Decided once: a later apply reads the size it wrote on the node and never measures again.
+runner_node_storage_share_percent: 95
+runner_node_zfs_arc_max_mib: 1024
+
+# The network of the jobs. The bridge takes a private range that the node uses for nothing else.
+runner_node_bridge: jobs0
+runner_node_bridge_address: 10.127.0.1
+runner_node_bridge_prefix: 24
+# The one port of the node that a job reaches: GARM, where the VM fetches the configuration of its runner.
+runner_node_garm_port: 9997
+# Where a job never goes: private networks (RFC 1918), the tailnet, link-local with the metadata address.
+runner_node_denied_networks:
+  - 10.0.0.0/8
+  - 172.16.0.0/12
+  - 192.168.0.0/16
+  - 100.64.0.0/10
+  - 169.254.0.0/16
+
+# The names in Incus. A registration names the image and the profile: README.md, "Registering an organization".
+runner_node_pool: jobs
+runner_node_project: jobs
+runner_node_profile: job
+runner_node_image: job
+
+# The image of a job: this base, these packages, and the runner agent of GitHub. Built on the node, every week.
+runner_node_image_base: images:ubuntu/24.04/cloud
+runner_node_image_packages:
+  - bash
+  - ca-certificates
+  - curl
+  - git
+  - gzip
+  - python3
+  - tar
+  - unzip
+  - xz-utils
+  - zstd
+# The acceptance test fails when the image is older than this: the weekly build has then failed twice.
+runner_node_image_max_age_days: 14
+
+# The secrets, which the admin writes on the node and git never sees: README.md, "The secrets".
+runner_node_secrets_dir: /etc/runner-node/secrets

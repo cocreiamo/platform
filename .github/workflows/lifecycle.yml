@@ -65,7 +65,7 @@ jobs:
     # the only one that does every time: it checks out resources.yaml and no other file of the project, runs no code
     # of the project, and says whether the change touches what is provided. If it does, the plan is made there, where
     # a person reads it before asking for the merge. Every job below needs this one.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read

@@ -1,7 +1,8 @@
 // Creates the GitHub release of the tag with its files, and with the signature and provenance of a public repository.
+// A tag that carries a message gives the release its notes: the message, then the list of changes that GitHub makes.
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { provenanceLine, releaseFiles } from "./release.ts";
+import { messageObject, provenanceLine, releaseFiles } from "./release.ts";
 import { required } from "../lib/inputs.ts";
 import { run } from "../lib/run.ts";
 import { Failure, task } from "../lib/task.ts";
@@ -23,5 +24,10 @@ await task(() => {
         writeFileSync(join(given.OUT, files.provenance), provenanceLine(readFileSync(bundle, "utf8")));
     }
     const prerelease = tag.includes("-") ? ["--prerelease"] : [];
-    run("gh", ["release", "create", tag, "--repo", given.REPOSITORY, "--verify-tag", "--generate-notes", "--title", tag, ...prerelease, ...Object.values(files).map((file) => join(given.OUT, file))]);
+    // The message of the tag, when it has one, opens the notes: what a person wrote comes before the list that GitHub makes.
+    const api = (path: string) => JSON.parse(run("gh", ["api", `repos/${given.REPOSITORY}/${path}`], { capture: true }).output);
+    const object = messageObject(api(`git/ref/tags/${tag}`));
+    const notes = join(given.OUT, "..", "release-notes.md");
+    if (object !== undefined) writeFileSync(notes, String(api(`git/tags/${object}`).message));
+    run("gh", ["release", "create", tag, "--repo", given.REPOSITORY, "--verify-tag", ...(object === undefined ? [] : ["--notes-file", notes]), "--generate-notes", "--title", tag, ...prerelease, ...Object.values(files).map((file) => join(given.OUT, file))]);
 });

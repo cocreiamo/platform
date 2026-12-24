@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runInTest } from "../../lib/run-in-test.ts";
 import { storeOfThisComputer } from "../../lib/fake-platform.ts";
 import { quote, readAddress, sshSettings } from "../../lib/website-hosting.ts";
 import { exportDatabase, isWhole, openStorage } from "./wordpress-backup.ts";
 
 test("a path reaches the server as it is, whatever it holds", () => {
     for (const path of ["/home/a b", "/it's", "/$(id)", '/"x";id', "/a\\b"]) {
-        assert.equal(execFileSync("sh", ["-c", `printf %s ${quote(path)}`], { encoding: "utf8" }), path);
+        assert.equal(runInTest("sh", ["-c", `printf %s ${quote(path)}`]).stdout, path);
     }
     assert.match(exportDatabase("/home/a b"), /^cd '\/home\/a b' && /);
 });
@@ -60,8 +60,7 @@ function pretendSite(t: { after(body: () => void): void }) {
     writeFileSync(join(site, "wp-content/uploads/a photo.jpg"), "photo");
     writeFileSync(join(site, "wp-content/cache/page.html"), "cache");
     const call = (name: string, more: Record<string, string> = {}) => {
-        const done = spawnSync(process.execPath, [join(import.meta.dirname, name)], {
-            encoding: "utf8",
+        const done = runInTest(process.execPath, [join(import.meta.dirname, name)], {
             env: {
                 ...storeOfThisComputer(),
                 PATH: `${programs}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: job, WEBSITE_BACKUP_FOLDER: join(root, "copies"), GITHUB_OUTPUT: join(root, "output"),
@@ -69,7 +68,7 @@ function pretendSite(t: { after(body: () => void): void }) {
                 WEBSITE_HOSTING_SSH_KEY: "the-private-key", WEBSITE_BACKUP_PASSWORD: "the-password", RESTORE_DAY: "latest", ...more,
             },
         });
-        const output = done.stdout + done.stderr;
+        const { output } = done;
         assert.doesNotMatch(output, /the-private-key|the-password/);
         assert.deepEqual(readdirSync(job), [], "the job leaves nothing behind");
         return { status: done.status, output };
@@ -166,6 +165,8 @@ test("a repository that got another name finds the copies made under the old one
     assert.equal(readdirSync(join(root, "copies")).length, 1, "the archive of the month is the same one");
     // Both names are in it, each on the copies of its time, and all of them are listed without asking for a name.
     const archive = join(root, "copies", readdirSync(join(root, "copies"))[0]!);
-    const hosts = (JSON.parse(execFileSync("restic", ["snapshots", "--json", "--no-lock"], { encoding: "utf8", env: { ...process.env, RESTIC_REPOSITORY: archive, RESTIC_PASSWORD: "the-password" } })) as { hostname: string }[]).map((each) => each.hostname);
+    const snapshots = runInTest("restic", ["snapshots", "--json", "--no-lock"], { env: { ...process.env, RESTIC_REPOSITORY: archive, RESTIC_PASSWORD: "the-password" } });
+    assert.equal(snapshots.status, 0, snapshots.stderr);
+    const hosts = (JSON.parse(snapshots.stdout) as { hostname: string }[]).map((each) => each.hostname);
     assert.deepEqual(hosts.sort(), ["site", "site", "site-as-it-was-called", "site-as-it-was-called"]);
 });

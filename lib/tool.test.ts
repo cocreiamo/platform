@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { alone, installed, locked, offeringCopy, platformCopy } from "./fake-platform.ts";
+import { runInTest } from "./run-in-test.ts";
 
 const actionlint = locked("actionlint").version;
 
@@ -15,8 +15,8 @@ const actionlint = locked("actionlint").version;
 function ask(platform: string, data: string, program: string, offering?: string): { status: number; output: string } {
     const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "project-")));
     const script = `const { tool } = await import(process.argv[1]); const { task } = await import(process.argv[2]); await task(() => console.log(tool(process.argv[3], process.argv[3], process.argv[4])));`;
-    const result = spawnSync("node", ["--input-type=module", "-e", script, join(platform, "lib/tool.ts"), join(platform, "lib/task.ts"), program, ...(offering === undefined ? [] : [offering])], { cwd: elsewhere, encoding: "utf8", env: alone(data, elsewhere) });
-    return { status: result.status ?? 1, output: result.stdout + result.stderr };
+    const { status, output } = runInTest("node", ["--input-type=module", "-e", script, join(platform, "lib/tool.ts"), join(platform, "lib/task.ts"), program, ...(offering === undefined ? [] : [offering])], { cwd: elsewhere, env: alone(data, elsewhere) });
+    return { status, output };
 }
 
 test("a program comes from the platform that the command is part of, at the version of its mise.lock", () => {
