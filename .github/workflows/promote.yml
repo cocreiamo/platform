@@ -11,7 +11,7 @@
 #       permissions: { id-token: write }
 #       uses: cocreiamo/platform/.github/workflows/promote.yml@<commit> # <version>
 #
-# Let only the GitHub App cocreiamo-credentials update the branch, with a ruleset.
+# Let only the GitHub App cocreiamo-credential-broker update the branch, with a ruleset.
 name: Promote
 
 on:

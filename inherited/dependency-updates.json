@@ -1,12 +1,14 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "How every project of the organization updates its dependencies, without a file of its own: update-dependencies.yml makes Renovate read this one first. A renovate.json in a project only adds a real exception.",
+  "description": "How every project of the organization updates its dependencies, without a file of its own: update-dependencies.yml makes Renovate read this one first. A renovate.json in a project only adds a real exception. Every update, a major one too, carries the label that sends it to the merge queue of its repository, which merges it when its check passes; a push takes a pull request out of the queue, so Renovate rebases one only when it conflicts.",
   "extends": [
     "config:recommended",
     ":semanticCommitTypeAll(chore)",
     "helpers:pinGitHubActionDigests"
   ],
   "minimumReleaseAge": "7 days",
+  "rebaseWhen": "conflicted",
+  "labels": ["trunk-merge-queue-submit"],
   "ignorePaths": [
     "**/node_modules/**",
     "**/vendor/**",

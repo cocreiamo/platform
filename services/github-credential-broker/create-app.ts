@@ -8,7 +8,7 @@ const ORGANIZATION = "cocreiamo";
 const PORT = 3456;
 const state = randomUUID();
 const manifest = {
-    name: "cocreiamo-credentials",
+    name: "cocreiamo-credential-broker",
     url: "https://github.com/cocreiamo/platform/tree/main/services/github-credential-broker",
     description: "Octo STS: gives jobs GitHub tokens of one hour, by the rules written in git",
     public: false,
