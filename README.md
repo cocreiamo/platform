@@ -15,7 +15,8 @@ our own projects: nothing here is promised to others.
 | must keep the shape that `cocreiamo/template` gave it, with no workflow or command that is only its own way, and no install without a lock | `check:shape`, which `mise run check` runs: the rules are in [`inherited/shape.ts`](inherited/shape.ts) and [`inherited/hermetic.ts`](inherited/hermetic.ts) |
 | wants every file to have a licence | nothing more: `check:licences` is inherited, with its `reuse` |
 | is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml`. A site is then asked which commit it serves |
-| needs a domain and its DNS records | `domain:` in its `resources.yaml` |
+| needs a domain and its DNS records | `domain:` in its `resources.yaml`. The pull request shows the plan, and main applies that plan or nothing |
+| takes a record away, or changes one so that it must be made again | `destroys: [domain.<record>]` in its `resources.yaml`, for that change alone: the plan that is refused says the word to write |
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
 | serves its Tag Manager from its own domain | `tag-manager: {}` in its `resources.yaml` |
 | releases by pushing a `v1.2.3` tag | nothing more: `lifecycle.yml` sees the tag |
