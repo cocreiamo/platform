@@ -86,15 +86,12 @@ export function composerOf(miseToml: string): string | undefined {
 
 /**
  * The programs that every machine has in a version of its own, and the tool that brings each one built already, with
- * the checksum of every package it is made of in mise.lock. conda-forge builds them for Linux and for macOS.
+ * the checksum of every package it is made of in mise.lock: the builds of conda-forge.
  */
 const ofTheMachine = { php: "conda:php", rsync: "conda:rsync" } as const;
 
-/**
- * How to make one of them a tool. conda-forge builds for macOS 13.3 and later, and mise on Linux locks for an older
- * macOS unless it is told (mise 2026.12.8, tried 2026-12-24): without these words `mise lock` fails for macos-arm64.
- */
-const asATool = (tool: string) => `add \`"${tool}" = "<version>"\` to \`[tools]\` of mise.toml and run \`CONDA_OVERRIDE_OSX=13.3 mise lock\``;
+/** How to make one of them a tool. */
+const asATool = (tool: string) => `add \`"${tool}" = "<version>"\` to \`[tools]\` of mise.toml and run \`mise lock\``;
 
 /** The version that Composer gives a project when it finds none: with it, Composer does not ask git for the commit. */
 const ROOT_VERSION = "COMPOSER_ROOT_VERSION=1.0.0";

@@ -33,7 +33,7 @@ writeFileSync(join(programs, "mise"), `#!/bin/sh
 echo "$PWD: $*" >> "${calls}"
 case "$*" in
   "trust -q") ;;
-  "lock")
+  "lock --platform linux-x64")
     grep -qxF "$PWD: trust -q" "${calls}" || { echo "Config files in $PWD/mise.toml are not trusted" >&2; exit 1; }
     test "$FAKE_MISE" != "cannot lock" || exit 1
     echo "the tools of the repository, locked again" > mise.lock ;;
@@ -49,7 +49,7 @@ const SAME_EVERYWHERE = { "SECURITY.md": "The security policy of this release.\n
 function platformAt(version: string, { command = false } = {}): { folder: string; commit: string } {
     const folder = temporary("platform");
     write(folder, SAME_EVERYWHERE);
-    if (command) for (const each of ["migrate/migrate.ts", "migrate/migration.ts", "lib/run.ts", "lib/task.ts"]) cpSync(join(import.meta.dirname, "..", each), join(folder, each), { recursive: true });
+    if (command) for (const each of ["migrate/migrate.ts", "migrate/migration.ts", "lib/lock-platforms.ts", "lib/run.ts", "lib/task.ts"]) cpSync(join(import.meta.dirname, "..", each), join(folder, each), { recursive: true });
     git(folder, "init", "--quiet");
     committed(folder, "a release");
     git(folder, "tag", version);
@@ -81,6 +81,7 @@ function filesOf(folder: string): Files {
 
 const release = platformAt("v6.0.0");
 const NOW = "Now: read `git diff`, `git add` the files by name (new: SECURITY.md, scorecard.yml, own-workflows; gone: .mise/locks), commit, and run `mise run ci`: check:tools passes only when mise.lock is committed, and check:shape says what is left.";
+const LINUX = 'mise.toml: the tools are locked for linux-x64, no longer for ["linux-x64", "macos-arm64"]';
 
 /** Moves the fixture to the release. Gives what it printed and the files it left. */
 function moved(name: string): { folder: string; printed: string[]; files: Files } {
@@ -105,7 +106,7 @@ min_version = "2026.12.5"
 [settings]
 experimental = true
 lockfile = true
-lockfile_platforms = ["linux-x64", "macos-arm64"]
+lockfile_platforms = ["linux-x64"]
 
 [task_config]
 includes = [
@@ -118,7 +119,7 @@ const PLATFORM_LOCK = ".mise/locks/npm-lhci-cli/0.15.1/package.json";
 for (const name of ["v2", "v4"]) {
     test(`a repository on ${name} gets one include, its own Node, the inherited check of the licences, and a lock of its own tools`, () => {
         const { printed, files } = moved(name);
-        assert.deepEqual(printed, ['mise.toml: took away tasks."check:licences"', "mise.toml: took away uv", NOW]);
+        assert.deepEqual(printed, ['mise.toml: took away tasks."check:licences"', "mise.toml: took away uv", LINUX, NOW]);
         assert.deepEqual(files, {
             ...without(afterEvery(name), PLATFORM_LOCK),
             "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n`,
@@ -128,7 +129,7 @@ for (const name of ["v2", "v4"]) {
 
 test("a repository on v5 keeps the Node it names", () => {
     const { printed, files } = moved("v5");
-    assert.deepEqual(printed, ['mise.toml: took away tasks."check:licences"', "mise.toml: took away uv", NOW]);
+    assert.deepEqual(printed, ['mise.toml: took away tasks."check:licences"', "mise.toml: took away uv", LINUX, NOW]);
     assert.deepEqual(files, { ...afterEvery("v5"), "mise.toml": `${START}\n[tools]\nnode = "26.15.0"\n` });
 });
 
@@ -137,6 +138,7 @@ test("a workflow of its own is declared without a reason, which is left to a per
     assert.deepEqual(printed, [
         'mise.toml: took away tasks."check:licences"',
         "mise.toml: took away uv",
+        LINUX,
         ".github/own-workflows: WRITE THE REASON after the colon, or move the workflow to a command: catalogs.yml",
         NOW,
     ]);
@@ -154,6 +156,7 @@ test("a check of the licences under another name goes away with reuse, its lock,
         "mise.toml: took away uv",
         "mise.toml: took away UV_PYTHON_PREFERENCE of [env]",
         "mise.toml: took away python",
+        LINUX,
         NOW,
     ]);
     assert.deepEqual(files, {
@@ -178,7 +181,7 @@ test("[env] stays when it holds something else, and the setting of uv stays when
 test("a mise.toml with no [tools] gets the table, with Node in it", () => {
     // The script stopped here, with "no [tools]".
     const { printed, files } = moved("no-tools-table");
-    assert.deepEqual(printed, [NOW]);
+    assert.deepEqual(printed, [LINUX, NOW]);
     assert.equal(files["mise.toml"], `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n`);
 });
 
@@ -188,6 +191,7 @@ test("uv and Python stay when the repository's own files use them, and the line 
         'mise.toml: took away tasks."check:licences"',
         "mise.toml: kept uv, used by mise.toml, pyproject.toml, scripts/convert.py",
         "mise.toml: kept python, used by .github/workflows/catalogs.yml, pyproject.toml, scripts/convert.py",
+        LINUX,
         ".github/own-workflows: WRITE THE REASON after the colon, or move the workflow to a command: catalogs.yml",
         NOW,
     ]);
@@ -223,7 +227,7 @@ test("mise is asked to trust the mise.toml before anything else, then to make th
     // fails there too. The fake refuses the same way.
     writeFileSync(calls, "");
     const { folder, files } = moved("v4");
-    assert.equal(readFileSync(calls, "utf8"), `${folder}: trust -q\n${folder}: trust -q\n${folder}: lock\n`);
+    assert.equal(readFileSync(calls, "utf8"), `${folder}: trust -q\n${folder}: trust -q\n${folder}: lock --platform linux-x64\n`);
     assert.equal(files["mise.lock"], "the tools of the repository, locked again\n");
 });
 
@@ -263,13 +267,56 @@ test("a lock that mise cannot make is a failure, not a repository half moved in 
     }
 });
 
+test("the tools are locked for the platforms that the release declares: the line of mise.toml says so, and mise is asked for them", () => {
+    // v8 declares Linux alone. Until then every repository said Linux and macOS, and its mise.lock held both.
+    const before = repositories.v5!["mise.toml"]!;
+    assert.match(before, /^lockfile_platforms = \["linux-x64", "macos-arm64"\]$/m);
+    const { folder, printed, files } = moved("v5");
+    assert.match(files["mise.toml"]!, /^\[settings\]\nexperimental = true\nlockfile = true\nlockfile_platforms = \["linux-x64"\]$/m);
+    assert.ok(printed.includes(LINUX), printed.join("\n"));
+    // A second run has nothing to say of it.
+    committed(folder, "moved");
+    const again: string[] = [];
+    migrate(folder, release.folder, (line) => again.push(line));
+    assert.deepEqual(again, [NOW]);
+});
+
+test("a mise.toml that names no platform gets the line, in [settings] when it has one", () => {
+    for (const [settings, expected] of [
+        ["[settings]\nexperimental = true\n", /^\[settings\]\nlockfile_platforms = \["linux-x64"\]\nexperimental = true\n/m],
+        ["", /^\[settings\]\nlockfile_platforms = \["linux-x64"\]\n\n\[task_config\]\n/m],
+    ] as const) {
+        const start = repositories.v5!["mise.toml"]!;
+        const without = start.replace(/\[settings\]\n(?:(?!\[)[^\n]+\n)*/, settings);
+        assert.doesNotMatch(without, /lockfile_platforms/);
+        const folder = repository({ ...repositories.v5!, "mise.toml": without });
+        const printed: string[] = [];
+        migrate(folder, release.folder, (line) => printed.push(line));
+        assert.match(filesOf(folder)["mise.toml"]!, expected);
+        assert.ok(printed.includes("mise.toml: the tools are locked for linux-x64"), printed.join("\n"));
+    }
+});
+
+test("a pin whose version has more than numbers, as one made before a release, is moved as well", () => {
+    const start = repositories.v5!;
+    const folder = repository({
+        ...start,
+        "mise.toml": start["mise.toml"]!.replace(/# v[0-9.]+/, "# v7.0.0-unreleased"),
+        ".github/workflows/lifecycle.yml": start[".github/workflows/lifecycle.yml"]!.replace(/# v[0-9.]+/, "# v7.0.0-unreleased"),
+    });
+    migrate(folder, release.folder, () => {});
+    const files = filesOf(folder);
+    assert.match(files["mise.toml"]!, new RegExp(`inherited/tasks\\?ref=${release.commit}", # v6\\.0\\.0\n`));
+    assert.match(files[".github/workflows/lifecycle.yml"]!, new RegExp(`lifecycle\\.yml@${release.commit} # v6\\.0\\.0\n`));
+});
+
 test("the command runs from a fresh checkout of the release, with no package installed, and moves the folder it is run in", () => {
     const checkout = platformAt("v6.1.0", { command: true });
     assert.equal(existsSync(join(checkout.folder, "node_modules")), false);
     const folder = repository(repositories.v4!);
     const ran = spawnSync(process.execPath, [join(checkout.folder, "migrate/migrate.ts")], { cwd: folder, encoding: "utf8" });
     assert.equal(ran.status, 0, ran.stderr);
-    assert.equal(ran.stdout, `mise.toml: took away tasks."check:licences"\nmise.toml: took away uv\n${NOW}\n`);
+    assert.equal(ran.stdout, `mise.toml: took away tasks."check:licences"\nmise.toml: took away uv\n${LINUX}\n${NOW}\n`);
     const files = filesOf(folder);
     assert.match(files["mise.toml"]!, new RegExp(`inherited/tasks\\?ref=${checkout.commit}", # v6\\.1\\.0\n`));
     assert.match(files[".github/workflows/lifecycle.yml"]!, new RegExp(`lifecycle\\.yml@${checkout.commit} # v6\\.1\\.0\n`));

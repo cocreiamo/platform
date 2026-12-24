@@ -58,54 +58,6 @@ checksum = "sha256:540cf88e742b381244cbfdd2918cd5ed7523c1b0cc2945f3bb63620095c10
 url = "https://conda.anaconda.org/conda-forge/linux-64/zstd-1.6.0-h5c3369b_0.conda"
 checksum = "sha256:9be09472e95d66a2785b4cea74e7705b3da1e31202d5fcf6127aaa4d8557eb61"
 
-[conda-packages.macos-arm64."ca-certificates-2026.11.20-hbd8a1cb_0@18d15a582b33db35de5b9b2165de46b2"]
-url = "https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda"
-checksum = "sha256:8c104262bf331b14478e36c6cedd63b558d4b7ff96f218742a91878353edeed1"
-
-[conda-packages.macos-arm64."libcxx-23.1.7-hc645fd0_0@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/libcxx-23.1.7-hc645fd0_0.conda"
-checksum = "sha256:16f8f5fff8f2c67b46309dff79388bcb0967790dca51204cf4e862bad80e0964"
-
-[conda-packages.macos-arm64."libiconv-1.18-he4c29f2_3@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/libiconv-1.18-he4c29f2_3.conda"
-checksum = "sha256:689a14968267f2f97c07112fca5636e7d756036b9aee969911267c20bd3eea1f"
-
-[conda-packages.macos-arm64."libidn2-2.3.8-h40155e8_4@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/libidn2-2.3.8-h40155e8_4.conda"
-checksum = "sha256:f76644d26a9e8c639d93ad2d8e0dc077bfa1f68fbc5d633d7c8cdd56cb55686f"
-
-[conda-packages.macos-arm64."libintl-1.0-hae62183_1@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/libintl-1.0-hae62183_1.conda"
-checksum = "sha256:50cd23514846dd057c5d3d4f38e29a7948909e51b3b53b99fe4b8a541971edb0"
-
-[conda-packages.macos-arm64."libunistring-1.5-hd815927_1@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/libunistring-1.5-hd815927_1.conda"
-checksum = "sha256:715cae9006d6c3bbf68b886adc38306ba146bbe92ea848c7cec57e267c2c6eee"
-
-[conda-packages.macos-arm64."libzlib-1.3.2-hd9a3630_4@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/libzlib-1.3.2-hd9a3630_4.conda"
-checksum = "sha256:0e4f1c06ab6a229b88e87ae0bb0359303cd6ee0d61e26bdeb93fd63e4c321d6e"
-
-[conda-packages.macos-arm64."lz4-c-1.11.1-ha89b795_0@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/lz4-c-1.11.1-ha89b795_0.conda"
-checksum = "sha256:9f37a2d03a872312ff1d183fa3d9c1652906e0f9f7391ab90130e49b14976d3f"
-
-[conda-packages.macos-arm64."openssl-3.6.5-h55eecbc_0@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/openssl-3.6.5-h55eecbc_0.conda"
-checksum = "sha256:44fbc526456571a9fb8fa18157f6f269d4d4bd40eef20183a93b9c9296f94497"
-
-[conda-packages.macos-arm64."popt-1.19-heae159f_2@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/popt-1.19-heae159f_2.conda"
-checksum = "sha256:8c22858cf6d619d1a649490fa8e1e4303593d5242ac31c5e77f5166fe7601c04"
-
-[conda-packages.macos-arm64."xxhash-0.8.3-h579eaed_1@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/xxhash-0.8.3-h579eaed_1.conda"
-checksum = "sha256:70c1161126ad9bc20ed870252ba3d3563f23cd5436b20ddad977a9afe3140813"
-
-[conda-packages.macos-arm64."zstd-1.6.0-hc9dc16f_0@c1b73878875fcef502c3d18f6926f84c"]
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.6.0-hc9dc16f_0.conda"
-checksum = "sha256:b16003e36dbfc224fc06e0e789e70a8d17e97872d5b0f2dae9092d3a5394a875"
-
 [[tools.actionlint]]
 version = "1.7.12"
 backend = "aqua:rhysd/actionlint"
@@ -115,12 +67,6 @@ specifiers = ["1.7.12"]
 checksum = "sha256:8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
 url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"
 url_api = "https://api.github.com/repos/rhysd/actionlint/releases/assets/384924896"
-provenance = "github-attestations"
-
-[tools.actionlint."platforms.macos-arm64"]
-checksum = "sha256:aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f"
-url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/rhysd/actionlint/releases/assets/384924893"
 provenance = "github-attestations"
 
 [[tools."aqua:cloudflare/cloudflared"]]
@@ -134,12 +80,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64"
 url_api = "https://api.github.com/repos/cloudflare/cloudflared/releases/assets/896958609"
 
-[tools."aqua:cloudflare/cloudflared"."platforms.macos-arm64"]
-checksum = "sha256:9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3"
-checksum_source = "mise-versions"
-url = "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-darwin-arm64.tgz"
-url_api = "https://api.github.com/repos/cloudflare/cloudflared/releases/assets/896956640"
-
 [[tools.bazelisk]]
 version = "1.31.0"
 backend = "aqua:bazelbuild/bazelisk"
@@ -151,12 +91,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64"
 url_api = "https://api.github.com/repos/bazelbuild/bazelisk/releases/assets/796371176"
 
-[tools.bazelisk."platforms.macos-arm64"]
-checksum = "sha256:c3e737c6728970d967a9b0a06d1314fe1b829224f13ffc2360b9b97dae8db0d8"
-checksum_source = "mise-versions"
-url = "https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-darwin-arm64"
-url_api = "https://api.github.com/repos/bazelbuild/bazelisk/releases/assets/796370779"
-
 [[tools.committed]]
 version = "1.1.12"
 backend = "aqua:crate-ci/committed"
@@ -167,12 +101,6 @@ checksum = "sha256:9a860b0a557bc842df663ce923213ff36f077ae2783f8db31237388232793
 checksum_source = "mise-versions"
 url = "https://github.com/crate-ci/committed/releases/download/v1.1.12/committed-v1.1.12-x86_64-unknown-linux-musl.tar.gz"
 url_api = "https://api.github.com/repos/crate-ci/committed/releases/assets/711174652"
-
-[tools.committed."platforms.macos-arm64"]
-checksum = "sha256:070776b773e5fedeb8bd8c2e53d369357b1900fc11ce66f78b4dcf11dfc63fe3"
-checksum_source = "mise-versions"
-url = "https://github.com/crate-ci/committed/releases/download/v1.1.12/committed-v1.1.12-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/crate-ci/committed/releases/assets/711178583"
 
 [[tools."conda:rsync"]]
 version = "3.5.2"
@@ -202,24 +130,6 @@ conda_deps = [
     "ca-certificates-2026.11.20-hbd8a1cb_0@18d15a582b33db35de5b9b2165de46b2",
 ]
 
-[tools."conda:rsync"."platforms.macos-arm64"]
-checksum = "sha256:b4f3cbb4f923355b17ad8deccf27df1c838f6f2c40d1a3d987805946b2dad5af"
-url = "https://conda.anaconda.org/conda-forge/osx-arm64/rsync-3.5.2-hf7c87de_2.conda"
-conda_deps = [
-    "lz4-c-1.11.1-ha89b795_0@c1b73878875fcef502c3d18f6926f84c",
-    "zstd-1.6.0-hc9dc16f_0@c1b73878875fcef502c3d18f6926f84c",
-    "xxhash-0.8.3-h579eaed_1@c1b73878875fcef502c3d18f6926f84c",
-    "libcxx-23.1.7-hc645fd0_0@c1b73878875fcef502c3d18f6926f84c",
-    "libidn2-2.3.8-h40155e8_4@c1b73878875fcef502c3d18f6926f84c",
-    "popt-1.19-heae159f_2@c1b73878875fcef502c3d18f6926f84c",
-    "openssl-3.6.5-h55eecbc_0@c1b73878875fcef502c3d18f6926f84c",
-    "libiconv-1.18-he4c29f2_3@c1b73878875fcef502c3d18f6926f84c",
-    "libintl-1.0-hae62183_1@c1b73878875fcef502c3d18f6926f84c",
-    "libunistring-1.5-hd815927_1@c1b73878875fcef502c3d18f6926f84c",
-    "libzlib-1.3.2-hd9a3630_4@c1b73878875fcef502c3d18f6926f84c",
-    "ca-certificates-2026.11.20-hbd8a1cb_0@18d15a582b33db35de5b9b2165de46b2",
-]
-
 [[tools."github:buchgr/bazel-remote"]]
 version = "2.6.4"
 backend = "github:buchgr/bazel-remote"
@@ -230,12 +140,6 @@ checksum = "sha256:6a6b64666c2238ec6b49b7b29f5e41e4149de09417a0028897c9bffe40376
 checksum_source = "mise-versions"
 url = "https://github.com/buchgr/bazel-remote/releases/download/v2.6.4/bazel-remote-2.6.4-linux-amd64"
 url_api = "https://api.github.com/repos/buchgr/bazel-remote/releases/assets/660564634"
-
-[tools."github:buchgr/bazel-remote"."platforms.macos-arm64"]
-checksum = "sha256:ebde44a9dd6fd645b1ee36b6bf5fe141c3e5aa193ae59f031b50cc390cd1a0a2"
-checksum_source = "mise-versions"
-url = "https://github.com/buchgr/bazel-remote/releases/download/v2.6.4/bazel-remote-2.6.4-darwin-arm64"
-url_api = "https://api.github.com/repos/buchgr/bazel-remote/releases/assets/660589173"
 
 [[tools.gitleaks]]
 version = "8.30.1"
@@ -248,12 +152,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
 url_api = "https://api.github.com/repos/gitleaks/gitleaks/releases/assets/378332058"
 
-[tools.gitleaks."platforms.macos-arm64"]
-checksum = "sha256:b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5"
-checksum_source = "mise-versions"
-url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/gitleaks/gitleaks/releases/assets/378332059"
-
 [[tools.java]]
 version = "temurin-25.0.5+8.0.LTS"
 backend = "core:java"
@@ -263,10 +161,6 @@ specifiers = ["temurin-25.0.5+8.0.LTS"]
 checksum = "sha256:68982529869257d0ee6b824ec5aa270ff8b118bb438670da0b97ebdab178d7fb"
 url = "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5%2B8/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5_8.tar.gz"
 
-[tools.java."platforms.macos-arm64"]
-checksum = "sha256:36dc14d797aaff6d89aab302cd053fdba6207dfdcf772052fa7b023a94b0e857"
-url = "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5%2B8/OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5_8.tar.gz"
-
 [[tools.node]]
 version = "24.24.0"
 backend = "core:node"
@@ -275,10 +169,6 @@ specifiers = ["24"]
 [tools.node."platforms.linux-x64"]
 checksum = "sha256:dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
 url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz"
-
-[tools.node."platforms.macos-arm64"]
-checksum = "sha256:a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14"
-url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-arm64.tar.gz"
 
 [[tools."npm:@lhci/cli"]]
 version = "0.15.1"
@@ -302,11 +192,6 @@ checksum = "sha256:8b24d2ebd7326059c68fabc9101526523421fc54b3a56e89e77b113111677
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
 provenance = "github-attestations"
 
-[tools.python."platforms.macos-arm64"]
-checksum = "sha256:84b278fa787bc1df60ca98b94e717170ac663718e63e0babaa5777d152578646"
-url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
-provenance = "github-attestations"
-
 [[tools.rclone]]
 version = "1.76.1"
 backend = "aqua:rclone/rclone"
@@ -317,12 +202,6 @@ checksum = "sha256:76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6
 checksum_source = "mise-versions"
 url = "https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-linux-amd64.zip"
 url_api = "https://api.github.com/repos/rclone/rclone/releases/assets/857070882"
-
-[tools.rclone."platforms.macos-arm64"]
-checksum = "sha256:f8a11796fca19cf93e8f2ea9975c63ce976b48975af3f3ccf734441479eac292"
-checksum_source = "mise-versions"
-url = "https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-osx-arm64.zip"
-url_api = "https://api.github.com/repos/rclone/rclone/releases/assets/857099121"
 
 [[tools.restic]]
 version = "0.20.0"
@@ -335,12 +214,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2"
 url_api = "https://api.github.com/repos/restic/restic/releases/assets/767546139"
 
-[tools.restic."platforms.macos-arm64"]
-checksum = "sha256:0962c515acd9fb6937a658e9d8505200f72a6a0c6a2d334c0290b8002377dfb7"
-checksum_source = "mise-versions"
-url = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_darwin_arm64.bz2"
-url_api = "https://api.github.com/repos/restic/restic/releases/assets/767548483"
-
 [[tools.trivy]]
 version = "0.77.0"
 backend = "aqua:aquasecurity/trivy"
@@ -350,12 +223,6 @@ specifiers = ["0.77.0"]
 checksum = "sha256:c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
 url = "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz"
 url_api = "https://api.github.com/repos/aquasecurity/trivy/releases/assets/816999499"
-provenance = "cosign"
-
-[tools.trivy."platforms.macos-arm64"]
-checksum = "sha256:83a0ed9b360e31c07b9bdfed3dadea01136f83fbe3b7f6f57112b2aa033783c5"
-url = "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_macOS-ARM64.tar.gz"
-url_api = "https://api.github.com/repos/aquasecurity/trivy/releases/assets/816999200"
 provenance = "cosign"
 
 [[tools.uv]]
@@ -369,12 +236,6 @@ url = "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-unkno
 url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/869648597"
 provenance = "github-attestations"
 
-[tools.uv."platforms.macos-arm64"]
-checksum = "sha256:fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/869648064"
-provenance = "github-attestations"
-
 [[tools.zizmor]]
 version = "1.33.1"
 backend = "aqua:zizmorcore/zizmor"
@@ -384,10 +245,4 @@ specifiers = ["1.33.1"]
 checksum = "sha256:3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"
 url = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz"
 url_api = "https://api.github.com/repos/zizmorcore/zizmor/releases/assets/780655958"
-provenance = "github-attestations"
-
-[tools.zizmor."platforms.macos-arm64"]
-checksum = "sha256:68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011"
-url = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/zizmorcore/zizmor/releases/assets/780655957"
 provenance = "github-attestations"

@@ -18,7 +18,9 @@ const entry = (version: string, platforms: Record<string, string>) =>
         ...Object.entries(platforms).map(([platform, file]) =>
             `[tools.gitleaks."platforms.${platform}"]\nchecksum = "sha256:${"0".repeat(64)}"\nurl = "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_${file}.tar.gz"\n`),
     ].join("\n");
-const both = { "linux-x64": "linux_x64", "macos-arm64": "darwin_arm64" };
+// The platforms that lib/lock-platforms.ts declares: Linux alone.
+const declared = { "linux-x64": "linux_x64" };
+const withMacos = { ...declared, "macos-arm64": "darwin_arm64" };
 
 /** Runs the check in a new repository with these tools beside Node and, when given, this mise.lock of theirs. */
 function check(tools: string, lock?: string, rewritten?: string, withNode = true): { status: number; output: string } {
@@ -33,20 +35,26 @@ function check(tools: string, lock?: string, rewritten?: string, withNode = true
     return { status: result.status ?? 1, output: result.stdout + result.stderr };
 }
 
-test("a lock with every tool, for Linux and macOS, passes", () => {
-    const { status, output } = check(`gitleaks = "8.30.1"`, entry("8.30.1", both));
+test("a lock with every tool, for the platforms that are declared, passes", () => {
+    const { status, output } = check(`gitleaks = "8.30.1"`, entry("8.30.1", declared));
     assert.equal(status, 0, output);
 });
 
 test("a lock behind mise.toml fails, and says how to write it again", () => {
-    const { status, output } = check(`gitleaks = "8.30.2"`, entry("8.30.1", both));
+    const { status, output } = check(`gitleaks = "8.30.2"`, entry("8.30.1", declared));
     assert.equal(status, 1, output);
-    assert.match(output, /run `mise --cd \. lock --platform linux-x64,macos-arm64`/);
+    assert.match(output, /run `mise --cd \. lock --platform linux-x64`/);
 });
 
-test("a lock without macOS fails", () => {
-    const { status, output } = check(`gitleaks = "8.30.1"`, entry("8.30.1", { "linux-x64": "linux_x64" }));
+test("a lock without a declared platform fails", () => {
+    const { status, output } = check(`gitleaks = "8.30.1"`, entry("8.30.1", { "macos-arm64": "darwin_arm64" }));
     assert.equal(status, 1, output);
+});
+
+test("a lock that still holds a platform no longer declared passes: the next `mise lock` takes it out", () => {
+    // What a repository has between the release that declares Linux alone and its own next lock (mise 2026.12.8).
+    const { status, output } = check(`gitleaks = "8.30.1"`, entry("8.30.1", withMacos));
+    assert.equal(status, 0, output);
 });
 
 test("no lock fails", () => {
@@ -55,13 +63,13 @@ test("no lock fails", () => {
 });
 
 test("a lock that mise wrote again and nobody committed fails", () => {
-    const { status, output } = check(`gitleaks = "8.30.2"`, entry("8.30.1", both), entry("8.30.2", both));
+    const { status, output } = check(`gitleaks = "8.30.2"`, entry("8.30.1", declared), entry("8.30.2", declared));
     assert.equal(status, 1, output);
     assert.match(output, /mise wrote mise\.lock: commit it/);
 });
 
 test("a repository that names no Node fails, and says to add it: the inherited commands run on it", () => {
-    const { status, output } = check(`gitleaks = "8.30.1"`, entry("8.30.1", both), undefined, false);
+    const { status, output } = check(`gitleaks = "8.30.1"`, entry("8.30.1", declared), undefined, false);
     assert.equal(status, 1, output);
     assert.match(output, /^mise\.toml names no Node, and the inherited commands run on it: add `node = "<version>"` to its `\[tools\]`/m);
 });
