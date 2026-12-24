@@ -26,13 +26,19 @@ With this and its `.github/workflows/lifecycle.yml`, which is the same in every 
 | Command | What it does | The project |
 | --- | --- | --- |
 | `mise run setup` | Prepares a fresh clone: the dependencies and the git hooks | |
-| `mise run update` | Refreshes the dependencies after a pull | replaces it when they are not in its root |
+| `mise run update` | Refreshes the dependencies after a pull: `npm ci` at the root and in each folder of the root that has a `package-lock.json` | replaces it when they are elsewhere |
 | `mise run dev` | Starts it on your computer | defines it |
 | `mise run check` | Secrets in any commit, workflows, locked tools, the shape of the repository, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
 | `mise run build` | What will be published | defines it |
 | `mise run test` | The tests | defines it |
 | `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
 | `mise run ci` | Those of the above that exist, in this order, as a pull request does | |
+
+A repository holds one project at its root, or several, each in a folder of the root, such as `www/` and `site/`. Its
+one `mise.toml` stays at the root and says where a command runs: `[tasks.build]` with `dir = "www"`, or `build:www` and
+`build:site` with a `build` that depends on `build:*`. What the commands above read by themselves, `package-lock.json`
+and `lighthouserc.json`, they look for at the root and in the folders of the root, so a repository says nowhere which
+folders are projects.
 
 The names are those of [Scripts to Rule Them All](https://github.com/github/scripts-to-rule-them-all). To replace an
 inherited command, define one with the same name. A command with logic is a TypeScript file in `mise-tasks/`.
@@ -61,7 +67,8 @@ inherited command, define one with the same name. A command with logic is a Type
 - **CodeQL** reads the code of a public project in every pull request and on main, in the languages it finds there
   (none, no job), leaving out what `.copied` lists. Its alerts are in the Security tab, and its check on the pull request.
 - **Releases** are made by pushing a `v1.2.3` tag: the GitHub release holds the source and its SBOM, and in a public project a signed build provenance.
-- **Pages** are measured with Lighthouse in every pull request when the project has a `lighthouserc.json` with its limits.
+- **Pages** are measured with Lighthouse in every pull request when a project has a `lighthouserc.json` with its limits,
+  at the root or in its folder: the pages are those of `_site` beside it.
 - **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
   to add an exception.
 - **The code of others** is copied whole with [Copybara](https://github.com/google/copybara), pinned to a release in
