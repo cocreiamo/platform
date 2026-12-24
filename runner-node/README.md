@@ -79,7 +79,7 @@ The same line without `--check` is the apply:
 The first apply takes several minutes, more on a slow connection: it builds the image of the jobs. It ends with
 a line like this, and `failed=0` is what matters:
 
-    localhost : ok=46 changed=31 unreachable=0 failed=0 ...
+    localhost : ok=52 changed=29 unreachable=0 failed=0 ...
 
 Run it again. The second apply must say `changed=0`.
 
@@ -273,7 +273,8 @@ There is no wall between organizations beyond the wall between jobs.
 | The default size, 3 VMs of 3.5 GiB | No: the throwaway VM ran 2 of 2 GiB | No | Not needed |
 | What GARM does when Incus refuses a VM over the limit | No | No | No |
 
-"Throwaway VM" is [`throwaway/prove.sh`](throwaway/prove.sh): Ubuntu 26.04 under QEMU on a laptop with an AMD
+"Yes" is one whole run of [`throwaway/prove.sh`](throwaway/prove.sh) from a new guest, on 2026-12-24, at commit
+`5d38dcd8b7e4df95db343fee03d8324d12f8c7b8`; only this page changed after it. Ubuntu 26.04 under QEMU on a laptop with an AMD
 processor, with the same Incus, QEMU and ZFS packages as a node. It is not the node: other hardware, an Intel
 processor there, a rotational disk there. The fake GitHub is [`acceptance/github_fake.py`](acceptance/github_fake.py);
 each call it answers stands with the belief behind it and where the belief was read, and its first lines say where
