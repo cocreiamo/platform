@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +6,7 @@ import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { Failure } from "../lib/task.ts";
 import { runStages, stagesOf, startWithMise, type Running, type Start, type Step, type Task } from "./ci.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const INHERITED = "/platform/inherited/tasks";
 const inherited = (name: string): Task => ({ name, source: `${INHERITED}/${name.replace(":", "/")}.ts` });
@@ -31,7 +31,7 @@ test("on main after the merge queue, `ci build` installs the packages and builds
 });
 
 test("ci takes one word, build, and refuses any other", () => {
-    const ci = (...args: string[]) => spawnSync("node", [join(import.meta.dirname, "tasks/ci.ts"), ...args], { encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "" } });
+    const ci = (...args: string[]) => runInTest("node", [join(import.meta.dirname, "tasks/ci.ts"), ...args]);
     for (const args of [["test"], ["build", "test"], ["--build"]]) {
         const refused = ci(...args);
         assert.equal(refused.status, 1, args.join(" "));
@@ -47,9 +47,11 @@ test("a check that the project defines waits for update, whatever its name and w
 });
 
 test("in this repository, ci runs every check that `mise run check` runs, and no check twice", () => {
-    const mise = (...args: string[]) => spawnSync("mise", args, { encoding: "utf8", cwd: join(import.meta.dirname, "..") }).stdout;
+    const mise = (...args: string[]) => runInTest("mise", args, { cwd: join(import.meta.dirname, "..") }).stdout;
     const tasks = JSON.parse(mise("tasks", "ls", "--json", "--hidden")) as Task[];
-    const ofCheck = [...mise("tasks", "deps", "check").matchAll(/── (\S+)/g)].map((found) => found[1]!).sort();
+    const dry = runInTest("mise", ["run", "--dry-run", "check:*"], { cwd: join(import.meta.dirname, "..") });
+    // `mise run check` starts `check:*` (tasks/check.ts): a dry run of that pattern names what mise would start.
+    const ofCheck = [...new Set([...dry.output.matchAll(/^\[(check:[^\]]+)\]/gm)].map((found) => found[1]!))].sort();
     assert.ok(ofCheck.length > 0, "mise names no check");
     const stages = stagesOf(tasks, join(import.meta.dirname, "tasks"), false);
     assert.deepEqual(stages.flat().flatMap((step) => step.tasks.filter((name) => name.startsWith("check:"))).sort(), ofCheck);

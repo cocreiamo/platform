@@ -2,12 +2,12 @@
 // at a commit, and mise fetches it whole. A command there cannot import lib/tool.ts of the platform, so it asks the
 // inherited command `tool` for each program, by the folder it is in. These tests play the three repositories.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { alone, installed, locked, node, offeringCopy, platformCopy } from "../lib/fake-platform.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const actionlint = locked("actionlint").version;
 const data = installed({ actionlint: [actionlint, "0.0.1"] });
@@ -40,8 +40,8 @@ function repository(platform: string, other: string) {
         folder,
         lock: () => readFileSync(join(folder, "mise.lock"), "utf8"),
         run(...args: string[]): { status: number; output: string; errors: string } {
-            const result = spawnSync("mise", ["run", ...args], { cwd: folder, encoding: "utf8", env: alone(data, folder) });
-            return { status: result.status ?? 1, output: result.stdout, errors: result.stderr };
+            const result = runInTest("mise", ["run", ...args], { cwd: folder, env: alone(data, folder) });
+            return { status: result.status, output: result.stdout, errors: result.stderr };
         },
     };
 }

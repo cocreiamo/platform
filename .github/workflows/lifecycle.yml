@@ -70,7 +70,7 @@ jobs:
     # that only reads: Verify is the one job, and reads resources.yaml itself, as a step (lifecycle/action.yml).
     # What decides which job gets a credential comes from this job alone, never from one that ran code of the project.
     if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'trunk-merge/')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read

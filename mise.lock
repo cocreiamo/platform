@@ -180,7 +180,10 @@ specifiers = ["0.15.1"]
 version = "6.3.0"
 backend = "pipx:reuse"
 specifiers = ["6.3.0"]
-uv = { path = ".mise/locks/pipx-reuse/6.3.0", digest = "sha256:8982bfdb17ce12f5ea7eb430cab1dbe7ddf7b2e842556094112fcac786872104" }
+uv = { path = ".mise/locks/pipx-reuse/6.3.0~068c1fb0", digest = "sha256:a1fe34d47803efe5f32e942164b9a12fc51a20e6e12e97835d4464fa7e734b4b" }
+
+[tools."pipx:reuse".options]
+extras = "charset-normalizer"
 
 [[tools.python]]
 version = "3.15.3"

@@ -1,0 +1,18 @@
+# The order is the order of dependence: nothing is made before what it stands on.
+- name: Refuse a machine that cannot be a node, and read the secrets
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Install Incus and the storage of the jobs
+  ansible.builtin.import_tasks: storage.yml
+
+- name: Make the network of the jobs and its rules
+  ansible.builtin.import_tasks: network.yml
+
+- name: Make the capacity, the project and the size of a job
+  ansible.builtin.import_tasks: capacity.yml
+
+- name: Install GARM and its provider
+  ansible.builtin.import_tasks: garm.yml
+
+- name: Build the image of a job, now and every week
+  ansible.builtin.import_tasks: image.yml

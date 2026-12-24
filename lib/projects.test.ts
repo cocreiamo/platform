@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { foldersWith } from "./projects.ts";
+import { runInTest } from "./run-in-test.ts";
 
 /** A git repository with these files; only those of `tracked` are known to git. */
 function repository(files: string[], tracked = files): string {
     const folder = mkdtempSync(join(tmpdir(), "projects-"));
-    spawnSync("git", ["init", "--quiet"], { cwd: folder });
+    runInTest("git", ["init", "--quiet"], { cwd: folder });
     for (const path of files) {
         mkdirSync(dirname(join(folder, path)), { recursive: true });
         writeFileSync(join(folder, path), "{}\n");
     }
-    if (tracked.length > 0) spawnSync("git", ["add", "--", ...tracked], { cwd: folder });
+    if (tracked.length > 0) runInTest("git", ["add", "--", ...tracked], { cwd: folder });
     return folder;
 }
 

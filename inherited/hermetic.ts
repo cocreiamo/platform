@@ -30,8 +30,8 @@ export function taskFolders(miseToml: string): string[] {
     return [...includes[1]!.matchAll(/"([^"]*)"/g)].map((found) => found[1]!).filter((folder) => !folder.includes("::")).map((folder) => folder.replace(/^\.\//, "").replace(/\/$/, ""));
 }
 
-const isWorkflow = (path: string) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path);
-const isAction = (path: string) => /(^|\/)action\.ya?ml$/.test(path);
+export const isWorkflow = (path: string) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path);
+export const isAction = (path: string) => /(^|\/)action\.ya?ml$/.test(path);
 
 /** What `npx <name>` finds in node_modules after `npm ci`: the packages of every package-lock.json, and their programs. */
 function lockedByNpm(repository: string, files: string[]): Set<string> {
@@ -158,6 +158,7 @@ function named(line: string): string[] {
         if (uses.startsWith("./") || uses.startsWith("$/") || isUnknown(uses)) return [];
         if (uses.startsWith("docker://")) return pinnedImage(uses.slice("docker://".length));
         // An action or a workflow that follows a tag is refused by zizmor in check:workflows: one guard for one promise.
+        // check-workflows.test.ts sees it refuse.
         return [];
     }
     const image = /^\s*(?:-\s*)?(?:image|container):\s*["']?([^\s"'#{]+)/.exec(line)?.[1];
@@ -209,7 +210,7 @@ function notVerified(repository: string, composerJson: string, composerLock: str
     return losses;
 }
 
-const isComment = (line: string) => /^\s*(#|\/\/|\/?\*)/.test(line);
+export const isComment = (line: string) => /^\s*(#|\/\/|\/?\*)/.test(line);
 
 /**
  * Says what the repository in `repository` installs without a lock, one line for each, with the file and the line.

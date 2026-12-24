@@ -31,7 +31,7 @@ jobs:
   use-the-cache:
     # Once for each change, as in lifecycle.yml: on the pull request of the merge queue, not on the author's.
     if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     permissions:
       contents: read
       id-token: write
@@ -51,7 +51,7 @@ jobs:
   provide:
     # Once for each change, as in lifecycle.yml: on the pull request of the merge queue, not on the author's.
     if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     permissions:
       contents: read
     steps:

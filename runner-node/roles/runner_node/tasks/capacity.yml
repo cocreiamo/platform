@@ -1,0 +1,56 @@
+- name: Ask Incus what it can run
+  ansible.builtin.command:
+    cmd: incus query /1.0
+  register: runner_node_incus
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Not asked in a dry run on a new machine, where Incus is not installed and cannot answer.
+- name: Refuse to go on when Incus cannot run virtual machines
+  ansible.builtin.assert:
+    that: "'qemu' in (runner_node_incus.stdout | from_json).environment.driver"
+    fail_msg: >-
+      Incus on this machine cannot run virtual machines: its drivers are
+      "{{ (runner_node_incus.stdout | default('{}', true) | from_json).environment.driver | default('unknown') }}".
+      The reason is in /var/log/incus/incus.log. After correcting it: sudo systemctl restart incus
+    quiet: true
+  when: runner_node_incus.rc == 0
+
+# One pool for everybody: the project holds every job VM of every organization, and its limits are the capacity.
+- name: Make the project of the jobs, with the capacity as its limits
+  incus_resource:
+    path: /1.0/projects/{{ runner_node_project }}
+    collection: /1.0/projects
+    definition:
+      name: "{{ runner_node_project }}"
+      description: Every job VM, of every organization. The limits are the capacity of the node
+      config:
+        features.images: "true"
+        features.profiles: "true"
+        limits.virtual-machines: "{{ runner_node_slots }}"
+        limits.containers: "0"
+        limits.memory: "{{ runner_node_slots * runner_node_vm_memory_mib }}MiB"
+        limits.cpu: "{{ runner_node_slots * runner_node_vm_vcpus }}"
+
+- name: Make the size of a job VM
+  incus_resource:
+    path: /1.0/profiles/{{ runner_node_profile }}?project={{ runner_node_project }}
+    collection: /1.0/profiles?project={{ runner_node_project }}
+    definition:
+      name: "{{ runner_node_profile }}"
+      description: One job, in a VM of its own, alone on the network
+      config:
+        limits.cpu: "{{ runner_node_vm_vcpus }}"
+        limits.memory: "{{ runner_node_vm_memory_mib }}MiB"
+      devices:
+        root:
+          type: disk
+          path: /
+          pool: "{{ runner_node_pool }}"
+          size: "{{ runner_node_vm_disk_gib }}GiB"
+        eth0:
+          type: nic
+          network: "{{ runner_node_bridge }}"
+          name: eth0
+          security.port_isolation: "true"
