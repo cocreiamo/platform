@@ -2,6 +2,9 @@
 // that is still supported, and a second run changes nothing. It says what it took away, what it kept and why, and
 // what is left for a person. It does not commit.
 //
+// It began as a Python script that moved the first repositories to v6. It does what the script did, but where the
+// script was wrong: the tests say where, each with "the script".
+//
 // Each step names the release that brought it. A step may be deleted 30 days after that release was published: no
 // supported repository is older than that. Steps 2, 6, 7 and 9 are for every release and stay.
 //
@@ -34,6 +37,9 @@ export function migrate(repository: string, platform: string, say: (line: string
     const version = described.output.trim();
     if (!existsSync(here("mise.toml"))) throw new Failure("No mise.toml here: run this in the folder of the repository");
 
+    // 0. mise reads the mise.toml of a repository only when a person trusted it: a fresh clone is not.
+    run("mise", ["trust", "-q"], { cwd: repository });
+
     let miseToml = read("mise.toml");
     // 1. (v5) One include of the platform, not two.
     miseToml = miseToml.replace(/include = \[\n\s*"git::https:\/\/github\.com\/cocreiamo\/platform\.git\/\/inherited\/mise\.toml\?ref=[0-9a-f]{40}",[^\n]*\n\]\n/g, "");
@@ -48,20 +54,22 @@ export function migrate(repository: string, platform: string, say: (line: string
         miseToml = miseToml.replace(block, () => "");
         say(`mise.toml: took away ${block.split("]")[0]!.split("[").at(-1)}`);
     }
-    miseToml = `${miseToml.replace(/\n+$/, "")}\n`;
     // 4. (v5) Node is a tool of the repository.
     if (!/^node\s*=/m.test(miseToml)) {
-        if (!miseToml.includes("[tools]\n")) throw new Failure("mise.toml has no [tools]: add it, empty, and run this again");
-        miseToml = miseToml.replace("[tools]\n", () => '[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n');
+        const node = '# The inherited commands run on it.\nnode = "24.24.0"\n';
+        miseToml = miseToml.includes("[tools]\n") ? miseToml.replace("[tools]\n", () => `[tools]\n${node}`) : `${miseToml.replace(/\n+$/, "")}\n\n[tools]\n${node}`;
     }
     // 5. (v6) The tools that only that check used go away, each unless something else here uses it: its word in what
     //    is left of mise.toml, in mise-tasks/ or in .github/, or a Python file that git tracks. In doubt the tool stays.
-    const pythonFiles = git(["ls-files"]).trim().split("\n").filter((file) => file.endsWith(".py") || PYTHON_PROJECT_FILES.includes(file.split("/").at(-1)!));
-    for (const [tool, words] of TOOLS_OF_REUSE) {
+    //    The locks of mise are not files of the repository's Python: reuse has a uv.lock there. All three are decided
+    //    before anything is deleted.
+    const pythonFiles = git(["ls-files"]).trim().split("\n")
+        .filter((file) => !file.startsWith(".mise/locks/") && (file.endsWith(".py") || PYTHON_PROJECT_FILES.includes(file.split("/").at(-1)!)));
+    const decided = TOOLS_OF_REUSE.flatMap(([tool, words]) => {
         // The line of the tool, with the comment above it.
         const line = new RegExp(`^(?:#[^\\n]*\\n)*"?${tool}"?\\s*=[^\\n]*\\n`, "gm");
         const without = miseToml.replace(line, "");
-        if (without === miseToml) continue;
+        if (without === miseToml) return [];
         const rest = without.split("\n").filter((each) => !each.trimStart().startsWith("#")).join("\n");
         const users = [
             ...(new RegExp(`(?<![\\w:-])(?:${words})(?![\\w-])`).test(rest) ? ["mise.toml"] : []),
@@ -69,14 +77,24 @@ export function migrate(repository: string, platform: string, say: (line: string
             ...git(["grep", "-lwE", words, "--", "mise-tasks", ".github"], [0, 1]).split(/\s+/).filter(Boolean),
             ...(tool === "pipx:reuse" ? [] : pythonFiles),
         ];
+        return [{ tool, line, users }];
+    });
+    for (const { tool, line, users } of decided) {
         if (users.length > 0) {
             say(`mise.toml: kept ${tool}, used by ${users.slice(0, 5).join(", ")}`);
             continue;
         }
-        miseToml = without;
+        miseToml = miseToml.replace(line, "");
         say(`mise.toml: took away ${tool}`);
         if (tool === "pipx:reuse") remove(".mise/locks/pipx-reuse");
+        // What told uv which Python to take goes with uv, and [env] with it when nothing else is there.
+        const setting = /^(?:#[^\n]*\n)*UV_PYTHON_PREFERENCE\s*=[^\n]*\n/gm;
+        if (tool === "uv" && setting.test(miseToml)) {
+            miseToml = miseToml.replace(setting, "").replace(/^\[env\]\n(?:\n|(?=\[)|(?![^]))/m, "");
+            say("mise.toml: took away UV_PYTHON_PREFERENCE of [env]");
+        }
     }
+    miseToml = `${miseToml.replace(/\n+$/, "")}\n`;
     writeFileSync(here("mise.toml"), miseToml);
 
     // 6. The pin of the workflow.

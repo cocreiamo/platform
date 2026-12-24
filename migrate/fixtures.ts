@@ -106,6 +106,12 @@ description = "Every file carries copyright and licence information (REUSE)"
 run = "reuse lint --quiet"
 `,
         ".mise/locks/pipx-reuse/6.3.0/uv.lock": "every package of reuse\n",
+        ".mise/locks/pipx-reuse/6.3.0/pyproject.toml": "[project]\nname = \"reuse-lock\"\n",
+    },
+    // Names no tool of its own, so it has no [tools] table: the tools of the platform were enough until v5.
+    "no-tools-table": {
+        ...fromTemplate(V4, "v4.0.0"),
+        "mise.toml": `${START}${toolsInclude(V4, "v4.0.0")}${settingsAndCommands(V4, "v4.0.0")}`,
     },
     // Its own files still use uv and Python: a command of mise.toml, a workflow, a script that git tracks.
     "python-of-its-own": {
