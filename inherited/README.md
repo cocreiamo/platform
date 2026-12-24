@@ -70,8 +70,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   reads the workflows, the actions (`action.yml`), `mise.toml` and the folders of the commands, line by line, and fails
   on `pip install` without `--require-hashes`, `apt install`, `npm install` (not `npm ci`), `npx` of a package that no
   `package-lock.json` names, `uvx` and `pipx run`, `composer install`, `update` and `require` with the composer of the
-  machine (not `composer.phar`, which `"github:composer/composer"` in `[tools]` brings with its checksum), `composer
-  install` where a `composer.json` has no `composer.lock` beside it, a download piped to a shell, and a container image that is not named by its digest
+  machine (not the one that `"github:composer/composer" = { version = "<version>", bin = "composer" }` in `[tools]`
+  brings with its checksum), `composer install` where a `composer.json` has no `composer.lock` beside it, a download piped to a shell, and a container image that is not named by its digest
   (an action or a called workflow that is not named by a commit is refused by zizmor, in `check:workflows`). Each line of the failure names the
   file, the line and what to write instead; mostly, a tool in `[tools]` and `mise lock`. It skips what `.copied` lists.
   It reads lines, not programs, so it does not see: a command split over two lines; what a program that a command

@@ -86,36 +86,40 @@ test("uvx and pipx run are refused: they read no lock", () => {
     refuses(step("uv tool run ruff"), /`uv tool run` reads no lock/);
 });
 
-const withComposer = (run: string, more: Record<string, string> = {}) => ({
-    "mise.toml": `[tasks.build]\nrun = ${JSON.stringify(run)}\n\n[tools]\nnode = "24"\n"github:composer/composer" = "2.9.2"\n\n[env]\nA = "1"\n`,
+const COMPOSER = '"github:composer/composer" = { version = "2.9.2", bin = "composer" }';
+const withComposer = (run: string, more: Record<string, string> = {}, tool = COMPOSER) => ({
+    "mise.toml": `[tasks.build]\nrun = ${JSON.stringify(run)}\n\n[tools]\nnode = "24"\n${tool}\n\n[env]\nA = "1"\n`,
     "composer.json": "{}\n", "composer.lock": "{}\n", ...more,
 });
 
-test("composer of the machine is refused; the composer.phar that mise.toml names as a tool is not", () => {
+test("composer of the machine is refused; the composer that mise.toml names as a tool is not", () => {
     // Seen in the WordPress repositories (2026-12-24): their build ran `composer install` with whatever composer the
     // runner had.
     const lock = { "composer.json": "{}\n", "composer.lock": "{}\n" };
-    refuses({ ...task("composer install --no-dev --optimize-autoloader --no-interaction --quiet"), ...lock }, /^mise\.toml:2: `composer install` runs the composer that the machine happens to have: add `"github:composer\/composer" = "<version>"` to `\[tools\]`.*write `composer\.phar install`/);
+    refuses({ ...task("composer install --no-dev --optimize-autoloader --no-interaction --quiet"), ...lock }, /^mise\.toml:2: `composer install` runs the composer that the machine happens to have: add `"github:composer\/composer" = \{ version = "<version>", bin = "composer" \}` to `\[tools\]` of mise\.toml, run `mise lock`, and write `composer install`$/);
     refuses({ ...step("composer update"), ...lock }, /lifecycle\.yml:4: `composer update`/);
     refuses({ "mise.toml": "", "mise-tasks/add.ts": `run("composer", ["require", "a/b"]);\n`, ...lock }, /^mise-tasks\/add\.ts:1: `composer require`/);
-    // The tool is there, and the line still starts the other composer.
-    refuses(withComposer("composer install"), /write `composer\.phar install`/);
-    // The line is right, and no tool brings the program.
-    refuses({ ...task("composer.phar install"), ...lock }, /add `"github:composer\/composer"/);
-    accepts(withComposer("composer.phar install --no-dev"));
-    accepts(withComposer("composer.phar --working-dir=wp-content update"));
+    accepts(withComposer("composer install --no-dev"));
+    accepts(withComposer("composer --working-dir=wp-content update"));
+    // What mise does with the tool (mise 2026.12.8, tried 2026-12-24): without `bin`, the program keeps the name of
+    // the released file, composer.phar, and a bare `composer` is still the one of the machine.
+    refuses(withComposer("composer install", {}, '"github:composer/composer" = "2.9.2"'), /`composer install` runs the composer that the machine happens to have/);
+    accepts(withComposer("composer.phar install", {}, '"github:composer/composer" = "2.9.2"'));
+    refuses(withComposer("composer.phar install"), /`composer\.phar install` runs the composer that the machine happens to have/);
+    // A tool of another table is not a tool.
+    refuses({ "mise.toml": `[tasks.build]\nrun = "composer install"\n\n[tools]\nnode = "24"\n\n[env]\n${COMPOSER}\n`, ...lock }, /runs the composer that the machine/);
     // Other words of Composer install nothing.
     accepts({ ...task("composer validate && composer dump-autoload"), ...lock });
 });
 
 test("composer install without a composer.lock beside the composer.json is refused, wherever the file is", () => {
     // The same repositories had a composer.json and no lock: each build took the newest versions of that day.
-    const losses = said(withComposer("composer.phar install", { "composer.lock": "", "wp-content/composer.json": "{}\n", "site/composer.json": "{}\n", "site/composer.lock": "{}\n" }));
-    assert.deepEqual(losses, ["wp-content/composer.json: `composer install` finds no composer.lock beside this file and takes whatever versions are newest today: run `composer.phar update` once and commit composer.lock"]);
+    const losses = said(withComposer("composer install", { "wp-content/composer.json": "{}\n", "site/composer.json": "{}\n", "site/composer.lock": "{}\n" }));
+    assert.deepEqual(losses, ["wp-content/composer.json: `composer install` finds no composer.lock beside this file and takes whatever versions are newest today: run `composer update` once and commit composer.lock"]);
     // A composer.json that nothing here installs is not a loss: a library has no lock.
     accepts({ ...task("true"), "composer.json": "{}\n" });
     // A lock that git ignores is not there for the next clone.
-    refuses(withComposer("composer.phar install", { ".gitignore": "composer.lock\n" }), /^composer\.json: `composer install` finds no composer\.lock/);
+    refuses(withComposer("composer install", { ".gitignore": "composer.lock\n" }), /^composer\.json: `composer install` finds no composer\.lock/);
 });
 
 test("a download run as it comes is refused", () => {
