@@ -65,7 +65,7 @@ run = [
 # The commands that the workflows call, each in the workflow or action of the same name.
 
 [tasks."publish:site"]
-description = "Publish the files in publish/site/built/site as the Worker of the site"
+description = "Publish the files in publish/site/built/site as the Worker of the site, and prove that its address serves them"
 run = "node publish/site/publish.ts"
 
 [tasks."services:status:build"]

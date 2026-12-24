@@ -22,7 +22,7 @@ export interface Event {
 
 /** What lifecycle.yml reads, each a text: empty means "not this time". */
 export type Jobs = Record<
-    "verify" | "built-files" | "also-allow-licenses" | "release" | "provide" | "publish-site" | "publish-wordpress-theme" | "publish-tag-manager" | "back-up" | "restore" | "move-state-old" | "move-state-new" | "hosting-address" | "hosting-host-key",
+    "verify" | "built-files" | "also-allow-licenses" | "release" | "provide" | "publish-site" | "publish-site-address" | "publish-wordpress-theme" | "publish-tag-manager" | "back-up" | "restore" | "move-state-old" | "move-state-new" | "hosting-address" | "hosting-host-key",
     string
 >;
 
@@ -63,6 +63,8 @@ export function jobsFor(event: Event, resources: string): Jobs {
         // A plan is made and applied only for a change of the declaration: main applies the plan that the pull request showed.
         provide: yes(declared.domain !== undefined && (((by.pullRequest || (by.push && main)) && redeclared) || by.night || asked("provide"))),
         "publish-site": publish ? (declared.publish?.site?.worker ?? "") : "",
+        // The site of a repository answers at its domain: the publish asks that address which commit it serves.
+        "publish-site-address": publish && declared.publish?.site !== undefined ? `https://${declared.domain!.name}` : "",
         "publish-wordpress-theme": yes(publish && declared.publish?.["wordpress-theme"] !== undefined),
         "publish-tag-manager": tagManager ? declared.domain!.name : "",
         "back-up": yes(backUp && (by.night || asked("back-up"))),

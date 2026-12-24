@@ -17,7 +17,7 @@ async function problem(home: string, theme: string): Promise<string | undefined>
 }
 
 await task(() => withHosting(async ({ name, server, remote, copy }) => {
-    const { THEME_FILES, PREVIEW } = required(["THEME_FILES", "PREVIEW"]);
+    const { THEME_FILES, PREVIEW, COMMIT } = required(["THEME_FILES", "PREVIEW", "COMMIT"]);
     const theme = `${name}-theme`;
     for (const file of ["theme/style.css", "theme/functions.php"]) {
         if (!statSync(join(THEME_FILES, file), { throwIfNoEntry: false })) throw new Failure(`The build wrote no ${file}`);
@@ -34,6 +34,8 @@ await task(() => withHosting(async ({ name, server, remote, copy }) => {
     await step("Send the theme beside the site and check its PHP", () => {
         remote(`mkdir -p ${next}`);
         copy(["--recursive", "--times", "--perms", "--chmod=D755,F644", "--checksum", "--delete", `${THEME_FILES}/`, `wordpress:next-${theme}/`]);
+        // Which commit the folder online is of: for a person on the server. The address is not asked for it.
+        remote(`printf '%s\\n' ${quote(COMMIT)} > ${next}/version`);
         remote(`find ${next} -name '*.php' -exec sh -c 'for file; do said=$(php -l "$file" 2>&1) || { echo "$said"; exit 1; }; done' sh {} +`);
     });
     console.log("What changes online:");
@@ -57,5 +59,7 @@ await task(() => withHosting(async ({ name, server, remote, copy }) => {
         const now = await problem(home, theme);
         throw new Failure(`The previous theme is back, because after publishing ${after}. ${now ? `The site still has a problem: ${now}` : "The site answers again"}`);
     }
-    console.log(`Published: ${home}`);
+    const there = remote(`cat ${online}/version`, { capture: true }).output.trim();
+    if (there !== COMMIT) throw new Failure(`The theme folder online is of ${there || "no commit"}, not of ${COMMIT}: something else wrote it during this publish`);
+    console.log(`Published: ${home} (${COMMIT})`);
 }));
