@@ -32,6 +32,7 @@ export const breakingReleases: Record<number, string> = {
     6: "steps 3, 5 and 8: the inherited check of the licences, without the tools that only the repository's own check used, and each workflow of its own declared",
     7: "nothing: it breaks only a repository that runs Composer, and check:shape says there which lines to write",
     8: "step 10: the tools are locked for Linux alone",
+    9: "nothing: it breaks only a repository whose change of resources.yaml takes a resource away, or changes one so that it is made again. The plan is refused until `destroys` in resources.yaml names the resource, and the refusal says the word to write",
 };
 
 /** The tools that only the check of the licences used, each with the words that show somebody else uses it. */

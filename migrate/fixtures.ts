@@ -9,6 +9,7 @@ const V4 = "d34d3000622c1dc737cbbd99138445bd6d1c6c91";
 const V5 = "6fd8c97eb158ee266752ec7ec95c2d4f215ed684";
 const V6 = "0ec9e0493db710173e7dce8097f1dd496459ab52";
 const V7 = "8b18f96e18f07f8745dd95c2a3ef0bed39e1cc9d";
+const V8 = "204526a8558a6a72342e9a9406384df31d59c65d";
 
 const START = `# What is not here is inherited: https://github.com/cocreiamo/platform/blob/main/inherited/README.md
 min_version = "2026.12.5"
@@ -75,6 +76,12 @@ node = "24.24.0"
     "mise.lock": "the tools of the repository\n",
 });
 
+/** What this command left of a repository that it moved to v8: locked for Linux alone. */
+const movedToV8: Files = {
+    ...movedTo(V8, "v8.2.1"),
+    "mise.toml": movedTo(V8, "v8.2.1")["mise.toml"]!.replace('lockfile_platforms = ["linux-x64", "macos-arm64"]', 'lockfile_platforms = ["linux-x64"]'),
+};
+
 export const repositories: Record<string, Files> = {
     v2: fromTemplate(V2, "v2.0.0"),
     v4: fromTemplate(V4, "v4.0.0"),
@@ -88,9 +95,11 @@ uv = "0.13.15"
 `,
         "mise.lock": "the tools of the repository\n",
     },
-    // Each is the repository that release/breaking.ts asks for before the next breaking release: v6 for v7, v7 for v8.
+    // Each is the repository that release/breaking.ts asks for before the next breaking release: v6 for v7, v7 for v8,
+    // v8 for v9.
     v6: movedTo(V6, "v6.0.0"),
     v7: movedTo(V7, "v7.1.0"),
+    v8: movedToV8,
     // Two workflows of its own: one declared already with its reason, one not.
     "workflows-of-its-own": {
         ...fromTemplate(V4, "v4.0.0"),
