@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { BUILT, ENTRY, UPSTREAM } from "./built.ts";
+import { BUILT, ENTRY, INSTALLED, UPSTREAM } from "./built.ts";
 import { sitesOf } from "./sites.ts";
 
 const FOLDER = "services/status";
@@ -83,6 +83,14 @@ test("the copy of UptimeFlare is where the build reads it, and our checks know t
     assert.ok(readFileSync(".copied", "utf8").split("\n").includes(`${UPSTREAM}/`));
     assert.match(readFileSync("REUSE.toml", "utf8"), new RegExp(`path = "${UPSTREAM}/\\*\\*"\\n(.+\\n)*SPDX-License-Identifier = "Apache-2.0"`));
     assert.ok(readFileSync(`${UPSTREAM}/LICENSE`, "utf8").includes("Apache License"));
+});
+
+test("the copy holds the packages that the build installs and no others", () => {
+    // GitHub reports the weaknesses of every lock file here. One that the build never installs raised 11 alerts about
+    // code that never ran for us (2026-12-24): copy.bara.sky now leaves such a folder out.
+    const packages = readdirSync(UPSTREAM, { recursive: true, encoding: "utf8" }).filter((file) => /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(file));
+    assert.deepEqual(packages.toSorted(), INSTALLED.flatMap((folder) => [join(folder, "package-lock.json"), join(folder, "package.json")]).toSorted());
+    assert.deepEqual([...new Set(packages.map((file) => dirname(file)))].toSorted(), INSTALLED.map((folder) => folder || ".").toSorted());
 });
 
 test("the checker reads the address of its alerts from the Secrets Store, under the name its configuration uses", async () => {
