@@ -174,6 +174,13 @@ test("a declaration with no reason, of a file that is not there, of a file of ev
     fails({ ".github/workflows/extra.yml": extra, ".github/own-workflows": "extra.yml\n" }, /^\.github\/own-workflows has the line "extra\.yml", which names no workflow: write `<file>: <why this repository needs it>`$/m);
 });
 
+test("a workflow that chooses a runner of its own fails; a runner of GitHub and the line of the platform pass", () => {
+    const own = (runsOn: string) => ({ ".github/workflows/extra.yml": `name: extra\non: [workflow_dispatch]\npermissions: {}\njobs:\n  work:\n    runs-on: ${runsOn}\n    steps: [{ run: "true" }]\n`, ".github/own-workflows": "extra.yml: the catalog is published from here\n" });
+    fails(own("[self-hosted, linux]"), /^\.github\/workflows\/extra\.yml:6: `runs-on: \[self-hosted, linux\]` chooses a runner of its own: write `runs-on: ubuntu-24\.04`, or the line of the platform/m);
+    passes(own("ubuntu-24.04"));
+    passes(own("${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}"));
+});
+
 test("a copy of a command that the platform gives fails: it is inherited", () => {
     const says = (where: string, name: string) => new RegExp(`^${where} defines \`${name}\`, which the platform already gives: take it away: it is inherited\\.`, "m");
     fails({ "mise.toml": `${miseToml}\n[tasks."check:licences"]\nrun = "reuse lint"\n` }, says("mise\\.toml, \\[tasks\\.\"check:licences\"\\]", "check:licences"));

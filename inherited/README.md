@@ -66,6 +66,11 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
       # .github/own-workflows
       catalogs.yml: the catalogs are verified against the schema of their standard
 
+- **Runners**: a workflow of a repository does not choose its runner. Every `runs-on` is `ubuntu-24.04`, or the line
+  of the platform, which gives a private repository the runner of the organization when there is one:
+  `runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}`.
+  `check:shape` fails on any other value, with the file and the line ([`runner.ts`](runner.ts)). A job that holds a
+  credential or a stored secret says `ubuntu-24.04`.
 - **Hermetic**: the same commit installs the same files tomorrow, so nothing is installed without a lock. `check:shape`
   reads the workflows, the actions (`action.yml`), `mise.toml` and the folders of the commands, line by line, and fails
   on `pip install` without `--require-hashes`, `apt install`, `npm install` (not `npm ci`), `npx` of a package that no

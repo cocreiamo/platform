@@ -3,12 +3,13 @@
 // check:shape reads it. What a repository writes itself is not compared: the words of its README, its resources.yaml,
 // its tools and its own commands, what it gives to lifecycle.yml, its other jobs, the licences of the code it holds.
 // mise.lock is part of the shape too, and check:tools keeps it: it holds the tools of the repository only.
-// Three things must stay equal everywhere, and are checked here instead of being remembered: a repository has no
-// workflow of its own that it did not declare, defines no command that it inherits, and installs nothing without a
-// lock (hermetic.ts).
+// Four things must stay equal everywhere, and are checked here instead of being remembered: a repository has no
+// workflow of its own that it did not declare, defines no command that it inherits, installs nothing without a
+// lock (hermetic.ts), and chooses no runner of its own (runner.ts).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { notHermetic, ours, taskFolders } from "./hermetic.ts";
+import { ownRunners } from "./runner.ts";
 
 const template = "https://github.com/cocreiamo/template";
 const entryWorkflow = ".github/workflows/lifecycle.yml";
@@ -190,11 +191,11 @@ function copiedCommands(repository: string, platform: string, miseToml: string):
 }
 
 /**
- * What must stay equal in every repository and in the platform itself: no workflow that is not declared, and no
- * install without a lock.
+ * What must stay equal in every repository and in the platform itself: no workflow that is not declared, no install
+ * without a lock, and no runner that a workflow chose for itself.
  */
 export function lostEverywhere(repository: string): string[] {
-    return [...strayWorkflows(repository), ...notHermetic(repository)];
+    return [...strayWorkflows(repository), ...notHermetic(repository), ...ownRunners(repository)];
 }
 
 /**

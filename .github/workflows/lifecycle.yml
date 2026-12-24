@@ -27,6 +27,11 @@
 # The permissions are the most that any part needs; each job below takes only its own. The job that runs the code of
 # the project is in verify.yml, and the brokers give it the build cache and nothing else: they tell it from the jobs
 # that publish by the workflow that the identity of the job names, which is the inner one.
+#
+# Where each job runs is one line, the same in every workflow here, and inherited/runner.ts says why: a job of a
+# private repository runs on the runner of the organization when it has one, every other job on a runner of GitHub. A
+# job that asks a broker for more than the build cache, or reads a stored secret, says `ubuntu-24.04`: it stays at
+# GitHub in a private repository too.
 name: Lifecycle
 
 on:
@@ -63,7 +68,7 @@ jobs:
     # on top of what is ahead of it. The pull request of the author starts nothing: its author ran `mise run check`
     # before the push, and the same run twice would tell nothing more. Every job below needs this one.
     if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read

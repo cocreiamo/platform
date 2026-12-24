@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-//MISE description="The repository has the shape that cocreiamo/template gave it: its files, one release of the platform in the two places that name it, no workflow or copy of a command that is only its own, and no install without a lock"
+//MISE description="The repository has the shape that cocreiamo/template gave it: its files, one release of the platform in the two places that name it, no workflow or copy of a command that is only its own, no runner of its own, and no install without a lock"
 // The shape is in ../../shape.ts, with the reasons. This file comes from the release that the repository follows,
 // with the whole platform beside it, so the originals it compares are those of that release.
 import { realpathSync } from "node:fs";

@@ -110,6 +110,12 @@ version: the domain points to another Worker, a cache stands in front of it, or 
 - A job that holds a credential runs no code of the project, and a job that runs code of the project holds none. No
   credential is stored: a job asks a broker for one that ends by itself, and the broker gives it only to a released
   version of this repository.
+- Where a job runs is decided once, in [`inherited/runner.ts`](inherited/runner.ts), and no repository chooses for
+  itself. A job of a public repository runs on a runner of GitHub, always. A job of a private repository runs on the
+  runner of the organization when the variable `RUNNER_OF_PRIVATE_REPOSITORIES` of the organization names one, and at
+  GitHub when it names none: taking the variable away brings every job back. That runner gets only the jobs that hold
+  what the code of a project may hold, the build cache. A job that asks a broker for more, or reads a stored secret,
+  stays at GitHub.
 - This repository inherits the commands of `inherited/` like the others, from here instead of from a release. Its
   workflows are what it gives to the projects: [`.github/own-workflows`](.github/own-workflows) names each with its reason.
 
