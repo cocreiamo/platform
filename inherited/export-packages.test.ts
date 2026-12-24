@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { exportPackages } from "./export-packages.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const write = (path: string, text: string) => {
     mkdirSync(dirname(path), { recursive: true });
@@ -22,7 +22,7 @@ function vendor(t: TestContext) {
     write(join(checkout, "test/PackageTest.php"), "<?php // a test");
     write(join(checkout, "phpunit.xml.dist"), "<phpunit/>");
     write(join(checkout, ".gitattributes"), "/test export-ignore\n/.gitattributes export-ignore\n/phpunit.xml.dist export-ignore\n");
-    const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=Somebody", "-c", "user.email=somebody@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: checkout, encoding: "utf8" });
+    const git = (...args: string[]) => runInTest("git", ["-c", "user.name=Somebody", "-c", "user.email=somebody@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: checkout });
     git("init", "--quiet");
     git("add", ".");
     git("commit", "--quiet", "--message", "feat: a package");

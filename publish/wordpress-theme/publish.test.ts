@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -7,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { storeOfThisComputer } from "../../lib/fake-platform.ts";
+import { runInTestBeside } from "../../lib/run-in-test.ts";
 
 const write = (path: string, text: string) => {
     mkdirSync(dirname(path), { recursive: true });
@@ -48,15 +48,13 @@ async function pretendSite(t: TestContext) {
         root, online,
         style: () => readFileSync(join(online, "theme/style.css"), "utf8"),
         build: (file: string, text: string) => write(join(root, "built", file), text),
-        publish: (preview = false) => new Promise<{ status: number; output: string }>((done) => {
-            const child = execFile(process.execPath, [join(import.meta.dirname, "publish.ts")], {
-                env: {
-                    ...storeOfThisComputer(),
-                    PATH: `${join(root, "programs")}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: join(root, "job"), PATIENCE: "10", PREVIEW: String(preview),
-                    GITHUB_REPOSITORY: "example/site", WEBSITE_ADDRESS: `ssh://site@example.com${root}/home/public%20html`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
-                    WEBSITE_HOSTING_SSH_KEY: "the-private-key", THEME_FILES: join(root, "built"), COMMIT: "1111111111111111111111111111111111111111",
-                },
-            }, (_, out, err) => done({ status: child.exitCode ?? 1, output: out + err }));
+        publish: (preview = false) => runInTestBeside(process.execPath, [join(import.meta.dirname, "publish.ts")], {
+            env: {
+                ...storeOfThisComputer(),
+                PATH: `${join(root, "programs")}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: join(root, "job"), PATIENCE: "10", PREVIEW: String(preview),
+                GITHUB_REPOSITORY: "example/site", WEBSITE_ADDRESS: `ssh://site@example.com${root}/home/public%20html`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
+                WEBSITE_HOSTING_SSH_KEY: "the-private-key", THEME_FILES: join(root, "built"), COMMIT: "1111111111111111111111111111111111111111",
+            },
         }),
     };
 }

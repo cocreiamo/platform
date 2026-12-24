@@ -7,13 +7,13 @@
 // the newest, and is skipped, with the reason, when it gets no answer.
 // Not held here: that the packages of a tool that npm brings stay as they were locked. Its lock is 2400 lines.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { alone } from "../lib/fake-platform.ts";
 import { lockPlatformsSetting } from "../lib/lock-platforms.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 /** One platform of one tool, as `mise lock` writes it. */
 const platform = (tool: string, repository: string, version: string, name: string, file: string) =>
@@ -40,10 +40,10 @@ function lock(args: string[], old: string | undefined, { network = false } = {})
     writeFileSync(join(folder, "mise.toml"), MISE_TOML);
     if (old !== undefined) writeFileSync(join(folder, "mise.lock"), old);
     const { MISE_OFFLINE: _, ...online } = alone(data, folder);
-    const result = spawnSync("mise", ["lock", ...args], { cwd: folder, encoding: "utf8", env: network ? online : alone(data, folder) });
+    const result = runInTest("mise", ["lock", ...args], { cwd: folder, env: network ? online : alone(data, folder) });
     const written = existsSync(join(folder, "mise.lock")) ? readFileSync(join(folder, "mise.lock"), "utf8") : "";
     for (const each of [folder, data]) rmSync(each, { recursive: true, force: true });
-    return { status: result.status ?? 1, output: result.stdout + result.stderr, lock: written };
+    return { status: result.status, output: result.output, lock: written };
 }
 
 test("a plain `mise lock` over the old lock takes away the tool and the platform that left, and keeps the other tool where it was locked", () => {

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const task = join(import.meta.dirname, "tasks/check/tools.ts");
 
@@ -28,11 +28,11 @@ function check(tools: string, lock?: string, rewritten?: string, withNode = true
     const written = (text: string) => `lockfile_version = 5\n\n${text}\n${withNode ? nodeLocked : ""}`;
     writeFileSync(join(folder, "mise.toml"), `[tools]\n${tools}\n${withNode ? `node = ${node}\n` : ""}`);
     if (lock !== undefined) writeFileSync(join(folder, "mise.lock"), written(lock));
-    spawnSync("git", ["init", "--quiet"], { cwd: folder });
-    spawnSync("git", ["add", "."], { cwd: folder });
+    runInTest("git", ["init", "--quiet"], { cwd: folder });
+    runInTest("git", ["add", "."], { cwd: folder });
     if (rewritten !== undefined) writeFileSync(join(folder, "mise.lock"), written(rewritten));
-    const result = spawnSync("node", [task], { cwd: folder, encoding: "utf8", env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: folder, MISE_GLOBAL_CONFIG_FILE: join(folder, "global.toml"), GITHUB_ACTIONS: "" } });
-    return { status: result.status ?? 1, output: result.stdout + result.stderr };
+    const { status, output } = runInTest("node", [task], { cwd: folder, env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: folder, MISE_GLOBAL_CONFIG_FILE: join(folder, "global.toml") } });
+    return { status, output };
 }
 
 test("a lock with every tool, for the platforms that are declared, passes", () => {

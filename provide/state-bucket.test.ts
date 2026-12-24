@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,6 +8,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { parse } from "yaml";
 import { withTheCredentialOfTheJob } from "./state-bucket.ts";
 import { moveState } from "./state.ts";
+import { startInTest } from "../lib/run-in-test.ts";
 
 const STATE = '{"version":4,"serial":7}';
 
@@ -30,7 +30,7 @@ async function servedBucket(t: TestContext, objects: Record<string, string>) {
     }
     mkdirSync(join(root, "resources-state"), { recursive: true });
     const port = await freePort();
-    const server = spawn("rclone", ["serve", "s3", "--addr", `127.0.0.1:${port}`, "--auth-key", "the-key,the-secret", root], { env: { ...process.env, RCLONE_CONFIG: "/dev/null" }, stdio: "ignore" });
+    const server = startInTest("rclone", ["serve", "s3", "--addr", `127.0.0.1:${port}`, "--auth-key", "the-key,the-secret", root], { env: { ...process.env, RCLONE_CONFIG: "/dev/null" } });
     t.after(() => {
         server.kill();
         rmSync(folder, { recursive: true, force: true });
