@@ -10,10 +10,10 @@ import { Failure } from "./task.ts";
 /** The platform that this file is part of: the repository itself, or the copy that mise fetched for a project. */
 const platform = join(import.meta.dirname, "..");
 
-/** Runs mise in the folder of the platform, whose mise.toml no person was asked to trust. */
-function mise(args: string[], env: NodeJS.ProcessEnv = {}): { status: number; output: string; errors: string } {
-    const trusted = [process.env.MISE_TRUSTED_CONFIG_PATHS, platform].filter(Boolean).join(delimiter);
-    const result = spawnSync("mise", ["--cd", platform, ...args], { encoding: "utf8", env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: trusted, ...env } });
+/** Runs mise in a folder that mise fetched, whose mise.toml no person was asked to trust. */
+function mise(folder: string, args: string[], env: NodeJS.ProcessEnv = {}): { status: number; output: string; errors: string } {
+    const trusted = [process.env.MISE_TRUSTED_CONFIG_PATHS, folder].filter(Boolean).join(delimiter);
+    const result = spawnSync("mise", ["--cd", folder, ...args], { encoding: "utf8", env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: trusted, ...env } });
     if (result.error) throw new Failure(`mise did not start: ${result.error.message}`);
     return { status: result.status ?? 1, output: result.stdout.trim(), errors: result.stderr.trim() };
 }
@@ -21,17 +21,21 @@ function mise(args: string[], env: NodeJS.ProcessEnv = {}): { status: number; ou
 /**
  * The path of a program of the platform, at the version that its mise.lock records; installed first when it is not
  * there yet. `from` is the tool that brings the program, as mise.toml of the platform names it, when the two differ.
+ *
+ * `folder` is for a command of another repository that offers commands as the platform does (the command `tool`):
+ * the folder where mise fetched that repository. The program then comes from the mise.toml and the mise.lock there.
  */
-export function tool(program: string, from = program): string {
-    const found = mise(["which", program]);
+export function tool(program: string, from = program, folder = platform): string {
+    const whose = `a tool of ${folder === platform ? "the platform" : "the repository"} in ${folder}`;
+    const found = mise(folder, ["which", program]);
     if (found.status === 0) return found.output;
-    // A tool that npm brings is installed by the Node of the platform, which a project with another Node does not have;
-    // one that comes from PyPI by uv, on the Python of the platform.
+    // A tool that npm brings is installed by the Node that the same mise.toml names, which a project with another Node
+    // does not have; one that comes from PyPI by uv, on the Python of that mise.toml.
     const needed = from.startsWith("npm:") ? ["node", from] : from.startsWith("pipx:") ? ["python", "uv", from] : [from];
     // Only what mise.lock records, with its checksum: never a version that mise would choose now.
-    const installed = mise(["install", ...needed], { MISE_LOCKED: "1" });
-    if (installed.status !== 0) throw new Failure(`mise could not install ${from}, a tool of the platform in ${platform}:\n${installed.errors}`);
-    const now = mise(["which", program]);
-    if (now.status !== 0) throw new Failure(`${program} is not a program of ${from}, a tool of the platform in ${platform}:\n${now.errors}`);
+    const installed = mise(folder, ["install", ...needed], { MISE_LOCKED: "1" });
+    if (installed.status !== 0) throw new Failure(`mise could not install ${from}, ${whose}:\n${installed.errors}`);
+    const now = mise(folder, ["which", program]);
+    if (now.status !== 0) throw new Failure(`${program} is not a program of ${from}, ${whose}:\n${now.errors}`);
     return now.output;
 }

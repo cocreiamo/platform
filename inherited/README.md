@@ -36,7 +36,8 @@ With this and its `.github/workflows/lifecycle.yml`, which is the same in every 
 | `mise run test` | The tests | defines it |
 | `mise run export-packages <from> <to>` | Copies a folder of packages, such as the `vendor` of Composer, for publishing: a package that git fetched is written as its authors export it, without `.git` and without its tests | calls it in its `build` |
 | `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
-| `mise run ci` | Those of the above that exist, in this order, as the merge queue does | |
+| `mise run tool <folder> <program>` | Writes the path of a program that another repository of commands locks: see "A repository that offers commands to others" below | |
+| `mise run ci` | `update`, `check`, `build` and `test`, those that exist, in this order, as the merge queue does | |
 
 A repository holds one project at its root, or several, each in a folder of the root, such as `www/` and `site/`. Its
 one `mise.toml` stays at the root and says where a command runs: `[tasks.build]` with `dir = "www"`, or `build:www` and
@@ -121,6 +122,23 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   The commands that publish and back up a WordPress site copy with the rsync of this repository, `conda:rsync`. They
   reach the hosting with the `ssh` of the runner, and what they start there (`php -l`, `wp`, `mysqldump`) is of the
   hosting: no lock here names those.
+- **A repository that offers commands to others** does it as this one does: another repository includes its folder
+  of commands at a commit, with the release after it, below the include of the platform:
+
+      "git::https://github.com/cocreiamo/<repository>.git//<folder>?ref=<commit>", # <version>
+
+  mise fetches that whole repository with the commands, so its `mise.toml` and its `mise.lock` are beside them. Its
+  commands cannot read [`lib/tool.ts`](../lib/tool.ts) here, so each asks the inherited command `tool` for a program,
+  with the folder that it was fetched in:
+
+      mise run tool <folder> <program> [<tool>]
+
+  The command writes the path of the program and nothing else. The program is the one that the `mise.toml` in
+  `<folder>` names, at the version of the `mise.lock` beside it, installed from that lock the first time, with its
+  checksum. `<tool>` is the name that brings the program when the two differ: `pdftotext` comes from `conda:poppler`.
+  So the tools of those commands are locked once, in the repository that offers them, and the repository that runs
+  them names none. A command written in Python is started by the `python3` of the computer and asks for its real
+  Python this way.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
 - **A change is verified once** before it reaches main: when it is sent to the merge queue, on the pull request that
   the queue opens from `trunk-merge/*`, on top of what is ahead of it. The pull request of the author starts no job:
@@ -139,7 +157,13 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
 - **Pages** are measured with Lighthouse in every pull request when a project has a `lighthouserc.json` with its limits,
   at the root or in its folder: the pages are those of `_site` beside it.
 - **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
-  to add an exception.
+  to add an exception. The rules move the include of the commands of the platform to the commit of a newer
+  release, and so the include of the commands of any other repository of ours:
+
+      "git::https://github.com/cocreiamo/<repository>.git//<folder>?ref=<commit>", # <version>
+
+  A repository that offers commands publishes releases for this, `v1.2.3` tags, as every repository here can. An
+  include with no version after the commit is not read, and stays where it is.
 - **The code of others** is copied whole with [Copybara](https://github.com/google/copybara), pinned to a release in
   `copy.bara.sky`, so that it can be read here and changes only when we choose. A `.copied` file lists the copied
   folders, like a `.gitignore`: the secrets and workflows checks skip them, since that code is theirs. Every week a pull

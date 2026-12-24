@@ -6,6 +6,14 @@
 # lifecycle.yml calls it when resources.yaml or the version of the platform changes, every night, and when a person
 # asks for `provide`.
 #
+# What a repository made is known by the number of the repository, never by its name, which a person can change. A
+# record is of a repository when the state of that repository holds it: provide.ts reads what each state holds before
+# it plans, and a component refuses a record that is online, carries a mark and is not among them. The mark,
+# `Managed by repository <number>` in the comment of a record, is for people and for the other repositories;
+# `gh api repositories/<number>` gives the name. So a repository that gets another name keeps what it made, and nothing
+# is done here for it. Only the broker still asks for the name, in `scopes` below: the file of the repository in
+# clients/ of cocreiamo/organization is named after it, and gets the new name there.
+#
 # What OpenTofu knows it made is one state for each component, in the bucket resources-state, at
 # <repository id>/<component>.tfstate. When a component gets another name in provide/components, the state of each
 # repository must get it too before the next plan, which would otherwise make everything again. A person asks each

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { moveState, type Storage } from "./state.ts";
+import { heldIn, moveState, type Storage } from "./state.ts";
 
 const STATE = Buffer.from('{"version":4,"serial":7}');
 
@@ -75,4 +75,33 @@ test("only the number of a repository and the names of two different components 
     assert.throws(() => moveState(storage, "42", "telemetry", "vitals.tfstate"), /not the name of a component/);
     assert.throws(() => moveState(storage, "42", "telemetry", "telemetry"), /has that name already/);
     assert.deepEqual(done, []);
+});
+
+// What `tofu show -json` writes, as much as is read of it (OpenTofu 1.13.11).
+const shown = (root: object) => JSON.stringify({ format_version: "1.0", terraform_version: "1.13.11", values: { root_module: root } });
+
+test("what a state holds is what OpenTofu made, not what it only read", () => {
+    const held = heldIn(
+        shown({
+            resources: [
+                { address: 'cloudflare_dns_record.this["shop"]', mode: "managed", type: "cloudflare_dns_record", values: { id: "b" } },
+                { address: 'cloudflare_workers_route.this["vitals.example.com"]', mode: "managed", type: "cloudflare_workers_route", values: { id: "a" } },
+            ],
+            child_modules: [{ address: "module.online", resources: [{ address: "module.online.data.cloudflare_zones.this", mode: "data", type: "cloudflare_zones", values: { id: "read" } }] }],
+        }),
+    );
+    assert.deepEqual(held, ["a", "b"]);
+});
+test("a state that is not there yet holds nothing", () => {
+    assert.deepEqual(heldIn('{"format_version":"1.0"}\n'), []);
+});
+test("in a job of GitHub, the lines that Atmos writes for GitHub around the answer are not part of it", () => {
+    // As Atmos 1.235.1 writes it when GITHUB_ACTIONS is set.
+    const inAJob = `::group::tofu init\n::endgroup::\n::group::tofu workspace\n::endgroup::\n::group::tofu show\n${shown({ resources: [{ mode: "managed", values: { id: "a" } }] })}\n::endgroup::\n`;
+    assert.deepEqual(heldIn(inAJob), ["a"]);
+    assert.throws(() => heldIn("::group::tofu show\n::endgroup::\n"), /is not known/);
+});
+test("an answer that cannot be read is never taken for a state that holds nothing", () => {
+    const aPlan = '{"format_version":"1.2","planned_values":{"root_module":{}},"resource_changes":[]}';
+    for (const answer of ["", "null", "{}", "Error: no state", '{"format_version":"2.0"}', aPlan, shown({ resources: [{ mode: "managed", values: {} }] })]) assert.throws(() => heldIn(answer), /is not known/, answer);
 });
