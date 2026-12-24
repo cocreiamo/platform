@@ -62,4 +62,4 @@ jobs:
     needs: [verify, release-dry-run, use-the-cache, provide]
     permissions:
       id-token: write
-    uses: cocreiamo/platform/.github/workflows/promote.yml@0830b9056ac93f34936b557d7e8e5d5f80bafb70 # v2.0.0
+    uses: cocreiamo/platform/.github/workflows/promote.yml@d34d3000622c1dc737cbbd99138445bd6d1c6c91 # v4.0.0
