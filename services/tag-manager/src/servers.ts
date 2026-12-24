@@ -9,7 +9,7 @@ export function serverFor(hostname: string, previewHostname: string): Server {
 
 /** The environment of the container, as Google documents it for a server you provision yourself. */
 export function environmentOf(server: Server, containerConfig: string, previewHostname: string): Record<string, string> {
-    if (!containerConfig) throw new Error("CONTAINER_CONFIG is empty: copy it from Tag Manager, Admin, Container settings, Manually provision tagging server");
+    if (!containerConfig) throw new Error("The container configuration is empty: copy it from Tag Manager, Admin, Container settings, Manually provision tagging server, into the Secrets Store");
     if (server === "preview") return { CONTAINER_CONFIG: containerConfig, RUN_AS_PREVIEW_SERVER: "true" };
     return { CONTAINER_CONFIG: containerConfig, PREVIEW_SERVER_URL: `https://${previewHostname}` };
 }

@@ -3,5 +3,6 @@ node_modules/
 publish/site/built/
 services/status/built/
 services/tag-manager/wrangler.*.jsonc
+services/status/checker.with-store.wrangler.json
 /cache/bazel-project/bazel-*
 services/vitals/public/
