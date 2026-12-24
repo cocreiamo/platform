@@ -116,14 +116,16 @@ jobs:
 
   verify:
     needs: read
-    if: needs.read.outputs.verify == 'true'
+    # It is called also where Read was skipped, on the pull request of an author: there verify.yml skips its own jobs,
+    # and the check that the rules of the repository ask for is reported as skipped, not left missing.
+    if: always() && (needs.read.result == 'skipped' || needs.read.outputs.verify == 'true')
     permissions:
       contents: read
       id-token: write
       security-events: write
     uses: $/.github/workflows/verify.yml
     with:
-      built-files: ${{ needs.read.outputs.built-files }}
+      built-files: ${{ needs.read.outputs.built-files || '{}' }}
       also-allow-licenses: ${{ needs.read.outputs.also-allow-licenses }}
 
   release:
