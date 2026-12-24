@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const platform = join(import.meta.dirname, "..");
 const task = join(import.meta.dirname, "tasks/check/shape.ts");
@@ -37,10 +37,10 @@ function check(changed: Record<string, string | null> = {}): { status: number; o
         writeFileSync(join(folder, path), text);
     }
     // The check asks git which files are of the repository; none needs to be committed.
-    spawnSync("git", ["init", "--quiet"], { cwd: folder });
-    const result = spawnSync("node", [task], { cwd: folder, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "" } });
+    runInTest("git", ["init", "--quiet"], { cwd: folder });
+    const { status, output } = runInTest("node", [task], { cwd: folder });
     rmSync(folder, { recursive: true });
-    return { status: result.status ?? 1, output: result.stdout + result.stderr };
+    return { status, output };
 }
 
 function passes(changed: Record<string, string | null> = {}): void {
@@ -234,8 +234,8 @@ test("every loss is said at once, one on each line", () => {
 });
 
 test("the platform, which holds the shape and follows no release of itself, passes", () => {
-    const result = spawnSync("node", [task], { cwd: platform, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "", GITHUB_EVENT_PATH: "" } });
-    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const result = runInTest("node", [task], { cwd: platform, env: { ...process.env, GITHUB_EVENT_PATH: "" } });
+    assert.equal(result.status, 0, result.output);
 });
 
 test("mise can start the check: its file is executable", () => {

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { bazelProxy, bazelrcOf, bazelSettings, CACHE_HOST, CACHE_URL, cacheSettings, cacheUrlOf, configOf, helperOf } from "./build-cache.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const settings = cacheSettings({
     CLOUDFLARE_R2_ACCESS_KEY_ID: "id",
@@ -78,7 +78,7 @@ test("Bazel gets the token as a header when there is a session, and an empty ans
         const helper = join(folder, "helper");
         writeFileSync(helper, helperOf(fake));
         chmodSync(helper, 0o755);
-        const answer = spawnSync(helper, ["get"], { input: '{"uri":"https://cache.cocreiamo.com/bazel/1/ac/00"}', encoding: "utf8" });
+        const answer = runInTest(helper, ["get"], { input: '{"uri":"https://cache.cocreiamo.com/bazel/1/ac/00"}' });
         assert.equal(answer.status, 0);
         return JSON.parse(answer.stdout) as unknown;
     };

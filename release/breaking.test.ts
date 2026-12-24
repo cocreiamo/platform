@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +7,7 @@ import { parse } from "yaml";
 import { majorOpenedBy, notMigrated } from "./breaking.ts";
 import { repositories } from "../migrate/fixtures.ts";
 import { breakingReleases } from "../migrate/migration.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const NAMED = { 9: "step 11: something moves" };
 const FIXTURES = { v8: {} };
@@ -55,9 +55,8 @@ test("the migration of today carries the last breaking release that it names, an
 
 test("the command that prepares a release of the platform stops at such a tag, before it writes anything", () => {
     const out = join(mkdtempSync(join(tmpdir(), "release-")), "out");
-    const prepare = (ofThePlatform: string) => spawnSync(process.execPath, [join(import.meta.dirname, "prepare.ts")], {
-        encoding: "utf8",
-        env: { ...process.env, GITHUB_ACTIONS: "", DRY_RUN: "false", OF_THE_PLATFORM: ofThePlatform, REPOSITORY: "cocreiamo/platform", TAG: `v${last + 1}.0.0`, PROJECT: join(out, "no-project"), OUT: out },
+    const prepare = (ofThePlatform: string) => runInTest(process.execPath, [join(import.meta.dirname, "prepare.ts")], {
+        env: { ...process.env, DRY_RUN: "false", OF_THE_PLATFORM: ofThePlatform, REPOSITORY: "cocreiamo/platform", TAG: `v${last + 1}.0.0`, PROJECT: join(out, "no-project"), OUT: out },
     });
     const refused = prepare("true");
     assert.equal(refused.status, 1, refused.stderr);
