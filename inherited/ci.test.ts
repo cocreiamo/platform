@@ -24,6 +24,22 @@ test("a repository runs only the steps that it has", () => {
     assert.deepEqual(names(stagesOf([ofTheProject("test")], INHERITED, false)), [["test"]]);
 });
 
+test("on main after the merge queue, `ci build` installs the packages and builds, and checks and tests nothing", () => {
+    const tasks = [inherited("check"), inherited("update"), inherited("check:secrets"), ofTheProject("check:types"), ofTheProject("build"), ofTheProject("test"), inherited("measure-pages")];
+    assert.deepEqual(names(stagesOf(tasks, INHERITED, true, "build")), [["update"], ["build"]]);
+    assert.deepEqual(names(stagesOf([ofTheProject("build")], INHERITED, false, "build")), [["build"]]);
+});
+
+test("ci takes one word, build, and refuses any other", () => {
+    const ci = (...args: string[]) => spawnSync("node", [join(import.meta.dirname, "tasks/ci.ts"), ...args], { encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "" } });
+    for (const args of [["test"], ["build", "test"], ["--build"]]) {
+        const refused = ci(...args);
+        assert.equal(refused.status, 1, args.join(" "));
+        assert.match(refused.stderr, /mise run ci build runs update and build alone/);
+        assert.doesNotMatch(refused.stdout, /──/, "nothing started");
+    }
+});
+
 // What decides "inherited" is where the command is defined, never its name: a project may name a check as it likes.
 test("a check that the project defines waits for update, whatever its name and wherever the folder of the platform is", () => {
     const stages = stagesOf([inherited("check:secrets"), inherited("update"), { name: "check:licences-of-fonts", source: "/project/mise-tasks/check/licences-of-fonts.ts" }, { name: "check:near", source: `${INHERITED}-of-the-project/check/near.ts` }], INHERITED, false);

@@ -23,14 +23,17 @@ export interface Step { name: string; tasks: string[] }
 /**
  * The steps of `ci`, those that the repository has. Each line is a stage: its steps start together, and the next
  * stage starts when all of them ended well. `inherited` is the folder of the commands that every repository
- * inherits: a `check:<name>` defined there is an inherited check, and any other is a check of the project.
+ * inherits: a `check:<name>` defined there is an inherited check, and any other is a check of the project. With
+ * `only` build, nothing is checked or tested: `update` and `build` alone.
  */
-export function stagesOf(tasks: Task[], inherited: string, measuresPages: boolean): Step[][] {
+export function stagesOf(tasks: Task[], inherited: string, measuresPages: boolean, only?: "build"): Step[][] {
     const has = (name: string) => tasks.some((each) => each.name === name);
+    const one = (name: string): Step[] => (has(name) ? [{ name, tasks: [name] }] : []);
+    // What main runs after the merge queue has verified the change: the packages, and what a later job publishes.
+    if (only === "build") return [one("update"), one("build")].filter((stage) => stage.length > 0);
     const checks = tasks.filter(({ name }) => name.startsWith("check:"));
     const ofThePlatform = (each: Task) => each.source.startsWith(`${inherited}${sep}`);
     const named = (name: string, of: Task[]): Step[] => (of.length > 0 ? [{ name, tasks: of.map((each) => each.name).sort() }] : []);
-    const one = (name: string): Step[] => (has(name) ? [{ name, tasks: [name] }] : []);
     return [
         [...named("check, what every repository inherits", checks.filter(ofThePlatform)), ...one("update")],
         named("check, what this repository adds", checks.filter((each) => !ofThePlatform(each))),
