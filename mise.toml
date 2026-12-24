@@ -141,6 +141,11 @@ run = "node release/prepare.ts"
 description = "Create the GitHub release of the tag with its files, signed in a public repository"
 run = "node release/publish.ts"
 
+# ask-claims.yml calls this one.
+[tasks."claims:compare"]
+description = "Compare the claims that GitHub gave the called jobs of this run with the recorded ones"
+run = "node claims/compare.ts"
+
 [tasks."cache"]
 description = "Point the build tools of the job at the shared cache"
 run = "node cache/cache.ts"

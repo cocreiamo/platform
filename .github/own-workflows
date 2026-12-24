@@ -1,5 +1,6 @@
 # The workflows of this repository beside lifecycle.yml and scorecard.yml, each with its reason: check:shape fails on
 # a file of .github/workflows that is not named here. The platform has many: they are what it gives to the projects.
+ask-claims.yml: asks GitHub every week which claims it gives a called job, since the brokers decide on them
 back-up.yml: lifecycle.yml calls it to store the backup of a WordPress
 platform-ci.yml: verifies the platform itself, which cannot call a release of its own lifecycle.yml
 platform-release.yml: releases the platform when a tag is pushed
