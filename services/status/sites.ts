@@ -1,7 +1,7 @@
 // The sites that the status page watches. They are not in this repository, which is public: the repository that
 // publishes the page lists them in its status.yaml, one line each, from the name of the check to the address it visits:
 //
-//   rossi-www: https://rossi.example/
+//   rossi: https://rossi.example/
 //
 // The history of a site is kept under the name of its check: with another name it starts again.
 import { parse } from "yaml";

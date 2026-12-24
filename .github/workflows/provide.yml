@@ -19,7 +19,7 @@
 # repository must get it too before the next plan, which would otherwise make everything again. A person asks each
 # repository for it, by hand and on main, just before merging there the release of the platform that renames:
 #
-#   gh workflow run lifecycle.yml --repo cocreiamo/rossi-www -f do=move-state -f old=telemetry -f new=vitals
+#   gh workflow run lifecycle.yml --repo cocreiamo/rossi -f do=move-state -f old=telemetry -f new=vitals
 #
 # The job `move-state` below then runs in place of the other. It refuses when the new name has a state already, copies,
 # reads both states back and compares them byte for byte, and only then deletes the old one. It holds the credential

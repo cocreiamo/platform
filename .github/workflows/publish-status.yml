@@ -2,7 +2,7 @@
 # services/status/ of this repository, as it was released. Who calls it chooses the version, and lists the sites to
 # watch in its status.yaml, one line each: this repository is public, and names no site.
 #
-#   rossi-www: https://rossi.example/
+#   rossi: https://rossi.example/
 #
 #   on:
 #     push: { branches: [main], paths: [status.yaml, .github/workflows/publish-status.yml] }

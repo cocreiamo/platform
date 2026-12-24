@@ -37,7 +37,7 @@ lifecycle workflow with `do: move-state`, which [`provide.yml`](.github/workflow
 
 The services are built and published from here, at a release: `cocreiamo/organization` calls their workflows, and
 gives what this repository must not hold because it is public. The status page watches the sites listed in the
-`status.yaml` of the caller, one line each (`rossi-www: https://rossi.example/`); `mise run build` proves at every pull
+`status.yaml` of the caller, one line each (`rossi: https://rossi.example/`); `mise run build` proves at every pull
 request that the page and its checker can still be built, with the example in `services/status/sites.example.yaml`.
 
 ## Where things are
