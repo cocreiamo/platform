@@ -38,7 +38,7 @@ With this and its `.github/workflows/lifecycle.yml`, which is the same in every 
 | `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
 | `mise run tool <folder> <program>` | Writes the path of a program that another repository of commands locks: see "A repository that offers commands to others" below | |
 | `mise run workers <kind>` | Writes how many workers of a kind of work fit this machine: see "Elastic" below | calls it where it would write a number |
-| `mise run ci` | `update`, `check`, `build` and `test`, those that exist, in this order, as the merge queue does | |
+| `mise run ci` | Everything the merge queue asks, those that exist: the inherited checks beside `update`, then the checks of the project, `build`, `test`, and the pages measured last. It stops at the first step that fails | |
 
 A repository holds one project at its root, or several, each in a folder of the root, such as `www/` and `site/`. Its
 one `mise.toml` stays at the root and says where a command runs: `[tasks.build]` with `dir = "www"`, or `build:www` and
@@ -183,6 +183,11 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   them names none. A command written in Python is started by the `python3` of the computer and asks for its real
   Python this way.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
+- **`ci` gives the cheapest answer first.** The inherited checks read the files and the history of the repository, and
+  no package, so they start at once, beside `update`. A `check:<name>` of the project may need its packages: those
+  run after `update`, then `build`, then `test`. The pages are measured last and alone. Each step is shown as one
+  block; when a step fails, the others are stopped and its block is the last one. `mise run check` is as it was:
+  every check, before a push. [`ci.ts`](ci.ts) holds the order.
 - **A change is verified once** before it reaches main: when it is sent to the merge queue, on the pull request that
   the queue opens from `trunk-merge/*`, on top of what is ahead of it. The pull request of the author starts no job:
   `mise run check` ran before the push, and `mise run ci` is there for the rest. It is the same in every repository,
