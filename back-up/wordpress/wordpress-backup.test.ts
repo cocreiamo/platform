@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { runInTest } from "../../lib/run-in-test.ts";
-import { storeWithPretended } from "../../lib/fake-platform.ts";
-import { tool } from "../../lib/tool.ts";
+import { storeOfThisComputer } from "../../lib/fake-platform.ts";
 import { quote, readAddress, sshSettings } from "../../lib/website-hosting.ts";
 import { exportDatabase, isWhole, openStorage } from "./wordpress-backup.ts";
 
@@ -51,9 +50,8 @@ function pretendSite(t: { after(body: () => void): void }) {
         writeFileSync(join(programs, name), `#!/bin/sh\n${body}\n`);
         chmodSync(join(programs, name), 0o755);
     };
-    // ssh -F <settings> wordpress <command>. The server is another machine, with programs of its own: those below,
-    // an rsync, and what every machine has.
-    const store = storeWithPretended("conda:openssh", "ssh", `PATH="${programs}:${dirname(tool("rsync", "conda:rsync"))}:/usr/bin:/bin"; cd "${home}"; shift 3; exec sh -c "$*"`);
+    // ssh -F <settings> wordpress <command>
+    program("ssh", `cd "${home}"; shift 3; exec sh -c "$*"`);
     // wp config get <name>
     program("wp", `case "$3" in DB_HOST) echo 127.0.0.1:3307;; DB_PASSWORD) echo "it's \\$ecret";; *) echo "the $3";; esac`);
     program("mysqldump", `[ "$MYSQL_PWD" = "it's \\$ecret" ] && printf '%s\\n' "$@" > "${root}/arguments" && cat "${root}/database.sql"`);
@@ -64,8 +62,8 @@ function pretendSite(t: { after(body: () => void): void }) {
     const call = (name: string, more: Record<string, string> = {}) => {
         const done = runInTest(process.execPath, [join(import.meta.dirname, name)], {
             env: {
-                ...store,
-                PATH: process.env.PATH, HOME: root, RUNNER_TEMP: job, WEBSITE_BACKUP_FOLDER: join(root, "copies"), GITHUB_OUTPUT: join(root, "output"),
+                ...storeOfThisComputer(),
+                PATH: `${programs}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: job, WEBSITE_BACKUP_FOLDER: join(root, "copies"), GITHUB_OUTPUT: join(root, "output"),
                 GITHUB_REPOSITORY: "example/site", WEBSITE_ADDRESS: `ssh://site@example.com${site.replace(" ", "%20")}`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
                 WEBSITE_HOSTING_SSH_KEY: "the-private-key", WEBSITE_BACKUP_PASSWORD: "the-password", RESTORE_DAY: "latest", ...more,
             },

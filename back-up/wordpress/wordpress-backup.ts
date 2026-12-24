@@ -2,7 +2,6 @@ import { join } from "node:path";
 import { required } from "../../lib/inputs.ts";
 import { run, type RunOptions } from "../../lib/run.ts";
 import { Failure } from "../../lib/task.ts";
-import { tool } from "../../lib/tool.ts";
 import { quote } from "../../lib/website-hosting.ts";
 
 /**
@@ -45,9 +44,7 @@ export function openStorage(env: NodeJS.ProcessEnv): Storage {
     const { resticAt, rcloneAt, settings } = env.WEBSITE_BACKUP_FOLDER
         ? { resticAt: env.WEBSITE_BACKUP_FOLDER, rcloneAt: env.WEBSITE_BACKUP_FOLDER, settings: {} }
         : r2(env);
-    // restic and rclone are tools of the platform, at the version and with the checksums of its mise.lock.
-    const programs = { rclone: tool("rclone"), restic: tool("restic") };
-    const rclone = (args: string[], options: RunOptions = {}) => run(programs.rclone, args, { env: { RCLONE_CONFIG: "/dev/null", ...settings }, ...options });
+    const rclone = (args: string[], options: RunOptions = {}) => run("rclone", args, { env: { RCLONE_CONFIG: "/dev/null", ...settings }, ...options });
     return {
         archives() {
             // With the last slash rclone does not look for a file with the name of the space, which is outside of it and refused.
@@ -58,7 +55,7 @@ export function openStorage(env: NodeJS.ProcessEnv): Storage {
         restic(archive, args, options = {}) {
             const at = typeof archive === "string" ? `${resticAt}/${archive}` : archive.folder;
             // In the storage a lock would be one more file that nobody can delete.
-            return run(programs.restic, [...args, ...(typeof archive === "string" ? ["--no-lock"] : [])], { env: { RESTIC_PASSWORD, RESTIC_REPOSITORY: at, ...settings }, ...options });
+            return run("restic", [...args, ...(typeof archive === "string" ? ["--no-lock"] : [])], { env: { RESTIC_PASSWORD, RESTIC_REPOSITORY: at, ...settings }, ...options });
         },
         fetch(archive, folder) {
             rclone(["copy", `${rcloneAt}/${archive}/`, folder]);

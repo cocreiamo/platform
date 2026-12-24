@@ -18,17 +18,16 @@ import { tool } from "../../../lib/tool.ts";
 function removeOldService(id: number, config: string): void {
     const unit = join(homedir(), ".config", "systemd", "user", `build-cache-${id}.service`);
     if (existsSync(unit)) {
-        // The service manager of the computer of a person: no job runs this command, and no lock can name it.
-        run("systemctl", ["--user", "disable", "--now", `build-cache-${id}.service`], { ofTheComputer: true });
+        run("systemctl", ["--user", "disable", "--now", `build-cache-${id}.service`]);
         rmSync(unit);
-        run("systemctl", ["--user", "daemon-reload"], { ofTheComputer: true });
+        run("systemctl", ["--user", "daemon-reload"]);
     }
     rmSync(join(config, `${id}.env`), { force: true });
     rmSync(join(homedir(), ".cache", "bazel-remote", String(id)), { recursive: true, force: true });
 }
 
 await task(() => {
-    const repository = JSON.parse(run(tool("gh"), ["api", "repos/{owner}/{repo}", "--jq", "{owner: .owner.login, repository: .name, id: .id}"], { capture: true }).output) as { owner: string; repository: string; id: number };
+    const repository = JSON.parse(run("gh", ["api", "repos/{owner}/{repo}", "--jq", "{owner: .owner.login, repository: .name, id: .id}"], { capture: true }).output) as { owner: string; repository: string; id: number };
     const config = join(homedir(), ".config", "cocreiamo", "build-cache");
     mkdirSync(config, { recursive: true, mode: 0o700 });
     removeOldService(repository.id, config);
