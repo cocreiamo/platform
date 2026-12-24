@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runInTest } from "../lib/run-in-test.ts";
 import { bundle, BUNDLE } from "./bundle.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -32,7 +32,7 @@ function alone(resources: string, changed: string[]): { folder: string; project:
     const folder = mkdtempSync(join(tmpdir(), "read-alone-"));
     copyFileSync(join(root, BUNDLE), join(folder, "read.js"));
     const project = mkdtempSync(join(tmpdir(), "read-project-"));
-    const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: project });
+    const git = (...args: string[]) => runInTest("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: project });
     git("init", "--quiet", "--initial-branch=main");
     writeFileSync(join(project, "first"), "");
     git("add", "--all");
@@ -47,8 +47,8 @@ const run = ({ folder, project }: { folder: string; project: string }, env: Reco
     const output = join(folder, "output");
     writeFileSync(output, "");
     // Away from this repository: no node_modules is above the file, and no package can be found.
-    const result = spawnSync(process.execPath, ["read.js"], { cwd: folder, encoding: "utf8", env: { PATH: process.env.PATH, PROJECT: project, GITHUB_OUTPUT: output, ...env } });
-    return { status: result.status, said: result.stdout + result.stderr, answers: Object.fromEntries(readFileSync(output, "utf8").split("\n").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)])) };
+    const result = runInTest(process.execPath, ["read.js"], { cwd: folder, env: { PATH: process.env.PATH, PROJECT: project, GITHUB_OUTPUT: output, ...env } });
+    return { status: result.status, said: result.output, answers: Object.fromEntries(readFileSync(output, "utf8").split("\n").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)])) };
 };
 const SITE = "version: 1\ndomain: { name: a.example, records: {} }\npublish:\n  site: { built-files: _site, worker: a-www }\n";
 
