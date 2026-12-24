@@ -33,10 +33,11 @@
   ],
   "packageRules": [
     {
-      "description": "Our own releases need no waiting, and come in one pull request: workflows, tools and commands of the same version",
+      "description": "Our own releases need no waiting, and come in one pull request: workflows, tools and commands of the same version. Before every other update: the limit of pull requests in an hour once left a release of ours waiting behind the dependencies",
       "matchPackageNames": ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"],
       "minimumReleaseAge": null,
-      "groupName": "platform"
+      "groupName": "platform",
+      "prPriority": 10
     },
     {
       "description": "Lighthouse CI 0.16 and later need a chromium-bidi published without proof of origin, which mise refuses to install or lock",
