@@ -21,6 +21,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { IMAGE } from "../job-image/job-image.ts";
 import { brokerSteps, CACHE_SCOPE, jobs, mentionsStored, readsIdentity, type Job, type Step } from "./workflow-jobs.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -75,8 +76,9 @@ for (const { where, job, stays } of all) {
     }
     test(`${where} holds at most the build cache, and takes the line: the runner of the organization in a private repository`, () => {
         assert.equal(job["runs-on"], THE_LINE, `${where}: \`runs-on\` is ${JSON.stringify(job["runs-on"])}. The job holds at most the build cache, so in a private repository it runs on the runner of the organization. Write \`runs-on: ${THE_LINE}\``);
-        // The machine of a job there has no Docker.
-        assert.equal(job.container, undefined, `${where}: \`container:\` needs Docker, which the runner of an organization does not have. Bring the program as a tool of mise.toml`);
+        // The machine of a job there has no Docker, until its image brings it for the image of a job. The one
+        // container a job may run in is that image, by its digest: job-image/job-image.test.ts says which jobs do.
+        if (job.container !== undefined) assert.deepEqual(job.container, { image: `${IMAGE}@\${{ inputs.digest }}` }, `${where}: \`container:\` names another image than the image of a job by its digest. Bring the program as a tool of mise.toml`);
         assert.equal(job.services, undefined, `${where}: \`services:\` needs Docker, which the runner of an organization does not have. Start the service in a step`);
         for (const step of job.steps ?? []) assert.ok(!step.uses?.startsWith("docker://"), `${where}: \`uses: ${step.uses}\` needs Docker, which the runner of an organization does not have`);
     });

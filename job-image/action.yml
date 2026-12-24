@@ -1,0 +1,13 @@
+name: Prove the image of a job
+description: >-
+  In a job that runs in the image of a job, installs the tools of the project, runs `mise run ci`, and fails when a
+  tool of the platform had to be downloaded. A project does not call it: prove-job-image-in.yml does.
+runs:
+  using: composite
+  steps:
+    # The image brings mise and the Node of the platform: nothing is installed for this command, and a missing Node
+    # ends it. The two folders are read from the variables of the runner, which hold the paths inside the container.
+    - shell: bash
+      env:
+        MISE_TASK_RUN_AUTO_INSTALL: "false"
+      run: PROJECT="$GITHUB_WORKSPACE" MISE_TRUSTED_CONFIG_PATHS="$GITHUB_ACTION_PATH/.." mise run --cd "$GITHUB_ACTION_PATH/.." job-image:prove
