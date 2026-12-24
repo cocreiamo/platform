@@ -1,10 +1,14 @@
 // The shape of a repository: what cocreiamo/template gives it at birth and it must keep. It is defined here and
 // nowhere else, so a release of the platform can change it and every repository learns it with that release.
 // check:shape reads it. What a repository writes itself is not compared: the words of its README, its resources.yaml,
-// its tools and commands, what it gives to lifecycle.yml, its other jobs and workflows, the licences of the code it
-// holds. mise.lock is part of the shape too, and check:tools keeps it: it holds the tools of the repository only.
+// its tools and its own commands, what it gives to lifecycle.yml, its other jobs, the licences of the code it holds.
+// mise.lock is part of the shape too, and check:tools keeps it: it holds the tools of the repository only.
+// Three things must stay equal everywhere, and are checked here instead of being remembered: a repository has no
+// workflow of its own that it did not declare, defines no command that it inherits, and installs nothing without a
+// lock (hermetic.ts).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { notHermetic, ours, taskFolders } from "./hermetic.ts";
 
 const template = "https://github.com/cocreiamo/template";
 const entryWorkflow = ".github/workflows/lifecycle.yml";
@@ -18,6 +22,18 @@ const inEveryRepository = ["README.md", "LICENSE", ".gitignore", "REUSE.toml", "
  * Scorecard skips itself where the repository is private, so no rule here asks who can read the repository.
  */
 const sameAsInPlatform = { "SECURITY.md": "SECURITY.md", ".github/workflows/scorecard.yml": ".github/workflows/scorecard.yml" };
+
+/**
+ * Where a repository declares the workflows that are its own, one on a line with the reason: `catalogs.yml: why`.
+ * A repository needs none: what it verifies, builds and publishes is a command that lifecycle.yml runs.
+ */
+export const ownWorkflows = ".github/own-workflows";
+
+/**
+ * The inherited commands that a repository may define again, each with the reason. Every other one is inherited as
+ * it is: a copy in a repository is a copy to keep in thirty places.
+ */
+const replaceable: Record<string, string> = { update: "its dependencies are not where the inherited one looks" };
 
 /** What the entry workflow starts on, at least: without them nothing verifies a change or publishes it. */
 const entryEvents = ["pull_request", "push"];
@@ -100,6 +116,88 @@ function licences(reuseToml: string): string[] {
 }
 
 /**
+ * The files of .github/workflows that are not of every repository and that the repository did not declare, and what
+ * is wrong in its declaration. A workflow of its own is a way that only this repository has: it says why.
+ */
+export function strayWorkflows(repository: string): string[] {
+    const losses: string[] = [];
+    const folder = join(repository, ".github/workflows");
+    const present = existsSync(folder) ? readdirSync(folder).sort() : [];
+    const ofEvery = [entryWorkflow, ...Object.keys(sameAsInPlatform)].filter((path) => path.startsWith(".github/workflows/")).map((path) => path.slice(".github/workflows/".length));
+    const declared = new Map<string, string>();
+    const declaration = existsSync(join(repository, ownWorkflows)) ? readFileSync(join(repository, ownWorkflows), "utf8") : "";
+    for (const line of said(declaration)) {
+        const [, name, reason = ""] = /^([^\s:]+):\s*(.*)$/.exec(line.trim()) ?? [];
+        if (name === undefined) losses.push(`${ownWorkflows} has the line "${line.trim()}", which names no workflow: write \`<file>: <why this repository needs it>\``);
+        else if (ofEvery.includes(name)) losses.push(`${ownWorkflows} names ${name}, which every repository has: take the line away`);
+        else if (!present.includes(name)) losses.push(`${ownWorkflows} names ${name}, which is not in .github/workflows: take the line away`);
+        else if (reason === "") losses.push(`${ownWorkflows} names ${name} with no reason: write after the colon why this repository needs it`);
+        else declared.set(name, reason);
+    }
+    for (const name of present) {
+        if (ofEvery.includes(name) || declared.has(name)) continue;
+        losses.push(`.github/workflows/${name} is a workflow that only this repository has: move what it does to a command that lifecycle.yml runs (\`check:<name>\`, \`build\`, \`test\`) and take the file away, or declare it in ${ownWorkflows} with the line \`${name}: <why this repository needs it>\``);
+    }
+    return losses;
+}
+
+const inheritedTasks = "inherited/tasks";
+
+/** Every file under a folder, as its path from the folder. The copy of the platform that mise fetched is no git repository. */
+function filesUnder(folder: string): string[] {
+    return readdirSync(folder, { recursive: true, withFileTypes: true }).filter((each) => each.isFile()).map((each) => relative(folder, join(each.parentPath, each.name)).replaceAll("\\", "/"));
+}
+
+/** The names of the commands in a folder of commands, as mise names them: check/licences.ts is check:licences. */
+function commandsIn(files: string[], folder: string): Map<string, string> {
+    const commands = new Map<string, string>();
+    for (const path of files) {
+        if (!path.startsWith(`${folder}/`)) continue;
+        const name = path.slice(folder.length + 1).replace(/\.[^./]*$/, "").replace(/\/_default$/, "").replaceAll("/", ":");
+        commands.set(name, path);
+    }
+    return commands;
+}
+
+/** The commands that mise.toml defines, each with where: `[tasks.build]`, `[tasks."check:types"]`, a key of `[tasks]`. */
+function commandsOf(miseToml: string): Map<string, string> {
+    const commands = new Map<string, string>();
+    let inTasks = false;
+    for (const line of said(miseToml)) {
+        const table = /^\s*\[+\s*([^\]]*?)\s*\]+/.exec(line)?.[1];
+        if (table !== undefined) {
+            inTasks = table === "tasks";
+            const name = /^tasks\.(?:"([^"]+)"|'([^']+)'|([\w-]+))$/.exec(table);
+            if (name) commands.set(name[1] ?? name[2] ?? name[3]!, `mise.toml, [${table}]`);
+        } else if (inTasks) {
+            const name = /^\s*(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*=/.exec(line);
+            if (name) commands.set(name[1] ?? name[2] ?? name[3]!, "mise.toml, [tasks]");
+        }
+    }
+    return commands;
+}
+
+/** The commands that the repository defines and the platform already gives: a copy that falls behind the original. */
+function copiedCommands(repository: string, platform: string, miseToml: string): string[] {
+    const inherited = commandsIn(filesUnder(join(platform, inheritedTasks)).map((path) => `${inheritedTasks}/${path}`), inheritedTasks);
+    const files = ours(repository);
+    const own = new Map([...taskFolders(miseToml).flatMap((folder) => [...commandsIn(files, folder)]), ...commandsOf(miseToml)]);
+    return [...own].filter(([name]) => inherited.has(name)).sort().map(([name, where]) =>
+        name in replaceable
+            ? undefined
+            : `${where} defines \`${name}\`, which the platform already gives: take it away: it is inherited. What this repository checks beside it is a command of its own, \`check:<name>\``,
+    ).filter((loss) => loss !== undefined);
+}
+
+/**
+ * What must stay equal in every repository and in the platform itself: no workflow that is not declared, and no
+ * install without a lock.
+ */
+export function lostEverywhere(repository: string): string[] {
+    return [...strayWorkflows(repository), ...notHermetic(repository)];
+}
+
+/**
  * Says what the repository in `repository` has lost of its shape, one line for each loss; nothing when it has it all.
  * `platform` is the folder of the platform at the release that the repository follows, where the originals are.
  */
@@ -146,5 +244,7 @@ export function lostShape(repository: string, platform: string): string[] {
             if (read(`LICENSES/${licence}.txt`) === undefined) losses.push(`REUSE.toml names the licence ${licence}, and LICENSES/${licence}.txt is missing: add the text of the licence there`);
         }
     }
+    if (miseToml !== undefined) losses.push(...copiedCommands(repository, platform, miseToml));
+    losses.push(...lostEverywhere(repository));
     return losses;
 }

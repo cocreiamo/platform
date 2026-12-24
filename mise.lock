@@ -136,6 +136,27 @@ aube = { path = ".mise/locks/npm-lhci-cli/0.15.1", digest = "sha256:4eb1c6a55a46
 backend = "npm:@lhci/cli"
 specifiers = ["0.15.1"]
 
+[[tools."pipx:reuse"]]
+version = "6.3.0"
+backend = "pipx:reuse"
+specifiers = ["6.3.0"]
+uv = { path = ".mise/locks/pipx-reuse/6.3.0", digest = "sha256:8982bfdb17ce12f5ea7eb430cab1dbe7ddf7b2e842556094112fcac786872104" }
+
+[[tools.python]]
+version = "3.15.3"
+backend = "core:python"
+specifiers = ["3.15.3"]
+
+[tools.python."platforms.linux-x64"]
+checksum = "sha256:8b24d2ebd7326059c68fabc9101526523421fc54b3a56e89e77b113111677da5"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+provenance = "github-attestations"
+
+[tools.python."platforms.macos-arm64"]
+checksum = "sha256:84b278fa787bc1df60ca98b94e717170ac663718e63e0babaa5777d152578646"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
+provenance = "github-attestations"
+
 [[tools.rclone]]
 version = "1.76.1"
 backend = "aqua:rclone/rclone"
