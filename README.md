@@ -124,6 +124,11 @@ version: the domain points to another Worker, a cache stands in front of it, or 
 A release is a `v1.2.3` tag pushed by an administrator. The brokers must then learn the new version before a project
 can use it.
 
+A breaking release, `v9.0.0`, carries its migration. Before its tag, write its line in `breakingReleases` of
+[`migrate/migration.ts`](migrate/migration.ts), which says what the command does for it or why nothing, and add to
+[`migrate/fixtures.ts`](migrate/fixtures.ts) a repository as the release before left it. Without both, the tag gets
+no release, and a tag cannot be taken back: the next one, `v9.0.1`, then carries them.
+
 ## Security
 
 How to report a vulnerability: [SECURITY.md](SECURITY.md).
