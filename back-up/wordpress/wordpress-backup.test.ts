@@ -74,8 +74,8 @@ function pretendSite(t: { after(body: () => void): void }) {
     };
     return {
         root, home, site,
-        backUp: () => call("back-up.ts"),
-        restore: (day = "latest") => call("restore.ts", { RESTORE_DAY: day }),
+        backUp: (more: Record<string, string> = {}) => call("back-up.ts", more),
+        restore: (day = "latest", more: Record<string, string> = {}) => call("restore.ts", { RESTORE_DAY: day, ...more }),
     };
 }
 
@@ -143,4 +143,27 @@ test("an archive whose first upload was cut short is left alone, and another beg
     assert.equal(status, 0, output);
     assert.equal(readdirSync(join(root, "copies")).length, 2);
     assert.equal(restore().status, 0);
+});
+// Learnt on 2026-12-24: a copy was looked for under the name of the repository, and a renamed repository found none.
+test("a repository that got another name finds the copies made under the old one, and adds to the same archive", (t) => {
+    const { root, home, site, backUp, restore } = pretendSite(t);
+    const before = { GITHUB_REPOSITORY: "example/site-as-it-was-called" };
+    assert.equal(backUp(before).status, 0);
+    writeFileSync(join(site, "wp-config.php"), "changed after the copy");
+
+    // No copy was made since the rename: the latest one is of the old name.
+    const { status, output } = restore();
+    assert.equal(status, 0, output);
+    const copy = join(home, "restored-site-latest");
+    assert.equal(readFileSync(join(copy, "wordpress-database.sql"), "utf8"), readFileSync(join(root, "database.sql"), "utf8"));
+    assert.equal(readFileSync(join(copy, "files/wp-config.php"), "utf8"), "<?php // settings");
+
+    const next = backUp();
+    assert.equal(next.status, 0, next.output);
+    assert.equal(readFileSync(join(root, "output"), "utf8"), "new-archive=true\nnew-archive=false\n");
+    assert.equal(readdirSync(join(root, "copies")).length, 1, "the archive of the month is the same one");
+    // Both names are in it, each on the copies of its time, and all of them are listed without asking for a name.
+    const archive = join(root, "copies", readdirSync(join(root, "copies"))[0]!);
+    const hosts = (JSON.parse(execFileSync("restic", ["snapshots", "--json", "--no-lock"], { encoding: "utf8", env: { ...process.env, RESTIC_REPOSITORY: archive, RESTIC_PASSWORD: "the-password" } })) as { hostname: string }[]).map((each) => each.hostname);
+    assert.deepEqual(hosts.sort(), ["site", "site", "site-as-it-was-called", "site-as-it-was-called"]);
 });

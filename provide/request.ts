@@ -5,11 +5,14 @@ import { parseDocument } from "yaml";
 import { Failure } from "../lib/task.ts";
 
 /**
- * The repository that asks: its number, as GitHub gives it to the job. Not its name: a repository can be renamed, and
- * what is written online or names a state under the name would then be of nobody.
+ * The repository that asks, as GitHub gives it to the job. Its number is the repository: it names the state, and
+ * through the state it says whose a record is. Its name can change, so it decides nothing: it is written beside the
+ * number in the mark of a record, for the people who read it.
  */
 export interface Project {
     id: string;
+    /** With its owner, as in GITHUB_REPOSITORY: cocreiamo/example. */
+    name: string;
 }
 
 /** For each component, the ids of what its state holds: see `heldIn` of state.ts. */
@@ -63,6 +66,8 @@ export function declarationOf(text: string): Declaration {
  */
 export function stackOf(text: string, project: Project, held: Held): object {
     if (!/^\d+$/.test(project.id)) throw new Failure("GitHub gives the number of the repository");
+    // Also what keeps an instruction for Atmos out of the name: see `texts`.
+    if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(project.name)) throw new Failure("GitHub gives the name of the repository as owner/name");
     const { domain, vitals } = declarationOf(text);
     // Vitals is always there, on or off: taking it out of the file takes it away, and the pull request shows it.
     const components = { domain, vitals: { name: domain.name, enabled: vitals !== undefined } };
@@ -88,7 +93,8 @@ export function stackOf(text: string, project: Project, held: Held): object {
                 Object.entries(components).map(([name, values]) => [
                     name,
                     // One state for each component, in the folder of the repository: its credential opens no other.
-                    { vars: { ...values, repository: project.id, held: [...(held[name] ?? [])].sort() }, backend: { s3: { key: `${project.id}/${name}.tfstate` } } },
+                    // The folder is the number. The name goes to the mark of a record and nowhere else.
+                    { vars: { ...values, repository: project.id, repository_name: project.name, held: [...(held[name] ?? [])].sort() }, backend: { s3: { key: `${project.id}/${name}.tfstate` } } },
                 ]),
             ),
         },
