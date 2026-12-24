@@ -191,13 +191,14 @@ interface ComposerPackage { name?: string; source?: { type?: string; reference?:
  * it only when the place it comes from publishes one: GitHub publishes none, and Composer then checks nothing
  * (composer 2.9.2, src/Composer/Downloader/FileDownloader.php, read 2026-12-24). It has no setting that refuses such a
  * package. With `preferred-install` set to `source` it asks git for the commit that composer.lock names instead, and
- * git names a commit by the hash of its files, so other files are another commit.
+ * git names a commit by the hash of its files, so other files are another commit. The folder of a package is then a
+ * checkout: export-packages.ts writes it for publishing.
  */
 function notVerified(repository: string, composerJson: string, composerLock: string): string[] {
     const losses: string[] = [];
     const config = json(repository, composerJson).config as { "preferred-install"?: unknown } | undefined;
     if (config?.["preferred-install"] !== "source") {
-        losses.push(`${composerJson}: Composer checks no archive that it downloads from GitHub, since composer.lock has no checksum for it: add \`"preferred-install": "source"\` to \`config\`, so that git fetches each package at the commit that composer.lock names, and keep \`.git\` out of what the build copies`);
+        losses.push(`${composerJson}: Composer checks no archive that it downloads from GitHub, since composer.lock has no checksum for it: add \`"preferred-install": "source"\` to \`config\`, so that git fetches each package at the commit that composer.lock names, and copy \`vendor\` into what is built with \`mise run export-packages vendor <folder>\`, which leaves out \`.git\` and what a package does not export`);
     }
     const lock = json(repository, composerLock) as { packages?: ComposerPackage[]; "packages-dev"?: ComposerPackage[] };
     for (const { name, source, dist } of [...(lock.packages ?? []), ...(lock["packages-dev"] ?? [])]) {

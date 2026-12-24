@@ -165,7 +165,7 @@ test("composer install without a composer.lock beside the composer.json is refus
 test("composer install of archives that nothing checks is refused; of commits that git checks it is not", () => {
     // One of the same repositories: every package of its composer.lock came from GitHub with `"shasum": ""`, and
     // Composer installed the archives as they came.
-    refuses(withComposer(install, { "composer.json": "{}\n" }), /^composer\.json: Composer checks no archive that it downloads from GitHub, since composer\.lock has no checksum for it: add `"preferred-install": "source"` to `config`, so that git fetches each package at the commit that composer\.lock names, and keep `\.git` out of what the build copies$/);
+    refuses(withComposer(install, { "composer.json": "{}\n" }), /^composer\.json: Composer checks no archive that it downloads from GitHub, since composer\.lock has no checksum for it: add `"preferred-install": "source"` to `config`, so that git fetches each package at the commit that composer\.lock names, and copy `vendor` into what is built with `mise run export-packages vendor <folder>`, which leaves out `\.git` and what a package does not export$/);
     refuses(withComposer(install, { "composer.json": `{ "config": { "preferred-install": "dist" } }\n` }), /^composer\.json: Composer checks no archive/);
     const lock = (packages: object[], dev: object[] = []) => ({ "composer.lock": JSON.stringify({ packages, "packages-dev": dev }) });
     // An archive with no repository of git behind it, and no checksum: a tool of development as well.

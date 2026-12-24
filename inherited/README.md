@@ -34,6 +34,7 @@ With this and its `.github/workflows/lifecycle.yml`, which is the same in every 
 | `mise run check` | Secrets in any commit, workflows, locked tools, a licence for every file, the shape of the repository, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
 | `mise run build` | What will be published | defines it |
 | `mise run test` | The tests | defines it |
+| `mise run export-packages <from> <to>` | Copies a folder of packages, such as the `vendor` of Composer, for publishing: a package that git fetched is written as its authors export it, without `.git` and without its tests | calls it in its `build` |
 | `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
 | `mise run ci` | Those of the above that exist, in this order, as the merge queue does | |
 
@@ -87,17 +88,20 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
     source, git fetches each package at the commit that `composer.lock` names, and a commit is named by the hash of
     its files, so other files do not install. A package of `composer.lock` with neither a commit of git nor a checksum
     fails too. The folder of a package then holds its `.git` and the files that its authors keep out of the archive,
-    such as its tests: the build leaves `.git` out of what it copies (`rsync --exclude=.git`). And `composer install`
-    is written `COMPOSER_ROOT_VERSION=1.0.0 composer install`: without it Composer writes the commit and the branch of
-    the repository in `vendor/composer/installed.php`, and two commits never build the same files.
+    such as its tests, and none of that goes online: the build copies `vendor` with `mise run export-packages vendor
+    <folder>`, which writes each package as `git archive` exports its commit, so what is published is what the
+    archive would hold. And `composer install` is written `COMPOSER_ROOT_VERSION=1.0.0 composer install`: without it
+    Composer writes the commit and the branch of the repository in `vendor/composer/installed.php`, and two commits
+    never build the same files.
   - **What it does not see.** It reads lines, not programs: a command split over two lines; what a program that a
     command starts installs (a `package.json` script, a Dockerfile, a compose file, a shell script outside the folders
     of the commands); a name that only the run knows (`npx $TOOL`, `image: ${{ … }}`); a program named by its path
     (`/usr/bin/rsync`); `docker run` and `docker pull`; other installers (`go install`, `cargo install`, `gem install`,
     `brew`); and the programs that packages start while `npm ci` installs them, which `--ignore-scripts` stops and
     some builds need. Of the programs of the machine it knows `php`, `rsync` and `composer`, and no other: `git`,
-    which fetches the packages of Composer and is trusted to check them, `ssh`, `tar`, `curl`, `unzip`, the shell
-    and whatever else a command starts are those of the machine. It does not see what Composer runs while it installs
+    which fetches the packages of Composer and is trusted to check and to export them, `tar`, which unpacks what git
+    exports, `ssh`, `curl`, `unzip`, the shell and whatever else a command starts are those of the machine. It does
+    not see what Composer runs while it installs
     (the plugins and the scripts of a `composer.json`). A build of conda-forge comes with a checksum and no proof of
     who built it. It stops a mistake, not somebody who wants to go round it. A line that it refuses wrongly is
     rewritten, and the rule is corrected here: there is no way to silence it.
