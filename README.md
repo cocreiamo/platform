@@ -12,6 +12,7 @@ our own projects: nothing here is promised to others.
 |---|---|
 | wants the same commands as the others: `mise run setup`, `check`, `build`, `test`, `ci` | [`inherited/`](inherited/README.md), which its `mise.toml` includes |
 | wants every pull request verified, and what is on `main` put online | [`lifecycle.yml`](.github/workflows/lifecycle.yml), the one workflow it calls |
+| must keep the shape that `cocreiamo/template` gave it | `check:shape`, which `mise run check` runs: the shape is in [`inherited/shape.ts`](inherited/shape.ts) |
 | is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml` |
 | needs a domain and its DNS records | `domain:` in its `resources.yaml` |
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
@@ -60,6 +61,9 @@ A new repository starts from `cocreiamo/template`, which already includes `inher
 Both are named by the commit of a release, with the version beside it:
 
     uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<commit> # <version>
+
+The commit is written in three places, the two includes of `mise.toml` and this line, and `check:shape` fails when
+they disagree.
 
 The weekly update of the dependencies proposes the next release.
 
