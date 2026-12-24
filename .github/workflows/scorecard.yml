@@ -3,7 +3,7 @@
 # scorecard.dev accepts a result only from a workflow of the repository itself that keeps its rules (no env or defaults,
 # only the job of Scorecard with an identity, no run step in it: README of ossf/scorecard-action, "Workflow
 # Restrictions"), so this file cannot be a called workflow. Each public project has a copy of it, the same everywhere:
-# cocreiamo/template brings it, and verify/scorecard.test.ts proves the rules here.
+# cocreiamo/template brings it, and cocreiamo/platform keeps the original, whose verify/scorecard.test.ts proves the rules.
 #
 # A private repository skips it: a published result would make its name public.
 name: Scorecard
