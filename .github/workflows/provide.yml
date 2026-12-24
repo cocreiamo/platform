@@ -69,7 +69,7 @@ jobs:
   provide:
     name: Provide
     if: inputs.provide && inputs.move-state-old == ''
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -132,7 +132,7 @@ jobs:
   move-state:
     name: Move state
     if: inputs.move-state-old != ''
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       id-token: write

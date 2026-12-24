@@ -16,7 +16,7 @@ jobs:
   update:
     name: Open the pull requests
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 55
     permissions:
       id-token: write

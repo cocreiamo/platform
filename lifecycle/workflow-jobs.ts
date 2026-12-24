@@ -11,7 +11,7 @@ const root = join(import.meta.dirname, "..");
 const folder = join(root, ".github/workflows");
 
 export interface Step { id?: string; name?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown>; "working-directory"?: string }
-export interface Job { uses?: string; "runs-on"?: unknown; container?: unknown; services?: unknown; permissions?: Record<string, string>; steps?: Step[] }
+export interface Job { uses?: string; if?: string; "runs-on"?: unknown; container?: unknown; services?: unknown; permissions?: Record<string, string>; steps?: Step[] }
 
 /** The actions that ask one of our two brokers for a credential. A job with an identity and none of them is refused in credentials.test.ts. */
 const BROKERS = ["cf-contrib/cloudflare-sts@", "octo-sts/action@"];
