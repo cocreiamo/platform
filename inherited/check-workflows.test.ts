@@ -6,11 +6,11 @@
 //
 // The workflows are text here, not files of this repository: check:workflows would read them among our own.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const task = join(import.meta.dirname, "tasks/check/workflows.ts");
 const commit = "3d3c42e5aac5ba805825da76410c181273ba90b1";
@@ -37,9 +37,6 @@ jobs:
 const USES_AN_ACTION = 10;
 const CALLS_A_WORKFLOW = 16;
 
-// A job of GitHub asks every program for colours (FORCE_COLOR), and the lines are matched as text here.
-const NO_COLOUR = { NO_COLOR: "1", FORCE_COLOR: "0", CLICOLOR_FORCE: "0" };
-
 /** Runs check:workflows in a new repository that tracks these files. */
 function check(files: Record<string, string>): { status: number; output: string } {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "check-workflows-")));
@@ -48,11 +45,11 @@ function check(files: Record<string, string>): { status: number; output: string 
         writeFileSync(join(folder, path), text);
     }
     // The check asks git which workflows are of the repository.
-    spawnSync("git", ["init", "--quiet"], { cwd: folder });
-    spawnSync("git", ["add", "."], { cwd: folder });
-    const result = spawnSync("node", [task], { cwd: folder, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "", ...NO_COLOUR } });
+    runInTest("git", ["init", "--quiet"], { cwd: folder });
+    runInTest("git", ["add", "."], { cwd: folder });
+    const { status, output } = runInTest("node", [task], { cwd: folder });
     rmSync(folder, { recursive: true });
-    return { status: result.status ?? 1, output: result.stdout + result.stderr };
+    return { status, output };
 }
 
 /** The check fails, and zizmor names its rule and the line. */

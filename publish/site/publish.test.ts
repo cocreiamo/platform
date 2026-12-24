@@ -2,13 +2,13 @@
 // address serves them, as `wrangler deploy` does with the assets of a Worker; told to, it deploys to nowhere, which
 // is a Worker that the domain does not point to.
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { runInTestBeside } from "../../lib/run-in-test.ts";
 
 const NEW = "1111111111111111111111111111111111111111";
 const OLD = "0000000000000000000000000000000000000000";
@@ -42,11 +42,9 @@ async function pretendSite(t: TestContext) {
     return {
         root, online,
         build: (file: string, text: string) => write(join(root, "job/publish/site/built/site", file), text),
-        publish: (worker = "a-www") => new Promise<{ status: number; output: string }>((done) => {
-            const child = execFile(process.execPath, ["publish/site/publish.ts"], {
-                cwd: join(root, "job"),
-                env: { PATH: process.env.PATH, SITE: worker, COMMIT: NEW, ADDRESS: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, PATIENCE: "5" },
-            }, (_, out, err) => done({ status: child.exitCode ?? 1, output: out + err }));
+        publish: (worker = "a-www") => runInTestBeside(process.execPath, ["publish/site/publish.ts"], {
+            cwd: join(root, "job"),
+            env: { PATH: process.env.PATH, SITE: worker, COMMIT: NEW, ADDRESS: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, PATIENCE: "5" },
         }),
     };
 }

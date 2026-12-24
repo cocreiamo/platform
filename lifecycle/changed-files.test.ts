@@ -3,13 +3,17 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { run } from "../lib/run.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 import { changedFiles } from "./changed-files.ts";
 
 /** A repository with two commits, and a clone of it that holds no content, as lifecycle.yml makes it. */
 function cloneWithoutContent(change: (git: (...args: string[]) => void, folder: string) => void): string {
     const origin = mkdtempSync(join(tmpdir(), "origin-"));
-    const git = (...args: string[]) => void run("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: origin, capture: true });
+    const inFolder = (cwd: string, ...args: string[]) => {
+        const done = runInTest("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { cwd });
+        assert.equal(done.status, 0, `git ${args[0]}: ${done.output}`);
+    };
+    const git = (...args: string[]) => inFolder(origin, ...args);
     git("init", "--quiet", "--initial-branch=main");
     writeFileSync(join(origin, "resources.yaml"), "version: 1\n");
     writeFileSync(join(origin, "old-name.txt"), "the same content, long enough to be found as a rename\n".repeat(20));
@@ -19,9 +23,9 @@ function cloneWithoutContent(change: (git: (...args: string[]) => void, folder: 
     git("add", "--all");
     git("commit", "--quiet", "--message=second");
     const clone = mkdtempSync(join(tmpdir(), "clone-"));
-    run("git", ["clone", "--quiet", "--no-checkout", "--depth=2", "--filter=blob:none", `file://${origin}`, clone], { capture: true });
+    inFolder(origin, "clone", "--quiet", "--no-checkout", "--depth=2", "--filter=blob:none", `file://${origin}`, clone);
     // Nothing more can be fetched, as in the job, which keeps no credential.
-    run("git", ["remote", "set-url", "origin", "file:///nowhere"], { cwd: clone });
+    inFolder(clone, "remote", "set-url", "origin", "file:///nowhere");
     return clone;
 }
 

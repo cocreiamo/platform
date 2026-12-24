@@ -1,19 +1,19 @@
 // The command that gives a number of workers, and the inherited commands that ask for one. Each runs as a project
 // runs it, on a machine that MACHINE pretends: 4 CPUs and 3500 MiB free is our own machine for a job.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { alone, installed, node, platformCopy } from "../lib/fake-platform.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const tasks = join(import.meta.dirname, "tasks");
 
 /** Runs an inherited command on a pretended machine, in a folder, and says how it ended. */
-function command(name: string, machine: string, args: string[] = [], { cwd, env = {} }: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): { status: number; output: string; errors: string } {
-    const result = spawnSync("node", [join(tasks, `${name}.ts`), ...args], { cwd, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "", MACHINE: machine, ...env } });
-    return { status: result.status ?? 1, output: result.stdout, errors: result.stderr };
+function command(name: string, machine: string, args: string[] = [], { cwd, env = {}, inAJob }: { cwd?: string; env?: NodeJS.ProcessEnv; inAJob?: boolean } = {}): { status: number; output: string; errors: string } {
+    const result = runInTest("node", [join(tasks, `${name}.ts`), ...args], { cwd, inAJob, env: { ...process.env, MACHINE: machine, ...env } });
+    return { status: result.status, output: result.stdout, errors: result.stderr };
 }
 
 const workers = (machine: string, ...args: string[]) => command("workers", machine, args);
@@ -52,7 +52,7 @@ test("with nothing declared the answer is 1 on every machine, with a warning on 
     const tiny = workers("1x100");
     assert.deepEqual([tiny.status, tiny.output], [0, "1\n"]);
     // GitHub shows it on the run.
-    assert.match(command("workers", "4x3500", [], { env: { GITHUB_ACTIONS: "true" } }).errors, /^::warning::Nothing says/);
+    assert.match(command("workers", "4x3500", [], { inAJob: true }).errors, /^::warning::Nothing says/);
 });
 
 test("what is asked wrongly is refused with what to write", () => {
@@ -85,8 +85,8 @@ test("a project asks through mise, with Node as its only tool, and gets the numb
     writeFileSync(join(folder, "mise.toml"), `[settings]\nexperimental = true\nlockfile = true\n\n[task_config]\nincludes = ["${platformCopy()}/inherited/tasks"]\n\n[tools]\n${node.asked}\n\n[tasks.test]\nrun = "echo node --test --test-concurrency=$(mise run workers node-test)"\n`);
     writeFileSync(join(folder, "mise.lock"), `lockfile_version = 5\n\n${node.lines}`);
     const run = (machine: string, ...args: string[]) => {
-        const result = spawnSync("mise", ["run", ...args], { cwd: folder, encoding: "utf8", env: { ...alone(data, folder), MACHINE: machine } });
-        return { status: result.status ?? 1, output: result.stdout };
+        const result = runInTest("mise", ["run", ...args], { cwd: folder, env: { ...alone(data, folder), MACHINE: machine } });
+        return { status: result.status, output: result.stdout };
     };
     assert.deepEqual(run("4x3500", "workers", "tofu"), { status: 0, output: "3\n" });
     assert.deepEqual(run("16x3500", "workers", "--cpu", "1", "--memory", "800", "--max", "2"), { status: 0, output: "2\n" });
@@ -108,8 +108,8 @@ test("check starts as many checks side by side as the machine has room for", () 
 test("measure-pages asks for room for one Chrome before it starts anything", () => {
     const folder = mkdtempSync(join(tmpdir(), "site-"));
     writeFileSync(join(folder, "lighthouserc.json"), "{}\n");
-    spawnSync("git", ["init", "--quiet"], { cwd: folder });
-    spawnSync("git", ["add", "lighthouserc.json"], { cwd: folder });
+    runInTest("git", ["init", "--quiet"], { cwd: folder });
+    runInTest("git", ["add", "lighthouserc.json"], { cwd: folder });
     const env = { PATH: `${miseThatSaysItsWords()}${delimiter}${process.env.PATH}` };
     assert.deepEqual(command("measure-pages", "4x1500", [], { cwd: folder, env }), { status: 1, output: "", errors: "This machine has 838 MiB for work (1500 MiB free, less the reserve of 512 MiB and a tenth), and one worker of measure-pages needs 1200 MiB: free some memory, or run it on a larger machine\n" });
     // With room, it goes on to the next thing that is missing: the built site.

@@ -3,13 +3,13 @@
 // wrote and printed. Where the script was wrong the command differs, and the test says "the script".
 // mise is a fake here: it records how it was called, and `mise lock` writes a lock. No test fetches anything.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { type Files, repositories } from "./fixtures.ts";
 import { breakingReleases, migrate } from "./migration.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const temporary = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `${name}-`)));
 const write = (folder: string, files: Files) => {
@@ -18,8 +18,11 @@ const write = (folder: string, files: Files) => {
         writeFileSync(join(folder, path), text);
     }
 };
-const git = (folder: string, ...args: string[]) =>
-    execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args], { cwd: folder, encoding: "utf8" }).trim();
+const git = (folder: string, ...args: string[]) => {
+    const done = runInTest("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args], { cwd: folder });
+    assert.equal(done.status, 0, `git ${args[0]}: ${done.output}`);
+    return done.stdout.trim();
+};
 const committed = (folder: string, message: string) => {
     git(folder, "add", ".");
     git(folder, "commit", "--quiet", "--allow-empty", "--message", message);
@@ -376,7 +379,7 @@ test("the command runs from a fresh checkout of the release, with no package ins
     const checkout = platformAt("v6.1.0", { command: true });
     assert.equal(existsSync(join(checkout.folder, "node_modules")), false);
     const folder = repository(repositories.v4!);
-    const ran = spawnSync(process.execPath, [join(checkout.folder, "migrate/migrate.ts")], { cwd: folder, encoding: "utf8" });
+    const ran = runInTest(process.execPath, [join(checkout.folder, "migrate/migrate.ts")], { cwd: folder });
     assert.equal(ran.status, 0, ran.stderr);
     assert.equal(ran.stdout, `mise.toml: took away tasks."check:licences"\nmise.toml: took away uv\n${LINUX}\n${NOW}\n`);
     const files = filesOf(folder);
