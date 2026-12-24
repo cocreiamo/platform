@@ -2,7 +2,7 @@
 // nowhere else, so a release of the platform can change it and every repository learns it with that release.
 // check:shape reads it. What a repository writes itself is not compared: the words of its README, its resources.yaml,
 // its tools and commands, what it gives to lifecycle.yml, its other jobs and workflows, the licences of the code it
-// holds. mise.lock is part of the shape too, and check:tools keeps it.
+// holds. mise.lock is part of the shape too, and check:tools keeps it: it holds the tools of the repository only.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -35,16 +35,19 @@ function said(text: string): string[] {
 
 const isCommit = (ref: string) => /^[0-9a-f]{40}$/.test(ref);
 
-/** The include of `inherited/<what>` in mise.toml, as a pin; a loss when it is not there or is not a commit with its version. */
-function included(miseToml: string, what: "mise.toml" | "tasks", list: string, losses: string[]): Pin | undefined {
-    const line = `"git::https://github.com/cocreiamo/platform.git//inherited/${what}?ref=`;
+/**
+ * The include of the commands of the platform in mise.toml, as a pin; a loss when it is not there or is not a commit
+ * with its version. It is the only include of the platform: the commands bring their tools with them (lib/tool.ts).
+ */
+function included(miseToml: string, losses: string[]): Pin | undefined {
+    const line = '"git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=';
     const found = said(miseToml).find((each) => each.includes(line));
     if (found === undefined) {
-        losses.push(`mise.toml does not include inherited/${what} of the platform: add this line to ${list}: ${line}<commit>", # <version>`);
+        losses.push(`mise.toml does not include inherited/tasks of the platform: add this line to \`includes\` of [task_config]: ${line}<commit>", # <version>`);
         return undefined;
     }
     const [, ref = "", version = ""] = /\?ref=([^"]*)"\s*,?\s*(?:#\s*(\S+))?/.exec(found) ?? [];
-    return pin(`mise.toml, inherited/${what}`, ref, version, `mise.toml follows inherited/${what} at`, '?ref=<commit>", # v1.2.3', losses);
+    return pin("mise.toml, inherited/tasks", ref, version, "mise.toml follows inherited/tasks at", '?ref=<commit>", # v1.2.3', losses);
 }
 
 function pin(where: string, ref: string, version: string, follows: string, example: string, losses: string[]): Pin | undefined {
@@ -117,17 +120,17 @@ export function lostShape(repository: string, platform: string, isPublic: boolea
         }
     }
 
-    const pins: (Pin | undefined)[] = [];
     const miseToml = read("mise.toml");
-    if (miseToml !== undefined) {
-        pins.push(included(miseToml, "mise.toml", "`include`", losses), included(miseToml, "tasks", "`includes` of [task_config]", losses));
+    // Until version 5 a repository included the tools of the commands too, and locked them in its own mise.lock.
+    if (miseToml !== undefined && said(miseToml).some((line) => line.includes("cocreiamo/platform.git//inherited/mise.toml"))) {
+        losses.push("mise.toml still includes inherited/mise.toml of the platform, which is no longer there: remove that line, give `[tools]` a `node` if it has none, and run `mise lock`");
     }
+    const commands = miseToml === undefined ? undefined : included(miseToml, losses);
     const workflow = read(entryWorkflow);
-    if (workflow !== undefined) pins.push(entry(workflow, losses));
-    const [first, ...others] = pins;
-    // Not the newest release: a repository may follow an older one for days. The same one, in the three places.
-    if (pins.length === 3 && first !== undefined && others.every((each) => each !== undefined) && others.some((each) => each!.commit !== first.commit || each!.version !== first.version)) {
-        losses.push(["The three pins of the platform disagree: write the same commit and version in all of them.", ...pins.map((each) => `  ${each!.where}: ${each!.commit} # ${each!.version}`)].join("\n"));
+    const called = workflow === undefined ? undefined : entry(workflow, losses);
+    // Not the newest release: a repository may follow an older one for days. The same one, in the two places.
+    if (commands !== undefined && called !== undefined && (commands.commit !== called.commit || commands.version !== called.version)) {
+        losses.push(["The two pins of the platform disagree: write the same commit and version in both.", ...[commands, called].map((each) => `  ${each.where}: ${each.commit} # ${each.version}`)].join("\n"));
     }
 
     const workflows = join(repository, ".github/workflows");

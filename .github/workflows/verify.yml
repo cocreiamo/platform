@@ -53,6 +53,9 @@ jobs:
       - if: github.event.pull_request.head.repo.fork != true
         continue-on-error: true
         uses: $/cache
+      # The step above installed the tools of the project. The inherited commands install their own here the first
+      # time each runs, from the mise.lock of the platform at the release that the project follows: downloads that
+      # anybody can fetch, checked by their checksum, so the step needs no token.
       - run: mise run ci
       - id: built
         if: inputs.built-files != '{}'
