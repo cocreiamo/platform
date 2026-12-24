@@ -79,6 +79,8 @@ export function migrate(repository: string, platform: string, say: (line: string
         ];
         return [{ tool, line, users }];
     });
+    /** Folders to delete at the end, once the files are written. */
+    const gone = [".mise/locks/npm-lhci-cli"];
     for (const { tool, line, users } of decided) {
         if (users.length > 0) {
             say(`mise.toml: kept ${tool}, used by ${users.slice(0, 5).join(", ")}`);
@@ -86,7 +88,7 @@ export function migrate(repository: string, platform: string, say: (line: string
         }
         miseToml = miseToml.replace(line, "");
         say(`mise.toml: took away ${tool}`);
-        if (tool === "pipx:reuse") remove(".mise/locks/pipx-reuse");
+        if (tool === "pipx:reuse") gone.push(".mise/locks/pipx-reuse");
         // What told uv which Python to take goes with uv, and [env] with it when nothing else is there.
         const setting = /^(?:#[^\n]*\n)*UV_PYTHON_PREFERENCE\s*=[^\n]*\n/gm;
         if (tool === "uv" && setting.test(miseToml)) {
@@ -95,14 +97,14 @@ export function migrate(repository: string, platform: string, say: (line: string
         }
     }
     miseToml = `${miseToml.replace(/\n+$/, "")}\n`;
-    writeFileSync(here("mise.toml"), miseToml);
 
-    // 6. The pin of the workflow.
+    // 6. The pin of the workflow. Nothing is written before both pins are found.
     const workflow = ".github/workflows/lifecycle.yml";
     if (!existsSync(here(workflow))) throw new Failure(`No ${workflow} here: cocreiamo/template has it`);
     const workflowPin = /(cocreiamo\/platform\/\.github\/workflows\/lifecycle\.yml@)[0-9a-f]{40} # v[0-9.]+/g;
     const lifecycle = read(workflow);
     if ([...lifecycle.matchAll(workflowPin)].length !== 1) throw new Failure(`${workflow} must call lifecycle.yml of the platform once, by a commit with its version beside it`);
+    writeFileSync(here("mise.toml"), miseToml);
     writeFileSync(here(workflow), lifecycle.replace(workflowPin, (_, before: string) => `${before}${commit} # ${version}`));
 
     // 7. The files that are the same everywhere.
@@ -123,7 +125,7 @@ export function migrate(repository: string, platform: string, say: (line: string
 
     // 9. The lock holds the tools of the repository only (v5: the lock of Lighthouse CI is the platform's).
     remove("mise.lock");
-    remove(".mise/locks/npm-lhci-cli");
+    for (const folder of gone) remove(folder);
     for (const folder of [".mise/locks", ".mise"]) {
         if (statSync(here(folder), { throwIfNoEntry: false })?.isDirectory() && readdirSync(here(folder)).length === 0) rmdirSync(here(folder));
     }

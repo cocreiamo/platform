@@ -240,6 +240,10 @@ test("it stops with one line, and writes nothing, when a pin is not where every 
     assert.throws(() => migrate(noPin, release.folder, () => {}), /mise\.toml must include inherited\/tasks of the platform once, by a commit with its version beside it/);
     assert.equal(git(noPin, "status", "--porcelain"), "");
 
+    const noCall = repository({ ...files, ".github/workflows/lifecycle.yml": "name: lifecycle\n" });
+    assert.throws(() => migrate(noCall, release.folder, () => {}), /lifecycle\.yml must call lifecycle\.yml of the platform once/);
+    assert.equal(git(noCall, "status", "--porcelain"), "");
+
     const notARelease = temporary("platform");
     write(notARelease, SAME_EVERYWHERE);
     git(notARelease, "init", "--quiet");
