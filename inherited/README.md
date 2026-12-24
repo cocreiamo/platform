@@ -69,13 +69,18 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
 - **Hermetic**: the same commit installs the same files tomorrow, so nothing is installed without a lock. `check:shape`
   reads the workflows, the actions (`action.yml`), `mise.toml` and the folders of the commands, line by line, and fails
   on `pip install` without `--require-hashes`, `apt install`, `npm install` (not `npm ci`), `npx` of a package that no
-  `package-lock.json` names, `uvx` and `pipx run`, a download piped to a shell, and a container image that is not named by its digest
+  `package-lock.json` names, `uvx` and `pipx run`, `composer install`, `update` and `require` with the composer of the
+  machine (not `composer.phar`, which `"github:composer/composer"` in `[tools]` brings with its checksum), `composer
+  install` where a `composer.json` has no `composer.lock` beside it, a download piped to a shell, and a container image that is not named by its digest
   (an action or a called workflow that is not named by a commit is refused by zizmor, in `check:workflows`). Each line of the failure names the
   file, the line and what to write instead; mostly, a tool in `[tools]` and `mise lock`. It skips what `.copied` lists.
   It reads lines, not programs, so it does not see: a command split over two lines; what a program that a command
   starts installs (a `package.json` script, a Dockerfile, a compose file, a shell script outside the folders of the
-  commands); a name that only the run knows (`npx $TOOL`, `image: ${{ … }}`); `docker run` and `docker pull`; and other
-  installers (`go install`, `cargo install`, `gem install`, `brew`). It stops a mistake, not somebody who wants to go
+  commands); a name that only the run knows (`npx $TOOL`, `image: ${{ … }}`); `docker run` and `docker pull`; other
+  installers (`go install`, `cargo install`, `gem install`, `brew`); the PHP that runs Composer, which is the one of
+  the machine (mise locks only the source of PHP and builds it there); what is inside `composer.lock`, where a
+  package may have no checksum, only the commit it comes from; and the programs that packages start while `npm ci`
+  installs them, which `--ignore-scripts` stops and some builds need. It stops a mistake, not somebody who wants to go
   round it. A line that it refuses wrongly is rewritten, and the rule is corrected here: there is no way to silence it.
 - **Tools** of a project are locked in its `mise.lock`: each version with the address and the checksum of its
   download, for Linux and macOS, so a download that changes no longer installs. `mise lock` writes it (commit
