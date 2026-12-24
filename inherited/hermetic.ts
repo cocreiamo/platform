@@ -158,6 +158,7 @@ function named(line: string): string[] {
         if (uses.startsWith("./") || uses.startsWith("$/") || isUnknown(uses)) return [];
         if (uses.startsWith("docker://")) return pinnedImage(uses.slice("docker://".length));
         // An action or a workflow that follows a tag is refused by zizmor in check:workflows: one guard for one promise.
+        // check-workflows.test.ts sees it refuse.
         return [];
     }
     const image = /^\s*(?:-\s*)?(?:image|container):\s*["']?([^\s"'#{]+)/.exec(line)?.[1];
