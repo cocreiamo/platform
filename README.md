@@ -51,6 +51,7 @@ Each folder is named after what it does for a project, and holds its command, it
 | `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
 | `services/status/upstream/` | [UptimeFlare](https://github.com/lyc8503/UptimeFlare) as its authors wrote it, copied whole at the commit that [`copy.bara.sky`](copy.bara.sky) pins. Never edited here: what we need different goes in `services/status/uptime.config.ts`, or to them as a pull request |
 | `inherited/` | What every repository inherits |
+| `migrate/` | Moves a repository to a breaking release: the one command that a repository runs from a checkout, not from what it inherits |
 | `lib/` | What two folders share |
 
 [`inherited/README.md`](inherited/README.md) explains the commands and what comes with them. Each workflow in
@@ -68,6 +69,23 @@ they disagree. The commands run on Node 24 or newer, which a repository names am
 other tool they need, from the `mise.lock` of this repository at that commit.
 
 The weekly update of the dependencies proposes the next release.
+
+## Moving a repository to a breaking release
+
+A breaking release carries its migration, as a command: [`migrate/`](migrate/migrate.ts). A repository cannot inherit
+it, because what it inherits is of the release it follows now. So fetch the release, and run the file in the folder of
+the repository, with the Node that mise brings:
+
+    git clone --depth 1 --branch <version> https://github.com/cocreiamo/platform.git <folder>
+    mise exec node@24 -- node <folder>/migrate/migrate.ts
+
+It moves the two pins to that release, takes away what the release made inherited, copies the files that are the same
+everywhere, and makes `mise.lock` again. It prints what it took away, what it kept and why, and what is left for a
+person. It does not commit: read `git diff`, commit, and run `mise run ci`. It can be run again, and it moves a
+repository from any release that is still supported, which is 30 days.
+
+The notes of a breaking release say what breaks. For the move they give these two lines with their version, and list
+only what the command leaves to a person.
 
 ## Going back after a wrong publish
 
