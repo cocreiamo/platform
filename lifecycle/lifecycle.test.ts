@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { jobsFor, type Event } from "./lifecycle.ts";
 
@@ -6,7 +7,7 @@ const DOMAIN = "version: 1\ndomain: { name: a.example, records: {} }\n";
 const SITE = `${DOMAIN}publish:\n  site: { built-files: _site, worker: a-www }\n`;
 const WORDPRESS = `${DOMAIN}verify: { also-allow-licenses: [GPL-2.0-or-later] }\npublish:\n  wordpress-theme: { built-files: _theme }\nhosting: { address: "ssh://u@h:22/www", host-key: ssh-ed25519 AAAA }\nback-up: { wordpress: {} }\ntag-manager: {}\n`;
 const on = (event: Partial<Event>): Event => ({ name: "push", ref: "refs/heads/main", do: "", day: "", old: "", new: "", changed: [], ...event });
-const NOTHING = { verify: "", "built-files": "{}", "also-allow-licenses": "", release: "", provide: "", "publish-site": "", "publish-wordpress-theme": "", "publish-tag-manager": "", "back-up": "", restore: "", "move-state-old": "", "move-state-new": "", "hosting-address": "", "hosting-host-key": "" };
+const NOTHING = { verify: "", "built-files": "{}", "also-allow-licenses": "", release: "", provide: "", "publish-site": "", "publish-site-address": "", "publish-wordpress-theme": "", "publish-tag-manager": "", "back-up": "", restore: "", "move-state-old": "", "move-state-new": "", "hosting-address": "", "hosting-host-key": "" };
 
 test("a repository that declares nothing is verified, and released at a tag", () => {
     assert.deepEqual(jobsFor(on({ name: "pull_request", ref: "refs/pull/1/merge" }), ""), { ...NOTHING, verify: "true" });
@@ -22,8 +23,8 @@ test("a pull request verifies and shows the plan, and publishes nothing", () => 
 });
 
 test("main verifies, provides and publishes what the file declares", () => {
-    assert.deepEqual(jobsFor(on({ changed: ["resources.yaml"] }), SITE), { ...NOTHING, verify: "true", "built-files": '{"site":"_site"}', provide: "true", "publish-site": "a-www" });
-    assert.deepEqual(jobsFor(on({ changed: ["src/index.html"] }), SITE), { ...NOTHING, verify: "true", "built-files": '{"site":"_site"}', "publish-site": "a-www" });
+    assert.deepEqual(jobsFor(on({ changed: ["resources.yaml"] }), SITE), { ...NOTHING, verify: "true", "built-files": '{"site":"_site"}', provide: "true", "publish-site": "a-www", "publish-site-address": "https://a.example" });
+    assert.deepEqual(jobsFor(on({ changed: ["src/index.html"] }), SITE), { ...NOTHING, verify: "true", "built-files": '{"site":"_site"}', "publish-site": "a-www", "publish-site-address": "https://a.example" });
     const wordpress = jobsFor(on({}), WORDPRESS);
     assert.equal(wordpress["publish-wordpress-theme"], "true");
     assert.equal(wordpress["built-files"], '{"wordpress-theme":"_theme"}');
@@ -77,7 +78,7 @@ test("a person moves the state of a renamed component, and nothing else runs", (
 
 test("nothing is published or changed outside main", () => {
     const jobs = jobsFor(on({ name: "workflow_dispatch", do: "publish", ref: "refs/heads/other" }), SITE);
-    assert.deepEqual([jobs.verify, jobs["publish-site"]], ["true", ""]);
+    assert.deepEqual([jobs.verify, jobs["publish-site"], jobs["publish-site-address"]], ["true", "", ""]);
     assert.throws(() => jobsFor(on({ name: "workflow_dispatch", do: "restore", ref: "refs/heads/other" }), WORDPRESS), /main/);
 });
 
@@ -86,4 +87,10 @@ test("a file that is wrong stops everything, and says where", () => {
     assert.throws(() => jobsFor(on({}), `${DOMAIN}publish:\n  wordpress-theme: { built-files: _theme }\n`), /hosting/);
     assert.throws(() => jobsFor(on({}), `${DOMAIN}back-up: { wordpress: {} }\n`), /hosting/);
     assert.throws(() => jobsFor(on({}), `${DOMAIN}publish:\n  site: { built-files: ../secrets, worker: a }\n`), /built-files/);
+});
+
+test("lifecycle.yml hands every answer to the jobs that follow", () => {
+    const workflow = readFileSync(new URL("../.github/workflows/lifecycle.yml", import.meta.url), "utf8");
+    for (const name of Object.keys(NOTHING)) assert.ok(workflow.includes(`      ${name}: \${{ steps.read.outputs.${name} }}\n`), `the job read has no output ${name}`);
+    assert.ok(workflow.includes("      site-address: ${{ needs.read.outputs.publish-site-address }}\n"), "publish.yml is not told the address of the site");
 });
