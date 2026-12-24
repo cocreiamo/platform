@@ -7,6 +7,8 @@ export type Files = Record<string, string>;
 const V2 = "0830b9056ac93f34936b557d7e8e5d5f80bafb70";
 const V4 = "d34d3000622c1dc737cbbd99138445bd6d1c6c91";
 const V5 = "6fd8c97eb158ee266752ec7ec95c2d4f215ed684";
+const V6 = "0ec9e0493db710173e7dce8097f1dd496459ab52";
+const V7 = "8b18f96e18f07f8745dd95c2a3ef0bed39e1cc9d";
 
 const START = `# What is not here is inherited: https://github.com/cocreiamo/platform/blob/main/inherited/README.md
 min_version = "2026.12.5"
@@ -62,6 +64,17 @@ uv = "0.13.15"
 
 const without = (files: Files, gone: string): Files => Object.fromEntries(Object.entries(files).filter(([path]) => path !== gone));
 
+/** What this command left of a repository that it moved to v6 or to v7: locked for Linux and macOS still, until v8. */
+const movedTo = (commit: string, version: string): Files => ({
+    ...without(fromTemplate(commit, version), ".mise/locks/npm-lhci-cli/0.15.1/package.json"),
+    "mise.toml": `${START}${settingsAndCommands(commit, version)}
+[tools]
+# The inherited commands run on it.
+node = "24.24.0"
+`,
+    "mise.lock": "the tools of the repository\n",
+});
+
 export const repositories: Record<string, Files> = {
     v2: fromTemplate(V2, "v2.0.0"),
     v4: fromTemplate(V4, "v4.0.0"),
@@ -75,6 +88,9 @@ uv = "0.13.15"
 `,
         "mise.lock": "the tools of the repository\n",
     },
+    // Each is the repository that release/breaking.ts asks for before the next breaking release: v6 for v7, v7 for v8.
+    v6: movedTo(V6, "v6.0.0"),
+    v7: movedTo(V7, "v7.1.0"),
     // Two workflows of its own: one declared already with its reason, one not.
     "workflows-of-its-own": {
         ...fromTemplate(V4, "v4.0.0"),
