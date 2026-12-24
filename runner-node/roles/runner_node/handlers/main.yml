@@ -1,0 +1,20 @@
+# A dry run tells what changed, which is what would start each of these; it starts none of them. On a new machine
+# the units are not there in a dry run, and systemd cannot be asked about them.
+- name: Load the rules of the network
+  ansible.builtin.systemd_service:
+    name: runner-node-firewall.service
+    state: reloaded
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Restart GARM
+  ansible.builtin.systemd_service:
+    name: garm.service
+    state: restarted
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Read the units again
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode
