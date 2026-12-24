@@ -14,7 +14,7 @@ our own projects: nothing here is promised to others.
 | wants every pull request verified, and what is on `main` put online | [`lifecycle.yml`](.github/workflows/lifecycle.yml), the one workflow it calls |
 | must keep the shape that `cocreiamo/template` gave it, with no workflow or command that is only its own way, and no install without a lock | `check:shape`, which `mise run check` runs: the rules are in [`inherited/shape.ts`](inherited/shape.ts) and [`inherited/hermetic.ts`](inherited/hermetic.ts) |
 | wants every file to have a licence | nothing more: `check:licences` is inherited, with its `reuse` |
-| is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml` |
+| is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml`. A site is then asked which commit it serves |
 | needs a domain and its DNS records | `domain:` in its `resources.yaml` |
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
 | serves its Tag Manager from its own domain | `tag-manager: {}` in its `resources.yaml` |
@@ -90,6 +90,12 @@ only what the command leaves to a person.
 ## Going back after a wrong publish
 
 A site or a service published here is a Cloudflare Worker, and each publish is a version of it named after the commit.
+
+A site says which commit it serves: the publish writes it in `/.well-known/version`, and then asks the domain of
+`resources.yaml` for that file until the answer is the commit it published (`curl https://<domain>/.well-known/version`
+asks the same). When the job fails with "does not serve it", the publish happened and the address shows another
+version: the domain points to another Worker, a cache stands in front of it, or the site does not answer at
+`https://<domain>`. Nothing was taken back. Correct what is wrong and publish again (`do: publish`), or go back:
 
 - **Revert the commit** on `main` of the project: the next publish replaces the wrong version. The slower way, and
   the one that leaves `main` true.

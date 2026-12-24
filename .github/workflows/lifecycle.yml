@@ -74,6 +74,7 @@ jobs:
       release: ${{ steps.read.outputs.release }}
       provide: ${{ steps.read.outputs.provide }}
       publish-site: ${{ steps.read.outputs.publish-site }}
+      publish-site-address: ${{ steps.read.outputs.publish-site-address }}
       publish-wordpress-theme: ${{ steps.read.outputs.publish-wordpress-theme }}
       publish-tag-manager: ${{ steps.read.outputs.publish-tag-manager }}
       back-up: ${{ steps.read.outputs.back-up }}
@@ -158,6 +159,7 @@ jobs:
     uses: $/.github/workflows/publish.yml
     with:
       site-worker: ${{ needs.read.outputs.publish-site }}
+      site-address: ${{ needs.read.outputs.publish-site-address }}
       wordpress-theme: ${{ needs.read.outputs.publish-wordpress-theme == 'true' }}
       address: ${{ needs.read.outputs.hosting-address }}
       host-key: ${{ needs.read.outputs.hosting-host-key }}

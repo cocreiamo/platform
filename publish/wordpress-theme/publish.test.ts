@@ -49,7 +49,7 @@ async function pretendSite(t: TestContext) {
                 env: {
                     PATH: `${join(root, "programs")}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: join(root, "job"), PATIENCE: "10", PREVIEW: String(preview),
                     GITHUB_REPOSITORY: "example/site", WEBSITE_ADDRESS: `ssh://site@example.com${root}/home/public%20html`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
-                    WEBSITE_HOSTING_SSH_KEY: "the-private-key", THEME_FILES: join(root, "built"),
+                    WEBSITE_HOSTING_SSH_KEY: "the-private-key", THEME_FILES: join(root, "built"), COMMIT: "1111111111111111111111111111111111111111",
                 },
             }, (_, out, err) => done({ status: child.exitCode ?? 1, output: out + err }));
         }),
@@ -64,6 +64,8 @@ test("publishes the theme and keeps the previous one", async (t) => {
     assert.equal(existsSync(join(online, "vendor/autoload.php")), true);
     assert.equal(existsSync(join(online, "theme/removed.php")), false);
     assert.equal(readFileSync(join(root, "home/previous-site-theme/theme/style.css"), "utf8"), "old");
+    assert.equal(readFileSync(join(online, "version"), "utf8"), "1111111111111111111111111111111111111111\n", "the folder online says which commit it is of");
+    assert.match(output, /Published: http:\/\/127\.0\.0\.1:\d+ \(1111111111111111111111111111111111111111\)/);
     assert.doesNotMatch(output, /the-private-key/);
     assert.equal((await publish()).status, 0, "it can run again");
 });
