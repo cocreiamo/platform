@@ -55,10 +55,11 @@ export const recorded: Recorded[] = [
     },
     {
         // The same run, one call deeper: lifecycle.yml by the tag, which calls its own verify.yml. The claim names the
-        // inner workflow, at the tag. The weekly workflow does not ask this one.
+        // inner workflow, at the tag. The weekly workflow asks this form through relay-claims.yml, by a commit and
+        // by a branch; by a tag from the first release that holds relay-claims.yml.
         run: "https://github.com/cocreiamo/platform/actions/runs/51625772276",
         job: "nested / verify / Verify",
-        call: { job: "nested", repository: "cocreiamo/platform", file: "verify.yml", by: "tag", at: "v7.1.0" },
+        call: { job: "nested", repository: "cocreiamo/platform", file: "verify.yml", through: "lifecycle.yml", by: "tag", at: "v7.1.0" },
         ref: BRANCH,
         commitOfTag: OF_V7_1_0,
         claims: {
@@ -72,7 +73,7 @@ export const recorded: Recorded[] = [
         // lifecycle.yml by the commit, which calls its own verify.yml.
         run: "https://github.com/cocreiamo/platform/actions/runs/51625772492",
         job: "nested / verify / Verify",
-        call: { job: "nested", repository: "cocreiamo/platform", file: "verify.yml", by: "commit", at: OF_V7_1_0 },
+        call: { job: "nested", repository: "cocreiamo/platform", file: "verify.yml", through: "lifecycle.yml", by: "commit", at: OF_V7_1_0 },
         ref: BRANCH,
         claims: {
             job_workflow_ref: `cocreiamo/platform/.github/workflows/verify.yml@${OF_V7_1_0}`,
@@ -94,3 +95,20 @@ export const recorded: Recorded[] = [
         },
     },
 ];
+
+/**
+ * NOT an answer of GitHub: no run has asked this one yet. It is what the job `by-tag` of ask-claims.yml must answer,
+ * written from the recorded call of verify.yml by the tag v7.1.0. v8.1.0 is the first release that holds
+ * tell-claims.yml, and this is the commit that the tag names. Each week the comparison asks git for the commit of the
+ * tag that ask-claims.yml names, so a newer tag there needs no change here. When a run has answered, record it above.
+ */
+export const EXPECTED_OF_V8_1_0 = {
+    commit: "fee0087936ba0dc69c5eab0be8a3192e787ad964",
+    claims: {
+        job_workflow_ref: "cocreiamo/platform/.github/workflows/tell-claims.yml@refs/tags/v8.1.0",
+        job_workflow_sha: "fee0087936ba0dc69c5eab0be8a3192e787ad964",
+        ref: "refs/heads/main",
+        repository_visibility: "public",
+        runner_environment: "github-hosted",
+    },
+};
