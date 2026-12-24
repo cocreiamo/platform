@@ -2,11 +2,11 @@
 // job and this computer have it installed. reuse must read a file's encoding, and by itself it asks libmagic, a
 // library of the machine (the package `file`), which the runners of GitHub happen to have and a small runner has not.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const task = join(import.meta.dirname, "tasks/check/licences.ts");
 
@@ -28,11 +28,10 @@ function check(files: Record<string, string | Buffer>, env: NodeJS.ProcessEnv = 
     mkdirSync(join(folder, "LICENSES"));
     writeFileSync(join(folder, "LICENSES/MIT.txt"), "Permission is hereby granted, free of charge, to any person obtaining a copy.\n");
     for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
-    spawnSync("git", ["init", "--quiet"], { cwd: folder });
-    spawnSync("git", ["add", "."], { cwd: folder });
-    // NO_COLOR: in a job the programs write colours, and the tests read plain text.
-    const result = spawnSync("node", [task], { cwd: folder, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "", NO_COLOR: "1", ...env } });
-    return { status: result.status ?? 1, output: result.stdout + result.stderr };
+    runInTest("git", ["init", "--quiet"], { cwd: folder });
+    runInTest("git", ["add", "."], { cwd: folder });
+    const { status, output } = runInTest("node", [task], { cwd: folder, env: { ...process.env, ...env } });
+    return { status, output };
 }
 
 const licensed = "# SPDX-FileCopyrightText: 2026 Somebody\n# SPDX-License-Identifier: MIT\n";
