@@ -1,9 +1,9 @@
 // For the tests of the tools that the inherited commands bring (tool.ts): copies of the platform at two releases, and
 // a folder where mise finds each tool installed already. No test fetches anything.
-import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { runInTest } from "./run-in-test.ts";
 
 const platform = join(import.meta.dirname, "..");
 const miseToml = readFileSync(join(platform, "mise.toml"), "utf8");
@@ -67,7 +67,7 @@ export function installed(tools: Record<string, string[]>): string {
  * folder of such a tool after its version and its lock, so mise is asked where it is.
  */
 export function installedBin(data: string, platform: string, tool: string, program: string): void {
-    const listed = spawnSync("mise", ["--cd", platform, "ls", "--json", tool], { encoding: "utf8", env: alone(data, platform) });
+    const listed = runInTest("mise", ["--cd", platform, "ls", "--json", tool], { env: alone(data, platform) });
     const [{ version, install_path: folder }] = JSON.parse(listed.stdout) as [{ version: string; install_path: string }];
     mkdirSync(join(folder, "bin"), { recursive: true });
     writeFileSync(join(folder, "bin", program), `#!/bin/sh\necho "${program} ${version} $* in $PWD"\n`);
@@ -76,7 +76,7 @@ export function installedBin(data: string, platform: string, tool: string, progr
 
 /** The environment of a person with no tool of their own, no download that mise kept, and no network: what works here needs none of them. */
 export function alone(data: string, trusted: string): NodeJS.ProcessEnv {
-    return { ...process.env, MISE_DATA_DIR: data, MISE_CACHE_DIR: join(data, "cache"), MISE_TRUSTED_CONFIG_PATHS: trusted, MISE_GLOBAL_CONFIG_FILE: join(data, "global.toml"), MISE_OFFLINE: "1", GITHUB_ACTIONS: "" };
+    return { ...process.env, MISE_DATA_DIR: data, MISE_CACHE_DIR: join(data, "cache"), MISE_TRUSTED_CONFIG_PATHS: trusted, MISE_GLOBAL_CONFIG_FILE: join(data, "global.toml"), MISE_OFFLINE: "1" };
 }
 
 /**

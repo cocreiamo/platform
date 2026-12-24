@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 import { type Answers, byTagJob, type Call, callsIn, differences, expected, NAMES, THROUGH, TOLD_BY, verdict } from "./claims.ts";
 import { EXPECTED_OF_V8_1_0, type Recorded, recorded, RECORDED_ON } from "./recorded.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const root = join(import.meta.dirname, "..");
 const read = (name: string) => readFileSync(join(root, ".github/workflows", name), "utf8");
@@ -104,7 +104,7 @@ test("ask-claims.yml calls the tiny workflow by a commit and by a branch, direct
 });
 
 test("every commit that ask-claims.yml names holds the workflows that the call runs", (t) => {
-    const git = (...args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    const git = (...args: string[]) => runInTest("git", args, { cwd: root });
     const byCommit = calls.filter((call) => call.by === "commit");
     assert.equal(byCommit.length, 2);
     for (const { job, at, through } of byCommit) {
@@ -119,7 +119,7 @@ test("every commit that ask-claims.yml names holds the workflows that the call r
 });
 
 test("the call by tag names a release that holds tell-claims.yml, and must answer with the tag in full and the commit of the tag", (t) => {
-    const git = (...args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    const git = (...args: string[]) => runInTest("git", args, { cwd: root });
     assert.deepEqual(direct.filter((call) => call.by === "tag"), [{ job: "by-tag", repository: "cocreiamo/platform", file: "tell-claims.yml", by: "tag", at: ASKED }]);
     assert.match(ASKED, /^v\d+\.\d+\.\d+$/);
     assert.match(asking, /tell-claims\.yml@v[\d.]+ # zizmor: ignore\[unpinned-uses\] \S/, "zizmor refuses a tag without the comment and its reason");

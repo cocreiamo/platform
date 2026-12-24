@@ -137,6 +137,8 @@ version: the domain points to another Worker, a cache stands in front of it, or 
 - Each capability has its folder, named after what it does, with its command, its logic and its tests. What two of
   them share is in `lib/`.
 - The commands are TypeScript, run by Node. No shell scripts.
+- A test starts a program through [`lib/run-in-test.ts`](lib/run-in-test.ts) and no other way: the program is asked
+  for no colours, is not told that it is in a job, and has no terminal, so it writes the same text everywhere.
 - A job that holds a credential runs no code of the project, and a job that runs code of the project holds none. No
   credential is stored: a job asks a broker for one that ends by itself, and the broker gives it only to a released
   version of this repository.

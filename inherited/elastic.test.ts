@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { notElastic } from "./elastic.ts";
 import { lostEverywhere } from "./shape.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 /** What the check says of a repository with these files. */
 function said(files: Record<string, string>, check = notElastic): string[] {
@@ -14,7 +14,7 @@ function said(files: Record<string, string>, check = notElastic): string[] {
         mkdirSync(dirname(join(folder, path)), { recursive: true });
         writeFileSync(join(folder, path), text);
     }
-    spawnSync("git", ["init", "--quiet"], { cwd: folder });
+    runInTest("git", ["init", "--quiet"], { cwd: folder });
     const losses = check(folder);
     rmSync(folder, { recursive: true });
     return losses;

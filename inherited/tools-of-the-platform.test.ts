@@ -2,12 +2,12 @@
 // platform at the release that the repository follows, so the mise.lock of the repository holds only its own tools,
 // and a release of the platform that changes a tool never writes it.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { alone, installed, installedBin, locked, node, platformCopy } from "../lib/fake-platform.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 const [actionlint, gitleaks, zizmor, reuse] = ["actionlint", "gitleaks", "zizmor", '"pipx:reuse"'].map((tool) => locked(tool).version) as [string, string, string, string];
 const data = installed({ actionlint: [actionlint, "0.0.1"], gitleaks: [gitleaks], zizmor: [zizmor] });
@@ -15,7 +15,7 @@ const data = installed({ actionlint: [actionlint, "0.0.1"], gitleaks: [gitleaks]
 /** A repository that follows the platform in this folder, with Node as its only tool, locked. */
 function repository(platform: string) {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "repository-")));
-    const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=Somebody", "-c", "user.email=somebody@example.com", ...args], { cwd: folder, encoding: "utf8" });
+    const git = (...args: string[]) => runInTest("git", ["-c", "user.name=Somebody", "-c", "user.email=somebody@example.com", ...args], { cwd: folder });
     let followed = platform;
     const follow = (release: string) => {
         followed = release;
@@ -36,8 +36,8 @@ function repository(platform: string) {
         /** Runs the checks that need a tool, and the one that reads mise.lock. check:shape is left out: it asks for a release, by its commit. */
         check(): { status: number; output: string } {
             installedBin(data, followed, "pipx:reuse", "reuse");
-            const result = spawnSync("mise", ["run", "check:workflows", ":::", "check:secrets", ":::", "check:tools", ":::", "check:licences"], { cwd: folder, encoding: "utf8", env: alone(data, folder) });
-            return { status: result.status ?? 1, output: result.stdout + result.stderr };
+            const { status, output } = runInTest("mise", ["run", "check:workflows", ":::", "check:secrets", ":::", "check:tools", ":::", "check:licences"], { cwd: folder, env: alone(data, folder) });
+            return { status, output };
         },
         said: (tool: string, version: string) => new RegExp(` ${tool} ${version.replaceAll(".", "\\.")} in ${folder}$`, "m"),
     };
