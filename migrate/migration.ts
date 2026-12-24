@@ -20,6 +20,20 @@ import { lockPlatforms, lockPlatformsSetting } from "../lib/lock-platforms.ts";
 import { run } from "../lib/run.ts";
 import { Failure } from "../lib/task.ts";
 
+/**
+ * The breaking releases that a repository can still be on the wrong side of, by their major: what this command does
+ * for each, or why it has nothing to do. Somebody writes the line with the release, having asked what it breaks in a
+ * repository. A release `vN.0.0` of the platform with no line here is refused (release/breaking.ts), and so is one
+ * for which fixtures.ts has no repository `v<N-1>`, as the release before left it, for the tests to move.
+ * A line may be deleted with its steps, 30 days after its release.
+ */
+export const breakingReleases: Record<number, string> = {
+    5: "steps 1, 4 and 9: one include of the platform, Node as a tool of the repository, a lock of its own tools alone",
+    6: "steps 3, 5 and 8: the inherited check of the licences, without the tools that only the repository's own check used, and each workflow of its own declared",
+    7: "nothing: it breaks only a repository that runs Composer, and check:shape says there which lines to write",
+    8: "step 10: the tools are locked for Linux alone",
+};
+
 /** The tools that only the check of the licences used, each with the words that show somebody else uses it. */
 const TOOLS_OF_REUSE = [["pipx:reuse", "reuse"], ["uv", "uvx?"], ["python", "python3?|pip3?"]] as const;
 

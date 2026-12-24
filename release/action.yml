@@ -12,6 +12,11 @@ inputs:
   bundle:
     description: The Sigstore bundle of the provenance attestation, for publish in a public repository
     default: ""
+  of-the-platform:
+    description: >-
+      Whether the project released is the platform itself, which the others follow: prepare then refuses a breaking
+      release that migrate/ does not name
+    default: "false"
 outputs:
   files:
     description: The files that prepare wrote, as a pattern
@@ -33,6 +38,7 @@ runs:
         COMMAND: ${{ inputs.command }}
         DRY_RUN: ${{ inputs.dry-run }}
         BUNDLE: ${{ inputs.bundle }}
+        OF_THE_PLATFORM: ${{ inputs.of-the-platform }}
         REPOSITORY: ${{ github.repository }}
         TAG: ${{ github.ref_name }}
         PRIVATE: ${{ github.event.repository.private }}
