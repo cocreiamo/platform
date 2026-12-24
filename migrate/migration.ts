@@ -144,9 +144,10 @@ export function migrate(repository: string, platform: string, say: (line: string
     //    platforms of step 10 only. A plain `mise lock` over the old lock does both: it takes away the tools and the
     //    platforms that the new mise.toml no longer names, and keeps the version and the packages that each other tool
     //    was locked at. With `--platform` it would keep the platforms that left; over no lock it would lock every tool
-    //    again at what is newest today (seen with mise 2026.12.8). So the lock is not deleted first, and a repository
-    //    is never left without one. mise reads mise.toml in the folder, so that file is written before mise is asked,
-    //    and put back with the lock if mise fails: they are the two files changed so far.
+    //    again at what is newest today (seen with mise 2026.12.8; mise-lock.test.ts asks the real mise again at each
+    //    run of the tests). So the lock is not deleted first, and a repository is never left without one. mise reads
+    //    mise.toml in the folder, so that file is written before mise is asked, and put back with the lock if mise
+    //    fails: they are the two files changed so far.
     const asItWas = { "mise.toml": readFileSync(here("mise.toml")), "mise.lock": existsSync(here("mise.lock")) ? readFileSync(here("mise.lock")) : undefined };
     writeFileSync(here("mise.toml"), miseToml);
     try {

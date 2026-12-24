@@ -37,6 +37,13 @@ export const ownWorkflows = ".github/own-workflows";
  */
 const replaceable: Record<string, string> = { update: "its dependencies are not where the inherited one looks" };
 
+/**
+ * The name of the job that calls lifecycle.yml. GitHub names a check of a called workflow after its caller, so the
+ * check that the rules of every repository and its merge queue wait for is `lifecycle / verify / Verify`. A job with
+ * another name reports another check: the required one is never reported, and the queue waits for ever, in silence.
+ */
+const entryJob = "lifecycle";
+
 /** What the entry workflow starts on, at least: without them nothing verifies a change or publishes it. */
 const entryEvents = ["pull_request", "push"];
 
@@ -85,7 +92,28 @@ function calls(workflow: string): string[] {
     });
 }
 
-/** The entry workflow: one call of lifecycle.yml of the platform, by commit, on a pull request and on a push. */
+const indent = (line: string) => line.length - line.trimStart().length;
+
+/**
+ * The name that GitHub gives the one job that calls lifecycle.yml of the platform, as the first part of the name of
+ * every check of that call: its `name:` when it has one, or else its key under `jobs:`.
+ */
+function callingJob(lines: string[]): string {
+    const call = lines.findIndex((line) => calls(line).length > 0);
+    const inJob = indent(lines[call]!);
+    const start = lines.findLastIndex((line, index) => index < call && indent(line) < inJob);
+    const end = lines.findIndex((line, index) => index > call && indent(line) < inJob);
+    const own = lines.slice(start + 1, end === -1 ? undefined : end).find((line) => indent(line) === inJob && /^\s*name\s*:/.test(line));
+    // What YAML reads of a plain or quoted word, without a comment after it.
+    const word = (text: string) => text.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
+    if (own !== undefined) return word(own.slice(own.indexOf(":") + 1));
+    return word((lines[start] ?? "").replace(/\s+#.*$/, "").replace(/:\s*$/, ""));
+}
+
+/**
+ * The entry workflow: one call of lifecycle.yml of the platform, by commit, on a pull request and on a push, from the
+ * job that the required check is named after.
+ */
 function entry(workflow: string, losses: string[]): Pin | undefined {
     const lines = said(workflow);
     const start = lines.findIndex((line) => /^["']?on["']?:/.test(line));
@@ -102,6 +130,10 @@ function entry(workflow: string, losses: string[]): Pin | undefined {
     if (found.length > 1) {
         losses.push(`${entryWorkflow} calls lifecycle.yml of the platform ${found.length} times: keep one job that calls it`);
         return undefined;
+    }
+    const named = callingJob(lines);
+    if (named !== entryJob) {
+        losses.push(`${entryWorkflow} names the job that calls the platform \`${named}\`: write \`  ${entryJob}:\` on the line above its \`uses:\`, and no \`name:\` in the job. The rules of the repository wait for the check \`${entryJob} / verify / Verify\`: a job with another name never reports it, and no pull request is merged`);
     }
     const [, ref = "", version = ""] = /^(\S*)\s*(?:#\s*(\S+))?/.exec(found[0]!) ?? [];
     return pin(entryWorkflow, ref, version, `${entryWorkflow} calls the platform at`, "@<commit> # v1.2.3", losses);
