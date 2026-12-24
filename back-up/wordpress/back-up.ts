@@ -30,11 +30,16 @@ await task(() => withHosting(async ({ name, server, folder, sshSettings, copy })
         if (ofThisMonth) storage.fetch(ofThisMonth, archive);
         else restic(["init"]);
     });
+    // The host of a copy is the name of the repository today, for a person who lists the copies. Nothing looks for a
+    // copy by it: see `Storage`. restic would write the name of the runner there, another one every night; and it
+    // reads only what changed since the last copy of the same host, so the first night after a rename it reads all,
+    // as on the first night of a month. Nothing here deletes copies. Whoever adds `restic forget` must know that it
+    // keeps by host unless told otherwise (`--group-by`), and a renamed repository has two.
     await step("Copy the database", () => {
         // restic stores nothing when the export fails.
         restic(["backup", "--host", name, "--tag", "database", "--stdin-filename", "wordpress-database.sql",
             "--stdin-from-command", "--", "ssh", "-F", sshSettings, "wordpress", exportDatabase(server.path)]);
-        restic(["restore", "latest", "--host", name, "--tag", "database", "--target", readBack]);
+        restic(["restore", "latest", "--tag", "database", "--target", readBack]);
         if (!isWhole(endOf(join(readBack, "wordpress-database.sql")))) throw new Failure("The stored database is not complete");
     });
     await step("Copy the files", () => {
