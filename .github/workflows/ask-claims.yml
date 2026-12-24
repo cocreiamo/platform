@@ -53,7 +53,7 @@ jobs:
   compare:
     name: Compare
     needs: [by-commit, by-branch, by-tag, nested-by-commit, nested-by-branch]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
