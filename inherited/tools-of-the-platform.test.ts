@@ -7,16 +7,18 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { alone, installed, locked, node, platformCopy } from "../lib/fake-platform.ts";
+import { alone, installed, installedBin, locked, node, platformCopy } from "../lib/fake-platform.ts";
 
-const [actionlint, gitleaks, zizmor] = ["actionlint", "gitleaks", "zizmor"].map((tool) => locked(tool).version) as [string, string, string];
+const [actionlint, gitleaks, zizmor, reuse] = ["actionlint", "gitleaks", "zizmor", '"pipx:reuse"'].map((tool) => locked(tool).version) as [string, string, string, string];
 const data = installed({ actionlint: [actionlint, "0.0.1"], gitleaks: [gitleaks], zizmor: [zizmor] });
 
 /** A repository that follows the platform in this folder, with Node as its only tool, locked. */
 function repository(platform: string) {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "repository-")));
     const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=Somebody", "-c", "user.email=somebody@example.com", ...args], { cwd: folder, encoding: "utf8" });
+    let followed = platform;
     const follow = (release: string) => {
+        followed = release;
         writeFileSync(join(folder, "mise.toml"), `[settings]\nexperimental = true\nlockfile = true\n\n[task_config]\nincludes = ["${release}/inherited/tasks"]\n\n[tools]\n${node.asked}\n`);
         git("add", "mise.toml");
         git("commit", "--quiet", "--message", "chore: follow a release of the platform");
@@ -33,7 +35,8 @@ function repository(platform: string) {
         changed: () => git("status", "--porcelain").stdout,
         /** Runs the checks that need a tool, and the one that reads mise.lock. check:shape is left out: it asks for a release, by its commit. */
         check(): { status: number; output: string } {
-            const result = spawnSync("mise", ["run", "check:workflows", ":::", "check:secrets", ":::", "check:tools"], { cwd: folder, encoding: "utf8", env: alone(data, folder) });
+            installedBin(data, followed, "pipx:reuse", "reuse");
+            const result = spawnSync("mise", ["run", "check:workflows", ":::", "check:secrets", ":::", "check:tools", ":::", "check:licences"], { cwd: folder, encoding: "utf8", env: alone(data, folder) });
             return { status: result.status ?? 1, output: result.stdout + result.stderr };
         },
         said: (tool: string, version: string) => new RegExp(` ${tool} ${version.replaceAll(".", "\\.")} in ${folder}$`, "m"),
@@ -47,7 +50,9 @@ test("a repository with only its own tools passes the checks, each tool of the p
     assert.match(output, project.said("actionlint", actionlint));
     assert.match(output, project.said("zizmor", zizmor));
     assert.match(output, project.said("gitleaks", gitleaks));
-    assert.doesNotMatch(project.lock(), /actionlint|committed|gitleaks|zizmor|lhci|cloudflared|java/);
+    // The licences are checked by the reuse of the platform: the repository defines no command for it.
+    assert.match(output, project.said("reuse", `${reuse} lint`));
+    assert.doesNotMatch(project.lock(), /actionlint|committed|gitleaks|zizmor|lhci|cloudflared|java|reuse|python|\buv\b/);
     assert.equal(project.changed(), "");
 });
 
