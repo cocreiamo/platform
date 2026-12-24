@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
+import { closed, machineAlone, NOT_FOUND_BY_A_SHELL } from "../lib/of-the-machine.ts";
 import { Failure } from "../lib/task.ts";
 
 /** A command as `mise tasks ls --json` lists it: its name, and the file that defines it. */
@@ -70,7 +71,8 @@ export async function runStages(stages: Step[][], start: Start, show: (text: str
         if (stage.length === 1) {
             const [step] = stage as [Step];
             heading(step.name);
-            if ((await start(step, false).ended) !== 0) throw new Failure(`${step.name} failed`);
+            const status = await start(step, false).ended;
+            if (status !== 0) throw new Failure(failedWith(step, status));
             continue;
         }
         const running = stage.map((step) => ({ step, ...start(step, true), status: undefined as number | undefined }));
@@ -85,9 +87,12 @@ export async function runStages(stages: Step[][], start: Start, show: (text: str
         if (failed === undefined) continue;
         for (const each of running) if (each !== failed && each.status !== 0) block(`${each.step.name}: stopped, because "${failed.step.name}" failed`, each.written(), folds);
         block(`${failed.step.name}: failed`, failed.written(), false);
-        throw new Failure(`${failed.step.name} failed`);
+        throw new Failure(failedWith(failed.step, failed.status!));
     }
 }
+
+/** What to say of a step that failed. 127 is how a shell says that it did not find a program: then, what to write. */
+const failedWith = (step: Step, status: number) => (status === 127 ? `${step.name} failed. ${NOT_FOUND_BY_A_SHELL}` : `${step.name} failed`);
 
 /**
  * Starts the commands of a step with one `mise run`, which decides how many of them run at once. A step that is
@@ -100,7 +105,7 @@ export function startWithMise(program = "mise", before: string[] = ["run"]): { s
         const folder = kept ? mkdtempSync(join(tmpdir(), "ci-")) : undefined;
         const file = folder === undefined ? undefined : join(folder, "written");
         const to = file === undefined ? ("inherit" as const) : openSync(file, "w");
-        const child = spawn(program, [...before, ...step.tasks.flatMap((name, index) => (index === 0 ? [name] : [":::", name]))], { stdio: ["ignore", to, to], detached: kept });
+        const child = spawn(program, [...before, ...step.tasks.flatMap((name, index) => (index === 0 ? [name] : [":::", name]))], { stdio: ["ignore", to, to], detached: kept, env: program === "mise" ? machineAlone() : closed() });
         if (typeof to === "number") closeSync(to);
         const stop = () => {
             try {

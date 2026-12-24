@@ -1,8 +1,8 @@
 // For the tests of the tools that the inherited commands bring (tool.ts): copies of the platform at two releases, and
 // a folder where mise finds each tool installed already. No test fetches anything.
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { runInTest } from "./run-in-test.ts";
 
 const platform = join(import.meta.dirname, "..");
@@ -85,4 +85,27 @@ export function alone(data: string, trusted: string): NodeJS.ProcessEnv {
  */
 export function storeOfThisComputer(): NodeJS.ProcessEnv {
     return { MISE_DATA_DIR: process.env.MISE_DATA_DIR ?? join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share"), "mise") };
+}
+
+/**
+ * For a test that pretends one program of a tool of the platform, such as the ssh that would reach a real server: the
+ * tools of this computer, each by a link, and in place of `tool` a `program` that is the shell lines of `body`. A
+ * command finds a program of the platform by asking mise (tool.ts), never on the PATH, so that is where it is pretended.
+ */
+export function storeWithPretended(tool: string, program: string, body: string): NodeJS.ProcessEnv {
+    const real = storeOfThisComputer().MISE_DATA_DIR!;
+    const data = realpathSync(mkdtempSync(join(tmpdir(), "mise-data-")));
+    mkdirSync(join(data, "installs"));
+    for (const each of readdirSync(join(real, "installs"))) symlinkSync(join(real, "installs", each), join(data, "installs", each));
+    const listed = runInTest("mise", ["--cd", platform, "ls", "--json", tool], { env: { ...process.env, MISE_DATA_DIR: data, MISE_TRUSTED_CONFIG_PATHS: platform } });
+    const [{ install_path: folder }] = JSON.parse(listed.stdout) as [{ install_path: string }];
+    // The folder of the tool is its own here, and not the link to the real one.
+    rmSync(join(data, "installs", relative(join(data, "installs"), folder).split(sep)[0]!), { recursive: true, force: true });
+    // Where mise looks for the programs of a tool: `.mise-bins` for one of conda-forge, `bin` for the others.
+    for (const bin of [".mise-bins", "bin"]) {
+        mkdirSync(join(folder, bin), { recursive: true });
+        writeFileSync(join(folder, bin, program), `#!/bin/sh\n${body}\n`);
+        chmodSync(join(folder, bin, program), 0o755);
+    }
+    return { MISE_DATA_DIR: data };
 }

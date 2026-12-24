@@ -207,7 +207,7 @@ organization, and keeps one slot from all the others.
 |---|---|---|
 | GARM and its provider | Renovate proposes the version in [`pins.yml`](pins.yml); a person changes the checksums beside it | A new release of this repository, then the dry run and the apply |
 | Incus, QEMU, ZFS, the kernel | Ubuntu | The updates of the machine, which are the admin's |
-| The runner agent and the packages of the image | Nobody: the newest, at every build | The timer `runner-node-image.timer` builds the image again every week |
+| The runner agent and the packages of the image | Nobody: the newest, at every build. Which packages: [`lib/of-the-machine.json`](../lib/of-the-machine.json), the one list of what a job may use of its machine | The timer `runner-node-image.timer` builds the image again every week |
 
 For a new version of GARM, read its release notes first, and copy its database: `sudo cp -a /etc/garm /etc/garm.before`.
 The checksums are in the `.sha256` file that each release publishes beside each archive. An apply with a version

@@ -1,0 +1,221 @@
+{
+  "what": "What a job or a command may use of the machine it runs on. Nothing else: every other program is a tool that a mise.lock names, of the platform or of the project. A command is started with a PATH that holds the programs below and the locked tools (lib/of-the-machine.ts), on a runner of GitHub, on the runner of an organization and on a computer, so a program that is on one machine and not on another is found on none. The image of a job on the runner of an organization installs these packages of Ubuntu and no other (runner-node/roles/runner_node/defaults/main.yml reads this file). To add a program: lock it as a tool if a tool brings it; write it here only when the machine must bring it, with the reason. A PATH does not hide a library: a program can still open one that is not listed here, where the machine has it.",
+  "packages": [
+    {
+      "package": "dash",
+      "programs": ["sh"],
+      "why": "mise starts every command of a mise.toml with `sh -c`, and npm starts every script of a package.json with it."
+    },
+    {
+      "package": "bash",
+      "programs": ["bash"],
+      "why": "The runner starts every `run:` step of a workflow or of an action with it."
+    },
+    {
+      "package": "coreutils",
+      "programs": ["[", "arch", "b2sum", "base32", "base64", "basename", "basenc", "cat", "chgrp", "chmod", "chown", "cksum", "comm", "cp", "csplit", "cut", "date", "dd", "df", "dir", "dircolors", "dirname", "du", "echo", "env", "expand", "expr", "factor", "false", "fmt", "fold", "groups", "head", "hostid", "id", "install", "join", "link", "ln", "logname", "ls", "md5sum", "mkdir", "mkfifo", "mknod", "mktemp", "mv", "nice", "nl", "nohup", "nproc", "numfmt", "od", "paste", "pathchk", "pr", "printenv", "printf", "ptx", "pwd", "readlink", "realpath", "rm", "rmdir", "seq", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "shred", "shuf", "sleep", "sort", "split", "stat", "stdbuf", "stty", "sum", "sync", "tac", "tail", "tee", "test", "timeout", "touch", "tr", "true", "truncate", "tsort", "tty", "uname", "unexpand", "uniq", "unlink", "users", "vdir", "wc", "who", "whoami", "yes"],
+      "why": "`env` starts every command file (`#!/usr/bin/env node`). The others are what a line of shell is made of: copy, move, list, count, checksum."
+    },
+    {
+      "package": "sed",
+      "programs": ["sed"],
+      "why": "In every Ubuntu, which cannot remove it. The shell scripts that come with git call it."
+    },
+    {
+      "package": "grep",
+      "programs": ["grep", "egrep", "fgrep"],
+      "why": "In every Ubuntu, which cannot remove it. The shell scripts that come with git call it."
+    },
+    {
+      "package": "findutils",
+      "programs": ["find", "xargs"],
+      "why": "In every Ubuntu, which cannot remove it. A line of shell that works on many files is made of them."
+    },
+    {
+      "package": "mawk",
+      "programs": ["awk", "mawk"],
+      "why": "In every Ubuntu. Lighthouse starts Chrome with chrome-launcher, which first looks for browsers with `grep … | awk` on a machine that has a folder of desktop entries, also when it is told which Chrome to use, and fails without awk."
+    },
+    {
+      "package": "git",
+      "programs": ["git", "git-receive-pack", "git-upload-archive", "git-upload-pack"],
+      "why": "The checkout of a job. The checks read the files and the history of the repository with it, mise fetches the commands of the platform with it, and Composer and Copybara fetch the code of others with it. It is trusted to name a commit by the hash of its files."
+    },
+    {
+      "package": "curl",
+      "programs": ["curl"],
+      "why": "The runner agent and the installers that mise runs for some tools download with it. No command of the platform starts it: the weakest reason of this list."
+    },
+    {
+      "package": "tar",
+      "programs": ["tar"],
+      "why": "`export-packages` unpacks what git exports with it, and the cache of the actions packs with it."
+    },
+    {
+      "package": "gzip",
+      "programs": ["gzip", "gunzip", "zcat"],
+      "why": "tar starts it for a `.tar.gz`."
+    },
+    {
+      "package": "xz-utils",
+      "programs": ["xz", "unxz", "xzcat"],
+      "why": "tar starts it for a `.tar.xz`."
+    },
+    {
+      "package": "zstd",
+      "programs": ["zstd", "unzstd", "zstdmt", "zstdcat"],
+      "why": "The cache of the actions compresses with it, through tar."
+    },
+    {
+      "package": "unzip",
+      "programs": ["unzip"],
+      "why": "Bazel and the installers that mise runs for some tools unpack a `.zip` with it."
+    },
+    {
+      "package": "ca-certificates",
+      "programs": [],
+      "why": "No program: the certificates that every download is checked against."
+    },
+    {
+      "package": "libc6",
+      "programs": [],
+      "why": "No program: the C library, which every locked tool that is not static opens (libc, libm, libdl, libpthread; libresolv for bazel-remote)."
+    },
+    {
+      "package": "libstdc++6",
+      "programs": [],
+      "why": "No program: `libstdc++.so.6`, which the locked Node opens."
+    },
+    {
+      "package": "libgcc-s1",
+      "programs": [],
+      "why": "No program: `libgcc_s.so.1`, which the locked Node, Python, uv, zizmor and Chrome for Testing open."
+    },
+    {
+      "package": "libasound2t64",
+      "programs": [],
+      "why": "No program: libasound.so.2, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libatk1.0-0t64",
+      "programs": [],
+      "why": "No program: libatk-1.0.so.0, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libatk-bridge2.0-0t64",
+      "programs": [],
+      "why": "No program: libatk-bridge-2.0.so.0, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libatspi2.0-0t64",
+      "programs": [],
+      "why": "No program: libatspi.so.0, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libcairo2",
+      "programs": [],
+      "why": "No program: libcairo.so.2, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libcups2t64",
+      "programs": [],
+      "why": "No program: libcups.so.2, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libdbus-1-3",
+      "programs": [],
+      "why": "No program: libdbus-1.so.3, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libexpat1",
+      "programs": [],
+      "why": "No program: libexpat.so.1, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libgbm1",
+      "programs": [],
+      "why": "No program: libgbm.so.1, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libglib2.0-0t64",
+      "programs": [],
+      "why": "No program: libglib-2.0.so.0, libgobject-2.0.so.0 and libgio-2.0.so.0, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libnspr4",
+      "programs": [],
+      "why": "No program: libnspr4.so, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libnss3",
+      "programs": [],
+      "why": "No program: libnss3.so, libnssutil3.so and libsmime3.so, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libpango-1.0-0",
+      "programs": [],
+      "why": "No program: libpango-1.0.so.0, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libudev1",
+      "programs": [],
+      "why": "No program: libudev.so.1, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libx11-6",
+      "programs": [],
+      "why": "No program: libX11.so.6, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libxcb1",
+      "programs": [],
+      "why": "No program: libxcb.so.1, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libxcomposite1",
+      "programs": [],
+      "why": "No program: libXcomposite.so.1, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libxdamage1",
+      "programs": [],
+      "why": "No program: libXdamage.so.1, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libxext6",
+      "programs": [],
+      "why": "No program: libXext.so.6, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libxfixes3",
+      "programs": [],
+      "why": "No program: libXfixes.so.3, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libxkbcommon0",
+      "programs": [],
+      "why": "No program: libxkbcommon.so.0, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "libxrandr2",
+      "programs": [],
+      "why": "No program: libXrandr.so.2, which the locked Chrome for Testing opens. `measure-pages` starts that Chrome."
+    },
+    {
+      "package": "fonts-liberation",
+      "programs": [],
+      "why": "No program: the fonts that the locked Chrome for Testing draws a page with when the page brings none. Without them a measure of `measure-pages` depends on the fonts of the machine."
+    },
+    {
+      "package": "python3",
+      "programs": [],
+      "why": "No program for a command: a project that needs Python locks it. The image has it for runner-canary.yml alone, whose steps start `python3` themselves, outside any command, to judge the machine without what the machine is judged for. It goes when those tests need it no more."
+    }
+  ],
+  "broughtByTheJob": [
+    {
+      "program": "mise",
+      "why": "It brings every locked tool and starts every command. A job installs it with .github/actions/mise, at the version written there; a person installs it once."
+    }
+  ]
+}

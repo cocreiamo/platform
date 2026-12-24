@@ -109,10 +109,30 @@ build of the status page. A job that holds any other credential stays on a runne
 for more than the cache, reads a stored secret, or has a token that writes. So does every job of a public
 repository. [`lifecycle/runner.test.ts`](lifecycle/runner.test.ts) reads the side of each job from the job itself.
 
-The machine of such a job must bring git, bash, curl, tar, gzip, xz and zstd, and no Docker is needed. Each job
-installs mise and its tools again, since the machine is new: correct, and slower than a machine that has them.
-What a project uses beyond that must be on the machine or among its tools in `mise.toml`: Chrome with its
-libraries for `measure-pages`, a C compiler for a build that needs one.
+The machine of such a job must bring what [`lib/of-the-machine.json`](lib/of-the-machine.json) lists, and nothing
+else is used of it: a shell, the core programs, git, the programs that unpack, and the libraries that the locked
+tools open. No Docker. A node of `runner-node/` builds its image from that file. Each job installs mise and its
+tools again, since the machine is new: correct, and slower than a machine that has them.
+
+## One environment
+
+A job on a runner of GitHub and a job on the runner of an organization find the same programs, and so does a
+command on a computer. A program is started with a `PATH` that holds two things: the tools that a `mise.lock`
+names, of the platform or of the project, and the programs of [`lib/of-the-machine.json`](lib/of-the-machine.json),
+each there with its reason. A runner of GitHub has `jq`, `gh`, `python3`, Docker and a browser; none is found
+unless a lock names it. So a command that leans on one fails on the first machine that runs it, and says what to
+write, instead of months later on a smaller machine.
+
+- In a job, [`.github/actions/mise`](.github/actions/mise/action.yml) closes the `PATH` of every step after it.
+- On a computer, `mise run ci` and `mise run check` start every command that way, and so does every program that
+  a command of the platform starts ([`lib/run.ts`](lib/run.ts)).
+- A command that fails for it says which program, and the line to write: lock it as a tool in `[tools]` of
+  `mise.toml` and run `mise lock`. Only what no tool can bring is asked of the machine, in that file, with a
+  reason: it then goes into the image of the runner.
+
+What it does not close: a program named by its whole path (`/usr/bin/jq`) still starts, and a locked tool still
+opens a library that the machine happens to have. The image of `runner-node/` has only the listed packages, and
+the libraries that the runner agent of GitHub installs for itself; a runner of GitHub has many more.
 
 To turn it off, take the variable away: the next job runs at GitHub. While the variable names a label that no
 runner has, the jobs of private repositories wait for one and do not start.

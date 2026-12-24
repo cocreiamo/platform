@@ -99,9 +99,11 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
     of the commands); a name that only the run knows (`npx $TOOL`, `image: ${{ … }}`); a program named by its path
     (`/usr/bin/rsync`); `docker run` and `docker pull`; other installers (`go install`, `cargo install`, `gem install`,
     `brew`); and the programs that packages start while `npm ci` installs them, which `--ignore-scripts` stops and
-    some builds need. Of the programs of the machine it knows `php`, `rsync` and `composer`, and no other: `git`,
-    which fetches the packages of Composer and is trusted to check and to export them, `tar`, which unpacks what git
-    exports, `ssh`, `curl`, `unzip`, the shell and whatever else a command starts are those of the machine. It does
+    some builds need. Of the programs of the machine it knows `php`, `rsync` and `composer`, and no other. What
+    stops the others is not this check: a command is started with a `PATH` that holds the locked tools and the few
+    programs of [`lib/of-the-machine.json`](../lib/of-the-machine.json), such as `git`, which fetches the packages of
+    Composer and is trusted to check and to export them, and `tar`, which unpacks what git exports (README of the
+    platform, "One environment"). It does
     not see a library of the machine that a locked tool opens while it runs, as reuse did with libmagic. It does
     not see what Composer runs while it installs
     (the plugins and the scripts of a `composer.json`). A build of conda-forge comes with a checksum and no proof of
@@ -165,8 +167,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   own tools, and a release that changes a tool here changes one line of a project: the commit it follows. A tool made
   of packages, from npm or from PyPI, is locked whole: `mise.lock` holds the digest of a file in `.mise/locks/` that
   names every package with its hash, and neither mise nor uv installs a file whose hash is another.
-  The commands that publish and back up a WordPress site copy with the rsync of this repository, `conda:rsync`. They
-  reach the hosting with the `ssh` of the runner, and what they start there (`php -l`, `wp`, `mysqldump`) is of the
+  The commands that publish and back up a WordPress site copy with the rsync of this repository, `conda:rsync`, and
+  reach the hosting with its ssh, `conda:openssh`. What they start there (`php -l`, `wp`, `mysqldump`) is of the
   hosting: no lock here names those.
 - **A repository that offers commands to others** does it as this one does: another repository includes its folder
   of commands at a commit, with the release after it, below the include of the platform:
@@ -211,7 +213,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   (none, no job), leaving out what `.copied` lists. Its alerts are in the Security tab, and its check on the pull request.
 - **Releases** are made by pushing a `v1.2.3` tag: the GitHub release holds the source and its SBOM, and in a public project a signed build provenance.
 - **Pages** are measured with Lighthouse in every pull request when a project has a `lighthouserc.json` with its limits,
-  at the root or in its folder: the pages are those of `_site` beside it.
+  at the root or in its folder: the pages are those of `_site` beside it. The browser is a tool of the platform too,
+  Chrome for Testing at one version, and never the browser of the machine.
 - **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
   to add an exception. Each update asks the merge queue for itself, with the comment `/trunk merge` on its pull
   request, as a person would: a repository needs no label and no setting for it. The queue verifies the update and

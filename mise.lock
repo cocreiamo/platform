@@ -10,6 +10,30 @@ checksum = "sha256:1dd3fffd892081df9726d7eb7e0dea6198962ba775bd88842135a4ddb4deb
 url = "https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda"
 checksum = "sha256:8c104262bf331b14478e36c6cedd63b558d4b7ff96f218742a91878353edeed1"
 
+[conda-packages.linux-x64."keyutils-1.6.3-hebe6cf0_2@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/keyutils-1.6.3-hebe6cf0_2.conda"
+checksum = "sha256:924dd82710e33c07decb8e767a6ff6c2aaad812c350c8b933def7d90dc5d3e36"
+
+[conda-packages.linux-x64."krb5-1.22.5-h60a1d8a_1@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/krb5-1.22.5-h60a1d8a_1.conda"
+checksum = "sha256:88d3bdc12db7b95dfd5eff2cbe100b46e570633c222b6223e377320c62422a6d"
+
+[conda-packages.linux-x64."libcap-2.78-h084b8d7_1@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/libcap-2.78-h084b8d7_1.conda"
+checksum = "sha256:8cb25174d6b6fac95d31e86cfe41faffc8ee9dacbf2bfd22e6c23377e8f338c1"
+
+[conda-packages.linux-x64."libcbor-0.15.2-hebe6cf0_0@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/libcbor-0.15.2-hebe6cf0_0.conda"
+checksum = "sha256:cbbe24e4620ddae834b17448ece8b30923aba332ce002232b947837776a93beb"
+
+[conda-packages.linux-x64."libedit-3.1.20260512-pl5321h373387f_0@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/libedit-3.1.20260512-pl5321h373387f_0.conda"
+checksum = "sha256:45301f14f4eb66da57cfaf2d265f3eeee73f8b07e99614ee3afc5b26eea91126"
+
+[conda-packages.linux-x64."libfido2-1.17.0-h7f58387_2@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/libfido2-1.17.0-h7f58387_2.conda"
+checksum = "sha256:312c1ffaa295c129d953c5ac25c117542360c7b6f8ce4f90ae4e9f0837289973"
+
 [conda-packages.linux-x64."libgcc-16.2.0-ha9f2e26_10@5ccb58a007fe5626d5765256a0c18b6f"]
 url = "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_10.conda"
 checksum = "sha256:33ebbb8512f7df4586553b20f8b3639cb7c317eff04f77157a24d5c5d9b7f108"
@@ -30,9 +54,17 @@ checksum = "sha256:b6996e76043e3d29bdd5cc5f73261d77c429bbf4d8675ac386aa758c6327f
 url = "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_10.conda"
 checksum = "sha256:e1f2d7ab4cbb175629a609b0386d20db4ef0b7da3dcf2775c130fd0a994ddb44"
 
+[conda-packages.linux-x64."libudev1-263-h26e0ef7_0@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/libudev1-263-h26e0ef7_0.conda"
+checksum = "sha256:27bf2f36a8a2cd59ca7ef82f1dd20af68d8bf8beb7409ffc6fb84c61f9d8e00d"
+
 [conda-packages.linux-x64."libunistring-1.5-hcfc3c73_1@5ccb58a007fe5626d5765256a0c18b6f"]
 url = "https://conda.anaconda.org/conda-forge/linux-64/libunistring-1.5-hcfc3c73_1.conda"
 checksum = "sha256:5642bc89c7618854f04e0f3a769f8ea4fec59d104b65495935c0c2a13fda6403"
+
+[conda-packages.linux-x64."libxcrypt-4.5.2-hebe6cf0_0@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/libxcrypt-4.5.2-hebe6cf0_0.conda"
+checksum = "sha256:2f4cd67c89df1bb793a8c93a295426bffd105fe1381332dbf125b90a6ac2e107"
 
 [conda-packages.linux-x64."libzlib-1.3.2-hc0fcb76_4@5ccb58a007fe5626d5765256a0c18b6f"]
 url = "https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.3.2-hc0fcb76_4.conda"
@@ -41,6 +73,10 @@ checksum = "sha256:0b0ff174da9faea7d76cbb844cc6bc566a1bb2ab7a03d1d4d2959ea984d24
 [conda-packages.linux-x64."lz4-c-1.11.1-hee9eb32_0@5ccb58a007fe5626d5765256a0c18b6f"]
 url = "https://conda.anaconda.org/conda-forge/linux-64/lz4-c-1.11.1-hee9eb32_0.conda"
 checksum = "sha256:e66dc54f3f3547f1988dc3ef606f2790d7fde24037ffd0a19b4f58e2895f4183"
+
+[conda-packages.linux-x64."ncurses-6.6-hdb14827_1@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/ncurses-6.6-hdb14827_1.conda"
+checksum = "sha256:5d46557214ed184381dafe835b7c94a474a1c3b307a08a250b1ea4779b44ffb3"
 
 [conda-packages.linux-x64."openssl-3.6.5-h781a0a9_0@5ccb58a007fe5626d5765256a0c18b6f"]
 url = "https://conda.anaconda.org/conda-forge/linux-64/openssl-3.6.5-h781a0a9_0.conda"
@@ -102,6 +138,36 @@ checksum_source = "mise-versions"
 url = "https://github.com/crate-ci/committed/releases/download/v1.1.12/committed-v1.1.12-x86_64-unknown-linux-musl.tar.gz"
 url_api = "https://api.github.com/repos/crate-ci/committed/releases/assets/711174652"
 
+[[tools."conda:openssh"]]
+version = "10.6p2"
+backend = "conda:openssh"
+specifiers = ["10.6p2"]
+
+[tools."conda:openssh".options]
+channel = "conda-forge"
+
+[tools."conda:openssh"."platforms.linux-x64"]
+checksum = "sha256:7ca0598e72b90375d730c624a58f051ca127ea5bd577c8620c0b6878e71358dc"
+url = "https://conda.anaconda.org/conda-forge/linux-64/openssh-10.6p2-h2a9badf_0.conda"
+conda_deps = [
+    "libedit-3.1.20260512-pl5321h373387f_0@5ccb58a007fe5626d5765256a0c18b6f",
+    "libxcrypt-4.5.2-hebe6cf0_0@5ccb58a007fe5626d5765256a0c18b6f",
+    "libfido2-1.17.0-h7f58387_2@5ccb58a007fe5626d5765256a0c18b6f",
+    "libcbor-0.15.2-hebe6cf0_0@5ccb58a007fe5626d5765256a0c18b6f",
+    "libzlib-1.3.2-hc0fcb76_4@5ccb58a007fe5626d5765256a0c18b6f",
+    "openssl-3.6.5-h781a0a9_0@5ccb58a007fe5626d5765256a0c18b6f",
+    "libgcc-16.2.0-ha9f2e26_10@5ccb58a007fe5626d5765256a0c18b6f",
+    "krb5-1.22.5-h60a1d8a_1@5ccb58a007fe5626d5765256a0c18b6f",
+    "libstdcxx-16.2.0-h934c35e_10@5ccb58a007fe5626d5765256a0c18b6f",
+    "_openmp_mutex-4.5-20_gnu@5ccb58a007fe5626d5765256a0c18b6f",
+    "libgomp-16.2.0-he0feb66_10@5ccb58a007fe5626d5765256a0c18b6f",
+    "keyutils-1.6.3-hebe6cf0_2@5ccb58a007fe5626d5765256a0c18b6f",
+    "ca-certificates-2026.11.20-hbd8a1cb_0@18d15a582b33db35de5b9b2165de46b2",
+    "libudev1-263-h26e0ef7_0@5ccb58a007fe5626d5765256a0c18b6f",
+    "ncurses-6.6-hdb14827_1@5ccb58a007fe5626d5765256a0c18b6f",
+    "libcap-2.78-h084b8d7_1@5ccb58a007fe5626d5765256a0c18b6f",
+]
+
 [[tools."conda:rsync"]]
 version = "3.5.2"
 backend = "conda:rsync"
@@ -130,6 +196,17 @@ conda_deps = [
     "ca-certificates-2026.11.20-hbd8a1cb_0@18d15a582b33db35de5b9b2165de46b2",
 ]
 
+[[tools.gh]]
+version = "2.108.0"
+backend = "aqua:cli/cli"
+specifiers = ["2.108.0"]
+
+[tools.gh."platforms.linux-x64"]
+checksum = "sha256:09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e"
+url = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/cli/cli/releases/assets/892606262"
+provenance = "github-attestations"
+
 [[tools."github:buchgr/bazel-remote"]]
 version = "2.6.4"
 backend = "github:buchgr/bazel-remote"
@@ -151,6 +228,15 @@ checksum = "sha256:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f247
 checksum_source = "mise-versions"
 url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
 url_api = "https://api.github.com/repos/gitleaks/gitleaks/releases/assets/378332058"
+
+[[tools."http:chrome-for-testing"]]
+version = "159.0.8154.112"
+backend = "http:chrome-for-testing"
+specifiers = ["159.0.8154.112"]
+
+[tools."http:chrome-for-testing"."platforms.linux-x64"]
+checksum = "sha256:6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb"
+url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-linux64.zip"
 
 [[tools.java]]
 version = "temurin-25.0.5+8.0.LTS"

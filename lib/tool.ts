@@ -5,6 +5,7 @@
 // project: the mise.lock of a project holds only its own tools, and a release of the platform never writes it.
 import { spawnSync } from "node:child_process";
 import { delimiter, join } from "node:path";
+import { machineAlone } from "./of-the-machine.ts";
 import { Failure } from "./task.ts";
 
 /** The platform that this file is part of: the repository itself, or the copy that mise fetched for a project. */
@@ -13,7 +14,8 @@ const platform = join(import.meta.dirname, "..");
 /** Runs mise in a folder that mise fetched, whose mise.toml no person was asked to trust. */
 function mise(folder: string, args: string[], env: NodeJS.ProcessEnv = {}): { status: number; output: string; errors: string } {
     const trusted = [process.env.MISE_TRUSTED_CONFIG_PATHS, folder].filter(Boolean).join(delimiter);
-    const result = spawnSync("mise", ["--cd", folder, ...args], { encoding: "utf8", env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: trusted, ...env } });
+    // mise finds its own tools, and what it starts to install one finds the programs of the machine and no other.
+    const result = spawnSync("mise", ["--cd", folder, ...args], { encoding: "utf8", env: machineAlone({ ...process.env, MISE_TRUSTED_CONFIG_PATHS: trusted, ...env }) });
     if (result.error) throw new Failure(`mise did not start: ${result.error.message}`);
     return { status: result.status ?? 1, output: result.stdout.trim(), errors: result.stderr.trim() };
 }

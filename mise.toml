@@ -21,8 +21,9 @@ bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"
 rclone = "1.76.1"
-# The copies to and from the hosting of a website.
+# The copies to and from the hosting of a website, and the ssh that reaches it.
 "conda:rsync" = "3.5.2"
+"conda:openssh" = "10.6p2"
 trivy = "0.77.0"
 # The tools of the commands that every project inherits. A project does not name them: lib/tool.ts finds each one
 # here, in the copy of this repository that mise fetched with the commands, and installs it from mise.lock beside this file.
@@ -30,11 +31,16 @@ actionlint = "1.7.12"
 "aqua:cloudflare/cloudflared" = "2026.12.2"
 committed = "1.1.12"
 gitleaks = "8.30.1"
+# The releases of a project and the number of a repository are asked of GitHub with it.
+gh = "2.108.0"
 # Copybara runs on it.
 java = "temurin-25.0.5+8.0.LTS"
 # 0.16 and later need a chromium-bidi published without proof of origin, which mise refuses (2026-12-15):
 # dependency-updates.json keeps Renovate below it.
 "npm:@lhci/cli" = "0.15.1"
+# The Chrome that Lighthouse measures the pages with: Chrome for Testing, the build that its authors publish for
+# this, one version at one address. The libraries that it opens are of the machine: lib/of-the-machine.json.
+"http:chrome-for-testing" = { version = "159.0.8154.112", url = "https://storage.googleapis.com/chrome-for-testing-public/{{ version }}/linux64/chrome-linux64.zip" }
 zizmor = "1.33.1"
 # reuse, which check:licences runs. mise locks it with the hash of every package it is made of, in
 # .mise/locks/pipx-reuse: it asks uv for them, and uv builds its environment on this Python.

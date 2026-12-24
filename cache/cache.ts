@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { bazelProxy, bazelSettings, cacheSettings } from "./build-cache.ts";
 import { hand, required } from "../lib/inputs.ts";
+import { closed } from "../lib/of-the-machine.ts";
 import { Failure, task } from "../lib/task.ts";
 
 await task(async () => {
@@ -20,7 +21,7 @@ await task(async () => {
     const proxy = bazelProxy(settings, join(folder, "cache"));
     const log = openSync(join(folder, "log"), "a");
     // It outlives this step, and ends with the machine.
-    const child = spawn("bazel-remote", proxy.args, { env: { PATH: process.env.PATH, ...proxy.env }, detached: true, stdio: ["ignore", log, log] });
+    const child = spawn("bazel-remote", proxy.args, { env: { PATH: closed().PATH, ...proxy.env }, detached: true, stdio: ["ignore", log, log] });
     child.on("error", () => {});
     child.unref();
     for (let attempt = 0; attempt < 50; attempt++) {

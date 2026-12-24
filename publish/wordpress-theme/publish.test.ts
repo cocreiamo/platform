@@ -5,8 +5,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { storeOfThisComputer } from "../../lib/fake-platform.ts";
+import { storeWithPretended } from "../../lib/fake-platform.ts";
 import { runInTestBeside } from "../../lib/run-in-test.ts";
+import { tool } from "../../lib/tool.ts";
 
 const write = (path: string, text: string) => {
     mkdirSync(dirname(path), { recursive: true });
@@ -34,8 +35,9 @@ async function pretendSite(t: TestContext) {
         write(join(root, "programs", name), `#!/bin/sh\n${body}\n`);
         chmodSync(join(root, "programs", name), 0o755);
     };
-    // ssh -F <settings> wordpress <command>
-    program("ssh", `cd "${root}/home"; shift 3; exec sh -c "$*"`);
+    // ssh -F <settings> wordpress <command>. The server is another machine, with programs of its own: those below,
+    // an rsync, and what every machine has.
+    const store = storeWithPretended("conda:openssh", "ssh", `PATH="${root}/programs:${dirname(tool("rsync", "conda:rsync"))}:/usr/bin:/bin"; cd "${root}/home"; shift 3; exec sh -c "$*"`);
     program("wp", `case "$*" in *"option get home"*) echo http://127.0.0.1:${(server.address() as AddressInfo).port};; *) exit 1;; esac`);
     program("php", `! grep -q "not PHP" "$2" || { echo "Parse error in $2"; exit 255; }`);
     write(join(online, "theme/style.css"), "old");
@@ -50,8 +52,8 @@ async function pretendSite(t: TestContext) {
         build: (file: string, text: string) => write(join(root, "built", file), text),
         publish: (preview = false) => runInTestBeside(process.execPath, [join(import.meta.dirname, "publish.ts")], {
             env: {
-                ...storeOfThisComputer(),
-                PATH: `${join(root, "programs")}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: join(root, "job"), PATIENCE: "10", PREVIEW: String(preview),
+                ...store,
+                PATH: `${join(root, "machine")}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: join(root, "job"), PATIENCE: "10", PREVIEW: String(preview),
                 GITHUB_REPOSITORY: "example/site", WEBSITE_ADDRESS: `ssh://site@example.com${root}/home/public%20html`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
                 WEBSITE_HOSTING_SSH_KEY: "the-private-key", THEME_FILES: join(root, "built"), COMMIT: "1111111111111111111111111111111111111111",
             },
@@ -75,8 +77,8 @@ test("publishes the theme and keeps the previous one", async (t) => {
 test("copies with the rsync of the platform, not with the one that the machine has", async (t) => {
     const { root, style, publish } = await pretendSite(t);
     // The first rsync that PATH finds, as the one of a runner is.
-    write(join(root, "programs/rsync"), "#!/bin/sh\necho the rsync of the machine\nexit 1\n");
-    chmodSync(join(root, "programs/rsync"), 0o755);
+    write(join(root, "machine/rsync"), "#!/bin/sh\necho the rsync of the machine\nexit 1\n");
+    chmodSync(join(root, "machine/rsync"), 0o755);
     const { status, output } = await publish();
     assert.equal(status, 0, output);
     assert.doesNotMatch(output, /the rsync of the machine/);

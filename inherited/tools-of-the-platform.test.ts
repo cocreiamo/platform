@@ -15,7 +15,8 @@ const data = installed({ actionlint: [actionlint, "0.0.1"], gitleaks: [gitleaks]
 /** A repository that follows the platform in this folder, with Node as its only tool, locked. */
 function repository(platform: string) {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "repository-")));
-    const git = (...args: string[]) => runInTest("git", ["-c", "user.name=Somebody", "-c", "user.email=somebody@example.com", ...args], { cwd: folder });
+    // Without the signature of the person: its program is not one that a command finds.
+    const git = (...args: string[]) => runInTest("git", ["-c", "user.name=Somebody", "-c", "user.email=somebody@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: folder });
     let followed = platform;
     const follow = (release: string) => {
         followed = release;

@@ -28,7 +28,7 @@ runs:
       env:
         PLATFORM: ${{ github.action_path }}/..
         MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
-      run: mise install --cd "$PLATFORM" node trivy
+      run: mise install --cd "$PLATFORM" node trivy gh
     - id: release
       shell: bash
       env:

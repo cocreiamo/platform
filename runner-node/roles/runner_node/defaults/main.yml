@@ -35,18 +35,10 @@ runner_node_profile: job
 runner_node_image: job
 
 # The image of a job: this base, these packages, and the runner agent of GitHub. Built on the node, every week.
+# The packages are not written here: they are those of lib/of-the-machine.json, the one list of what a job may use
+# of its machine, which the commands read too. lifecycle/one-environment.test.ts holds this line as it is.
 runner_node_image_base: images:ubuntu/24.04/cloud
-runner_node_image_packages:
-  - bash
-  - ca-certificates
-  - curl
-  - git
-  - gzip
-  - python3
-  - tar
-  - unzip
-  - xz-utils
-  - zstd
+runner_node_image_packages: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../lib/of-the-machine.json') | from_json).packages | map(attribute='package') | list }}"
 # The acceptance test fails when the image is older than this: the weekly build has then failed twice.
 runner_node_image_max_age_days: 14
 

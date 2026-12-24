@@ -23,7 +23,7 @@ export const mentionsStored = (thing: unknown) => /\bsecrets\.\w|\bgithub\.token
 export const readsIdentity = (step: Step) => /\bgetIDToken\b|\bACTIONS_ID_TOKEN_REQUEST_(?:TOKEN|URL)\b/.test(JSON.stringify(step));
 
 /** The steps of an action of this repository, which a workflow names `$/<folder>`; nothing for an action of others. */
-function ownSteps(uses: string | undefined): Step[] | undefined {
+export function ownSteps(uses: string | undefined): Step[] | undefined {
     if (!uses?.startsWith("$/")) return undefined;
     const path = join(root, uses.slice(2), "action.yml");
     assert.ok(existsSync(path), `${uses} names no action of this repository: ${path} is not there`);

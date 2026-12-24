@@ -6,6 +6,7 @@ import { messageObject, provenanceLine, releaseFiles } from "./release.ts";
 import { required } from "../lib/inputs.ts";
 import { run } from "../lib/run.ts";
 import { Failure, task } from "../lib/task.ts";
+import { tool } from "../lib/tool.ts";
 
 await task(() => {
     const given = required(["REPOSITORY", "TAG", "OUT"]);
@@ -25,9 +26,10 @@ await task(() => {
     }
     const prerelease = tag.includes("-") ? ["--prerelease"] : [];
     // The message of the tag, when it has one, opens the notes: what a person wrote comes before the list that GitHub makes.
-    const api = (path: string) => JSON.parse(run("gh", ["api", `repos/${given.REPOSITORY}/${path}`], { capture: true }).output);
+    const gh = tool("gh");
+    const api = (path: string) => JSON.parse(run(gh, ["api", `repos/${given.REPOSITORY}/${path}`], { capture: true }).output);
     const object = messageObject(api(`git/ref/tags/${tag}`));
     const notes = join(given.OUT, "..", "release-notes.md");
     if (object !== undefined) writeFileSync(notes, String(api(`git/tags/${object}`).message));
-    run("gh", ["release", "create", tag, "--repo", given.REPOSITORY, "--verify-tag", ...(object === undefined ? [] : ["--notes-file", notes]), "--generate-notes", "--title", tag, ...prerelease, ...Object.values(files).map((file) => join(given.OUT, file))]);
+    run(gh, ["release", "create", tag, "--repo", given.REPOSITORY, "--verify-tag", ...(object === undefined ? [] : ["--notes-file", notes]), "--generate-notes", "--title", tag, ...prerelease, ...Object.values(files).map((file) => join(given.OUT, file))]);
 });

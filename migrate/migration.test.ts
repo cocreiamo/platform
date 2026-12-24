@@ -55,7 +55,7 @@ const SAME_EVERYWHERE = { "SECURITY.md": "The security policy of this release.\n
 function platformAt(version: string, { command = false } = {}): { folder: string; commit: string } {
     const folder = temporary("platform");
     write(folder, SAME_EVERYWHERE);
-    if (command) for (const each of ["migrate/migrate.ts", "migrate/migration.ts", "lib/lock-platforms.ts", "lib/run.ts", "lib/task.ts"]) cpSync(join(import.meta.dirname, "..", each), join(folder, each), { recursive: true });
+    if (command) for (const each of ["migrate/migrate.ts", "migrate/migration.ts", "lib/lock-platforms.ts", "lib/run.ts", "lib/of-the-machine.ts", "lib/of-the-machine.json", "lib/task.ts"]) cpSync(join(import.meta.dirname, "..", each), join(folder, each), { recursive: true });
     git(folder, "init", "--quiet");
     committed(folder, "a release");
     git(folder, "tag", version);
@@ -147,6 +147,12 @@ for (const name of ["v6", "v7"]) {
         assert.deepEqual(files, { ...afterEvery(name), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n` });
     });
 }
+
+test("a repository on v8, which this command moved before, only gets the two pins of the release", () => {
+    const { printed, files } = moved("v8");
+    assert.deepEqual(printed, [NOW]);
+    assert.deepEqual(files, { ...afterEvery("v8"), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n` });
+});
 
 test("each breaking release that the migration names has the repository of the release before, which the tests here move", () => {
     // release/breaking.ts asks the same of a tag, when it is too late to add one. Every test below that reads

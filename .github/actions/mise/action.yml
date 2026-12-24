@@ -1,7 +1,8 @@
 name: Install mise
 description: >-
   Installs mise and the tools of the folder the job is in. The version of mise is written here and nowhere else:
-  every workflow of the platform installs it through this action.
+  every workflow of the platform installs it through this action. Then it closes the PATH of the job: every later
+  step finds the tools that a lock names, and of the machine only the programs that lib/of-the-machine.json lists.
 inputs:
   install:
     description: Install the tools that mise.toml names
@@ -21,3 +22,15 @@ runs:
         install: ${{ inputs.install }}
         install_args: ${{ inputs.install_args }}
         cache: ${{ inputs.cache }}
+    # The same programs on a runner of GitHub and on the runner of an organization: lib/close-the-path.ts. It runs on
+    # the Node of the platform, from its lock.
+    - shell: bash
+      env:
+        PLATFORM: ${{ github.action_path }}/../../..
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/../../..
+      run: mise install --cd "$PLATFORM" node
+    - shell: bash
+      env:
+        PLATFORM: ${{ github.action_path }}/../../..
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/../../..
+      run: mise exec --cd "$PLATFORM" node -- node "$PLATFORM/lib/close-the-path.ts"
