@@ -102,6 +102,7 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
     some builds need. Of the programs of the machine it knows `php`, `rsync` and `composer`, and no other: `git`,
     which fetches the packages of Composer and is trusted to check and to export them, `tar`, which unpacks what git
     exports, `ssh`, `curl`, `unzip`, the shell and whatever else a command starts are those of the machine. It does
+    not see a library of the machine that a locked tool opens while it runs, as reuse did with libmagic. It does
     not see what Composer runs while it installs
     (the plugins and the scripts of a `composer.json`). A build of conda-forge comes with a checksum and no proof of
     who built it. It stops a mistake, not somebody who wants to go round it. A line that it refuses wrongly is
@@ -154,7 +155,9 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   ["linux-x64"]`, and `check:shape` fails when it says anything else. To add a platform, add it to that file and
   release: the migration writes the line in each repository and locks again.
 - **Licences**: `check:licences` runs [`reuse lint`](https://reuse.software): every file has a licence, by a comment
-  in it or by `REUSE.toml`. reuse is a tool of the platform, so a project names neither it nor Python.
+  in it or by `REUSE.toml`. reuse is a tool of the platform, so a project names neither it nor Python. It reads the
+  encoding of a file with charset-normalizer, which is locked with it, and not with libmagic, a library of the
+  machine that a small runner has not: the check gives the same answer on every machine.
 - **The tools of the commands**, such as actionlint, gitleaks, reuse and Lighthouse CI, are not tools of the project. They
   are named in the [`mise.toml`](../mise.toml) of this repository and locked in its `mise.lock`. mise fetches the whole
   repository with the commands, at the release that the project follows, and a command installs what it needs from
