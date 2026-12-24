@@ -14,7 +14,7 @@ our own projects: nothing here is promised to others.
 | wants every pull request verified, and what is on `main` put online | [`lifecycle.yml`](.github/workflows/lifecycle.yml), the one workflow it calls |
 | must keep the shape that `cocreiamo/template` gave it, with no workflow or command that is only its own way, and no install without a lock | `check:shape`, which `mise run check` runs: the rules are in [`inherited/shape.ts`](inherited/shape.ts) and [`inherited/hermetic.ts`](inherited/hermetic.ts) |
 | wants every file to have a licence | nothing more: `check:licences` is inherited, with its `reuse` |
-| is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml` |
+| is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml`. A site is then asked which commit it serves |
 | needs a domain and its DNS records | `domain:` in its `resources.yaml` |
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
 | serves its Tag Manager from its own domain | `tag-manager: {}` in its `resources.yaml` |
@@ -51,6 +51,7 @@ Each folder is named after what it does for a project, and holds its command, it
 | `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
 | `services/status/upstream/` | [UptimeFlare](https://github.com/lyc8503/UptimeFlare) as its authors wrote it, copied whole at the commit that [`copy.bara.sky`](copy.bara.sky) pins. Never edited here: what we need different goes in `services/status/uptime.config.ts`, or to them as a pull request |
 | `inherited/` | What every repository inherits |
+| `migrate/` | Moves a repository to a breaking release: the one command that a repository runs from a checkout, not from what it inherits |
 | `lib/` | What two folders share |
 
 [`inherited/README.md`](inherited/README.md) explains the commands and what comes with them. Each workflow in
@@ -69,9 +70,32 @@ other tool they need, from the `mise.lock` of this repository at that commit.
 
 The weekly update of the dependencies proposes the next release.
 
+## Moving a repository to a breaking release
+
+A breaking release carries its migration, as a command: [`migrate/`](migrate/migrate.ts). A repository cannot inherit
+it, because what it inherits is of the release it follows now. So fetch the release, and run the file in the folder of
+the repository, with a Node that mise brings without reading the `mise.toml` there, which a fresh clone does not trust yet:
+
+    git clone --depth 1 --branch <version> https://github.com/cocreiamo/platform.git <folder>
+    mise --no-config exec node@24 -- node <folder>/migrate/migrate.ts
+
+It moves the two pins to that release, takes away what the release made inherited, copies the files that are the same
+everywhere, and makes `mise.lock` again. It prints what it took away, what it kept and why, and what is left for a
+person. It does not commit: read `git diff`, commit, and run `mise run ci`. It can be run again, and it moves a
+repository from any release that is still supported, which is 30 days.
+
+The notes of a breaking release say what breaks. For the move they give these two lines with their version, and list
+only what the command leaves to a person.
+
 ## Going back after a wrong publish
 
 A site or a service published here is a Cloudflare Worker, and each publish is a version of it named after the commit.
+
+A site says which commit it serves: the publish writes it in `/.well-known/version`, and then asks the domain of
+`resources.yaml` for that file until the answer is the commit it published (`curl https://<domain>/.well-known/version`
+asks the same). When the job fails with "does not serve it", the publish happened and the address shows another
+version: the domain points to another Worker, a cache stands in front of it, or the site does not answer at
+`https://<domain>`. Nothing was taken back. Correct what is wrong and publish again (`do: publish`), or go back:
 
 - **Revert the commit** on `main` of the project: the next publish replaces the wrong version. The slower way, and
   the one that leaves `main` true.
