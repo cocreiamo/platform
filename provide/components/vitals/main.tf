@@ -9,9 +9,18 @@ terraform {
   }
 }
 
-variable "owner" {
+variable "repository" {
   type        = string
-  description = "The repository that asks, written on the record."
+  description = "The number of the repository that asks, written on the record. Its name is not known here: a repository can be renamed, and keeps its number."
+  validation {
+    condition     = can(regex("^[0-9]+$", var.repository))
+    error_message = "The repository is named by its number, which GitHub never changes."
+  }
+}
+
+variable "held" {
+  type        = set(string)
+  description = "The ids of what the state of this repository holds for this component, read before the plan. A record among them is of this repository, whatever its comment says."
 }
 
 variable "name" {
@@ -25,7 +34,7 @@ variable "enabled" {
 
 locals {
   host   = "vitals.${var.name}"
-  mark   = "Managed by ${var.owner}"
+  mark   = "Managed by repository ${var.repository}"
   wanted = var.enabled ? { (local.host) = true } : {}
 }
 
@@ -59,7 +68,7 @@ resource "cloudflare_dns_record" "this" {
       error_message = "The domain ${var.name} is not yours, or is not in Cloudflare yet."
     }
     precondition {
-      condition     = alltrue([for found in module.online.records : found.comment == local.mark if found.name == each.key])
+      condition     = alltrue([for found in module.online.records : contains(var.held, found.id) if found.name == each.key])
       error_message = "${each.key} is already used for something else."
     }
   }

@@ -2,6 +2,8 @@
 // <repository id>/<component>.tfstate, in the bucket resources-state. When a component gets another name here, the
 // state of each repository must follow it, or the next plan would make everything again. provide.yml does it when a
 // person asks the repository to `move-state`, with the credential of the job; state-bucket.ts reaches the bucket.
+//
+// The state also says whose a record is: provide.ts reads what it holds before each plan, with `heldIn`.
 import { Failure } from "../lib/task.ts";
 
 export const BUCKET = "resources-state";
@@ -46,4 +48,41 @@ export function moveState(storage: Storage, repositoryId: string, from: string, 
     if (!same(storage.read(old), state)) throw new Failure(`${old} changed while it was copied: it is still there. Delete ${renamed} and start again`);
     storage.remove(old);
     return `Moved ${old} to ${renamed} in ${BUCKET}: ${state.length} bytes, read back and compared before the old one was deleted`;
+}
+
+interface Shown {
+    format_version?: unknown;
+    values?: { root_module?: Module };
+}
+interface Module {
+    resources?: { mode?: unknown; values?: { id?: unknown } }[];
+    child_modules?: Module[];
+}
+
+/**
+ * The ids of what a state holds, from what `atmos terraform show -json` writes for it. A component is told them before
+ * it plans: what the state of a repository holds is of that repository, whatever is written on it online. A state that
+ * is not there yet holds nothing; an answer that is not the one of `tofu show -json` throws, and is never read as
+ * "nothing".
+ */
+export function heldIn(shown: string): string[] {
+    let answer: Shown;
+    try {
+        // In a job of GitHub, Atmos puts `::group::` and `::endgroup::` around what tofu writes: those lines are for GitHub.
+        answer = JSON.parse(shown.split("\n").filter((line) => !line.startsWith("::")).join("\n")) as Shown;
+    } catch {
+        throw new Failure("`tofu show -json` did not answer with JSON: what the state holds is not known");
+    }
+    // 1.x: OpenTofu promises that a newer 1.x only adds to what is read here.
+    if (answer === null || typeof answer.format_version !== "string" || !answer.format_version.startsWith("1.")) throw new Failure("`tofu show -json` did not answer as its format 1 says: what the state holds is not known");
+    // The same command shows a plan when it is given one, and a plan has no `values`: it must not look like an empty state.
+    if ("planned_values" in answer || "resource_changes" in answer) throw new Failure("`tofu show -json` answered with a plan, not with the state: what the state holds is not known");
+    const made = (module: Module): unknown[] => [
+        // What a `data` block read is not something that the state holds.
+        ...(module.resources ?? []).filter((each) => each.mode === "managed").map((each) => each.values?.id),
+        ...(module.child_modules ?? []).flatMap(made),
+    ];
+    const ids = made(answer.values?.root_module ?? {});
+    if (!ids.every((id) => typeof id === "string" && id !== "")) throw new Failure("The state holds something without an id: what it holds is not known");
+    return (ids as string[]).sort();
 }
