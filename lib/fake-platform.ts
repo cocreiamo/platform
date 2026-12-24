@@ -2,7 +2,7 @@
 // a folder where mise finds each tool installed already. No test fetches anything.
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const platform = join(import.meta.dirname, "..");
@@ -77,4 +77,12 @@ export function installedBin(data: string, platform: string, tool: string, progr
 /** The environment of a person with no tool of their own, no download that mise kept, and no network: what works here needs none of them. */
 export function alone(data: string, trusted: string): NodeJS.ProcessEnv {
     return { ...process.env, MISE_DATA_DIR: data, MISE_CACHE_DIR: join(data, "cache"), MISE_TRUSTED_CONFIG_PATHS: trusted, MISE_GLOBAL_CONFIG_FILE: join(data, "global.toml"), MISE_OFFLINE: "1", GITHUB_ACTIONS: "" };
+}
+
+/**
+ * For a test that gives its program another HOME: where mise keeps the tools of this computer, so that a tool of the
+ * platform is found there, as in a job, and not installed again in the new home.
+ */
+export function storeOfThisComputer(): NodeJS.ProcessEnv {
+    return { MISE_DATA_DIR: process.env.MISE_DATA_DIR ?? join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share"), "mise") };
 }

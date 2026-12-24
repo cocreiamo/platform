@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { required } from "./inputs.ts";
 import { run, type RunOptions } from "./run.ts";
 import { Failure } from "./task.ts";
+import { tool } from "./tool.ts";
 
 /** Quotes a value for the shell of the server: ssh has no other way to pass it. */
 export const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
@@ -56,6 +57,9 @@ export async function withHosting(body: (hosting: Hosting) => Promise<void>): Pr
     const given = required(["WEBSITE_ADDRESS", "WEBSITE_HOST_KEY", "GITHUB_REPOSITORY"]);
     const { WEBSITE_HOSTING_SSH_KEY } = required(["WEBSITE_HOSTING_SSH_KEY"], process.env, "Give the repository access to this secret of the organization");
     const server = readAddress(given.WEBSITE_ADDRESS);
+    // rsync is a tool of the platform, at the version and with the checksums of its mise.lock. ssh is the one of the
+    // machine, and so are the programs that it starts on the server.
+    const rsync = tool("rsync", "conda:rsync");
     const folder = join(process.env.RUNNER_TEMP ?? tmpdir(), "website-hosting");
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { mode: 0o700 });
@@ -70,7 +74,7 @@ export async function withHosting(body: (hosting: Hosting) => Promise<void>): Pr
             folder,
             sshSettings: settings,
             remote: (command, options) => run("ssh", ["-F", settings, "wordpress", command], options),
-            copy: (args, options) => run("rsync", ["--compress", `--rsh=ssh -F ${settings}`, ...args], options),
+            copy: (args, options) => run(rsync, ["--compress", `--rsh=ssh -F ${settings}`, ...args], options),
         });
     } finally {
         rmSync(folder, { recursive: true, force: true });
