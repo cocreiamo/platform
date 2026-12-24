@@ -4,13 +4,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { type Answers, byTagJob, type Call, callsIn, differences, NAMES, verdict } from "./claims.ts";
-import { type Recorded, recorded, RECORDED_ON } from "./recorded.ts";
+import { type Answers, byTagJob, type Call, callsIn, differences, expected, NAMES, THROUGH, TOLD_BY, verdict } from "./claims.ts";
+import { EXPECTED_OF_V8_1_0, type Recorded, recorded, RECORDED_ON } from "./recorded.ts";
 
 const root = join(import.meta.dirname, "..");
 const read = (name: string) => readFileSync(join(root, ".github/workflows", name), "utf8");
 const asking = read("ask-claims.yml");
 const telling = read("tell-claims.yml");
+const relaying = read("relay-claims.yml");
 const differencesOf = (each: Recorded, claims: Record<string, unknown> = each.claims) => differences(each.call, claims, each.ref, each.commitOfTag);
 const of = (by: Call["by"]) => recorded.find((each) => each.call.by === by)!;
 
@@ -21,6 +22,16 @@ test("what GitHub answered in the recorded runs is what the comparison expects, 
         assert.match(each.run, /^https:\/\/github\.com\/cocreiamo\/platform\/actions\/runs\/\d+$/);
         assert.deepEqual(differencesOf(each), [], `${each.run}, ${each.job}`);
     }
+});
+
+test("two calls deep, the recorded job of the inner workflow carries the form of the outer call: the tag in full, or the commit", () => {
+    const deep = recorded.filter((each) => each.call.through !== undefined);
+    assert.deepEqual(deep.map((each) => [each.call.through, each.call.by, each.claims.job_workflow_ref]), [
+        ["lifecycle.yml", "tag", "cocreiamo/platform/.github/workflows/verify.yml@refs/tags/v7.1.0"],
+        ["lifecycle.yml", "commit", "cocreiamo/platform/.github/workflows/verify.yml@8b18f96e18f07f8745dd95c2a3ef0bed39e1cc9d"],
+    ]);
+    // The claim names the inner workflow, never the one between.
+    for (const each of deep) assert.doesNotMatch(each.claims.job_workflow_ref!, /lifecycle\.yml/);
 });
 
 test("a call by tag must name the tag in full and the commit of the tag: a branch, a short name or another commit is a difference", () => {
@@ -69,36 +80,108 @@ const asRecorded = (call: Call) => ({
 });
 const answered = (each: Call[], change: (call: Call, claims: Record<string, string>) => Record<string, string> = (_, claims) => claims): Answers =>
     Object.fromEntries(each.map((call) => [call.job, { result: "success", outputs: { claims: JSON.stringify(change(call, asRecorded(call))) } }]));
-const NO_RELEASE_HOLDS_IT = { tag: "v8.0.0", holdsIt: false };
-const judge = (each: Call[], answers: Answers, newest = NO_RELEASE_HOLDS_IT) => verdict(each, answers, REF, newest, () => OF_THE_TAG);
+const direct = calls.filter((call) => call.through === undefined);
+/** The tag that ask-claims.yml asks by. Renovate moves it, so no test but the one of v8.1.0 names a version. */
+const ASKED = direct.find((call) => call.by === "tag")?.at ?? "no call by tag";
+/** As the day the call two deep was written: the newest release holds tell-claims.yml and not relay-claims.yml. */
+const NEWEST = { tag: ASKED, holds: [TOLD_BY] };
+const NESTED_BY_TAG_NOT_ASKED = (newest: string) => `The call by a tag through relay-claims.yml was NOT asked: no release holds relay-claims.yml yet (the newest is ${newest}). From the first release that holds it, this job fails and gives the job to add.`;
+const judge = (each: Call[], answers: Answers, newest = NEWEST) => verdict(each, answers, REF, newest, () => OF_THE_TAG);
 
-test("ask-claims.yml calls the tiny workflow by a commit and by a branch, and the job that compares waits for every call", () => {
-    assert.deepEqual(calls.map(({ job, by }) => [job, by]).filter(([, by]) => by !== "tag"), [["by-commit", "commit"], ["by-branch", "branch"]]);
+test("ask-claims.yml calls the tiny workflow by a commit and by a branch, directly and two calls deep, and the job that compares waits for every call", () => {
+    assert.deepEqual(calls.filter(({ by }) => by !== "tag").map(({ job, by, through }) => [job, by, through ?? "directly"]), [
+        ["by-commit", "commit", "directly"],
+        ["by-branch", "branch", "directly"],
+        ["nested-by-commit", "commit", "relay-claims.yml"],
+        ["nested-by-branch", "branch", "relay-claims.yml"],
+    ]);
+    // Whatever is between, the claims are those of a job of tell-claims.yml.
+    assert.deepEqual([...new Set(calls.map((call) => call.file))], ["tell-claims.yml"]);
     const workflow = parse(asking) as { jobs: Record<string, { needs?: string[]; uses?: string; permissions?: Record<string, string> }> };
     assert.deepEqual([...workflow.jobs.compare!.needs!].sort(), calls.map((call) => call.job).sort());
     // Only a job that asks for the token has an identity.
     for (const [name, job] of Object.entries(workflow.jobs)) assert.deepEqual(job.permissions, job.uses ? { "id-token": "write" } : { contents: "read" }, name);
 });
 
-test("the commit that ask-claims.yml names holds tell-claims.yml", (t) => {
-    const { at } = calls.find((call) => call.by === "commit")!;
+test("every commit that ask-claims.yml names holds the workflows that the call runs", (t) => {
     const git = (...args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
-    if (git("cat-file", "-e", `${at}^{commit}`).status !== 0 && git("rev-parse", "--is-shallow-repository").stdout.trim() === "true") {
-        return t.skip(`this clone is shallow and does not have the commit ${at}: run \`git fetch --unshallow\` to see this test`);
+    const byCommit = calls.filter((call) => call.by === "commit");
+    assert.equal(byCommit.length, 2);
+    for (const { job, at, through } of byCommit) {
+        if (git("cat-file", "-e", `${at}^{commit}`).status !== 0 && git("rev-parse", "--is-shallow-repository").stdout.trim() === "true") {
+            return t.skip(`this clone is shallow and does not have the commit ${at}: run \`git fetch --unshallow\` to see this test`);
+        }
+        // A workflow called as `$/…` is read at the commit of the workflow that calls it.
+        for (const file of [TOLD_BY, ...(through ? [through] : [])]) {
+            assert.equal(git("cat-file", "-e", `${at}:.github/workflows/${file}`).status, 0, `${job}: the commit ${at} that ask-claims.yml names does not hold ${file}: name a commit of main that does`);
+        }
     }
-    assert.equal(git("cat-file", "-e", `${at}:.github/workflows/tell-claims.yml`).status, 0, `the commit ${at} that ask-claims.yml names does not hold tell-claims.yml: name a commit of main that does`);
 });
 
-test("answers as the recorded ones pass, and say in words that the call by tag was not asked", () => {
+test("the call by tag names a release that holds tell-claims.yml, and must answer with the tag in full and the commit of the tag", (t) => {
+    const git = (...args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    assert.deepEqual(direct.filter((call) => call.by === "tag"), [{ job: "by-tag", repository: "cocreiamo/platform", file: "tell-claims.yml", by: "tag", at: ASKED }]);
+    assert.match(ASKED, /^v\d+\.\d+\.\d+$/);
+    assert.match(asking, /tell-claims\.yml@v[\d.]+ # zizmor: ignore\[unpinned-uses\] \S/, "zizmor refuses a tag without the comment and its reason");
+    // The first release that holds the file, whatever tag is asked today.
+    const ofV810: Call = { job: "by-tag", repository: "cocreiamo/platform", file: "tell-claims.yml", by: "tag", at: "v8.1.0" };
+    assert.deepEqual(expected(ofV810, REF, EXPECTED_OF_V8_1_0.commit), {
+        job_workflow_ref: "cocreiamo/platform/.github/workflows/tell-claims.yml@refs/tags/v8.1.0",
+        job_workflow_sha: "fee0087936ba0dc69c5eab0be8a3192e787ad964",
+        ref: REF,
+        repository_visibility: "public",
+        runner_environment: "github-hosted",
+    });
+    assert.deepEqual(differences(ofV810, EXPECTED_OF_V8_1_0.claims, EXPECTED_OF_V8_1_0.claims.ref, EXPECTED_OF_V8_1_0.commit), []);
+    const has = (tag: string) => git("rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`);
+    if (has("v8.1.0").status !== 0 || has(ASKED).status !== 0) return t.skip(`this clone does not have the tags v8.1.0 and ${ASKED}: run \`git fetch --tags\` to see what they name and hold`);
+    assert.equal(has("v8.1.0").stdout.trim(), EXPECTED_OF_V8_1_0.commit);
+    assert.equal(git("cat-file", "-e", `refs/tags/${ASKED}:.github/workflows/tell-claims.yml`).status, 0, `the release ${ASKED} that ask-claims.yml names does not hold tell-claims.yml: the run would end at its start`);
+    // Why the call two deep is not asked by tag yet: the first release with tell-claims.yml has no workflow between.
+    assert.notEqual(git("cat-file", "-e", "refs/tags/v8.1.0:.github/workflows/relay-claims.yml").status, 0);
+});
+
+test("relay-claims.yml only calls tell-claims.yml, the way lifecycle.yml calls its inner workflows, and passes the answer on", () => {
+    interface Calling { permissions?: Record<string, string>; uses?: string; steps?: unknown; with?: unknown; secrets?: unknown }
+    const workflow = parse(relaying) as { on: Record<string, { outputs: Record<string, { value: string }> }>; permissions: Record<string, string>; jobs: Record<string, Calling> };
+    assert.deepEqual(Object.keys(workflow.on), ["workflow_call"]);
+    assert.deepEqual(workflow.permissions, {});
+    assert.deepEqual(Object.keys(workflow.jobs), ["tell"]);
+    const job = workflow.jobs.tell!;
+    assert.deepEqual(job, { permissions: { "id-token": "write" }, uses: "$/.github/workflows/tell-claims.yml" });
+    assert.equal(workflow.on.workflow_call!.outputs.claims!.value, "${{ jobs.tell.outputs.claims }}");
+    // The same form as the call that a project really makes.
+    const lifecycle = parse(read("lifecycle.yml")) as { jobs: Record<string, Calling> };
+    assert.equal(lifecycle.jobs.verify!.uses, "$/.github/workflows/verify.yml");
+    assert.equal(THROUGH, "relay-claims.yml");
+});
+
+test("answers as the recorded ones pass, and say in words that the call by tag two deep was not asked", () => {
     const { wrong, notes } = judge(calls, answered(calls));
     assert.deepEqual(wrong, []);
-    if (!calls.some((call) => call.by === "tag")) {
-        assert.deepEqual(notes, ["The call by a tag was NOT asked: no release holds tell-claims.yml yet (the newest is v8.0.0). From the first release that holds it, this job fails and gives the job to add."]);
-    }
+    if (!calls.some((call) => call.by === "tag" && call.through)) assert.deepEqual(notes, [NESTED_BY_TAG_NOT_ASKED(ASKED)]);
+});
+
+test("two calls deep, the answer must name tell-claims.yml at the ref of the outer call: the workflow between, or a short branch, is a difference", () => {
+    const nested = calls.filter((call) => call.through === THROUGH);
+    assert.deepEqual(answered(nested), {
+        "nested-by-commit": { result: "success", outputs: { claims: JSON.stringify({ job_workflow_ref: `cocreiamo/platform/.github/workflows/tell-claims.yml@${nested[0]!.at}`, job_workflow_sha: nested[0]!.at, ref: REF, repository_visibility: "public", runner_environment: "github-hosted" }) } },
+        "nested-by-branch": { result: "success", outputs: { claims: JSON.stringify({ job_workflow_ref: "cocreiamo/platform/.github/workflows/tell-claims.yml@refs/heads/main", job_workflow_sha: OF_MAIN, ref: REF, repository_visibility: "public", runner_environment: "github-hosted" }) } },
+    });
+    const between = judge(calls, answered(calls, (call, claims) => (call.job === "nested-by-commit" ? { ...claims, job_workflow_ref: claims.job_workflow_ref!.replace("tell-claims.yml", "relay-claims.yml") } : claims)));
+    assert.deepEqual(between.wrong, [`nested-by-commit, called by commit: \`job_workflow_ref\` is \`cocreiamo/platform/.github/workflows/relay-claims.yml@${nested[0]!.at}\`, and was \`cocreiamo/platform/.github/workflows/tell-claims.yml@${nested[0]!.at}\``]);
+    // The commit of the branch, where the commit that was named must be.
+    const ofTheRun = judge(calls, answered(calls, (call, claims) => (call.job === "nested-by-commit" ? { ...claims, job_workflow_sha: OF_MAIN } : claims)));
+    assert.deepEqual(ofTheRun.wrong, [`nested-by-commit, called by commit: \`job_workflow_sha\` is \`${OF_MAIN}\`, and was \`${nested[0]!.at}\``]);
+    const short = judge(calls, answered(calls, (call, claims) => (call.job === "nested-by-branch" ? { ...claims, job_workflow_ref: claims.job_workflow_ref!.replace("@refs/heads/", "@") } : claims)));
+    assert.deepEqual(short.wrong, ["nested-by-branch, called by branch: `job_workflow_ref` is `cocreiamo/platform/.github/workflows/tell-claims.yml@main`, and was `cocreiamo/platform/.github/workflows/tell-claims.yml@refs/heads/main`"]);
+    // A workflow that lost a call two deep says less than it must, even with the direct calls in place.
+    assert.deepEqual(judge(calls.filter((call) => call.job !== "nested-by-commit"), answered(calls)).wrong, ["ask-claims.yml has no job that calls tell-claims.yml through relay-claims.yml by a commit: write it again"]);
+    assert.deepEqual(judge(calls.filter((call) => call.job !== "nested-by-branch"), answered(calls)).wrong, ["ask-claims.yml has no job that calls tell-claims.yml through relay-claims.yml by a branch: write it again"]);
 });
 
 test("an answer that differs stops the run, and so does a call that gave none", () => {
-    const moved = judge(calls, answered(calls, (call, claims) => (call.by === "branch" ? { ...claims, job_workflow_ref: claims.job_workflow_ref!.replace("@refs/heads/", "@") } : claims)));
+    const moved = judge(calls, answered(calls, (call, claims) => (call.job === "by-branch" ? { ...claims, job_workflow_ref: claims.job_workflow_ref!.replace("@refs/heads/", "@") } : claims)));
     assert.deepEqual(moved.wrong, ["by-branch, called by branch: `job_workflow_ref` is `cocreiamo/platform/.github/workflows/tell-claims.yml@main`, and was `cocreiamo/platform/.github/workflows/tell-claims.yml@refs/heads/main`"]);
 
     const { "by-commit": _, ...others } = answered(calls);
@@ -107,23 +190,42 @@ test("an answer that differs stops the run, and so does a call that gave none", 
     assert.deepEqual(judge(calls, { ...others, "by-commit": { result: "success", outputs: {} } }).wrong, ["by-commit, called by commit: no answer, it ended well and gave no claims: read its log"]);
     assert.match(judge(calls, { ...others, "by-commit": { result: "success", outputs: { claims: "not JSON" } } }).wrong.join("\n"), /the answer is not JSON/);
     // A workflow that lost a call says less than it must.
-    assert.match(judge(calls.filter((call) => call.by !== "branch"), answered(calls)).wrong.join("\n"), /has no job that calls tell-claims\.yml by a branch/);
+    assert.match(judge(calls.filter((call) => call.by !== "branch"), answered(calls)).wrong.join("\n"), /has no job that calls tell-claims\.yml by a branch: write it again\n.*has no job that calls tell-claims\.yml through relay-claims\.yml by a branch/);
 });
 
-test("from the first release that holds tell-claims.yml the run fails until the call by tag is written, and gives its lines", () => {
+test("until a release holds tell-claims.yml the call by tag is not asked, and from the first that holds it the run fails and gives its lines", () => {
     const withoutTag = calls.filter((call) => call.by !== "tag");
-    const { wrong } = judge(withoutTag, answered(withoutTag), { tag: "v8.1.0", holdsIt: true });
-    const job = byTagJob("cocreiamo/platform", "v8.1.0");
-    assert.deepEqual(wrong, [`The release v8.1.0 holds tell-claims.yml, and ask-claims.yml does not call it by a tag yet. Add this job to .github/workflows/ask-claims.yml, and \`by-tag\` to \`needs\` of the job compare:\n${job}`]);
+    const before = judge(withoutTag, answered(withoutTag), { tag: "v8.0.0", holds: [] });
+    assert.deepEqual(before.wrong, []);
+    assert.equal(before.notes[0], "The call by a tag was NOT asked: no release holds tell-claims.yml yet (the newest is v8.0.0). From the first release that holds it, this job fails and gives the job to add.");
+    const { wrong } = judge(withoutTag, answered(withoutTag));
+    const job = byTagJob("cocreiamo/platform", ASKED);
+    assert.deepEqual(wrong, [`The release ${ASKED} holds tell-claims.yml, and ask-claims.yml does not call it by a tag yet. Add this job to .github/workflows/ask-claims.yml, and \`by-tag\` to \`needs\` of the job compare:\n${job}`]);
 
-    // The lines it gives are read back as a call by that tag, and its answer is compared with the commit of the tag.
-    const withTag = callsIn(`${asking}\n${job}`);
-    assert.deepEqual(withTag.at(-1), { job: "by-tag", repository: "cocreiamo/platform", file: "tell-claims.yml", by: "tag", at: "v8.1.0" });
-    assert.deepEqual(judge(withTag, answered(withTag), { tag: "v8.1.0", holdsIt: true }), { wrong: [], notes: [] });
-    const branchCommit = judge(withTag, answered(withTag, (call, claims) => (call.by === "tag" ? { ...claims, job_workflow_sha: OF_MAIN } : claims)), { tag: "v8.1.0", holdsIt: true });
+    // The lines it gives are read back as the call by tag that ask-claims.yml has today.
+    assert.deepEqual(callsIn(job), direct.filter((call) => call.by === "tag"));
+    const branchCommit = judge(calls, answered(calls, (call, claims) => (call.by === "tag" ? { ...claims, job_workflow_sha: OF_MAIN } : claims)));
     assert.deepEqual(branchCommit.wrong, [`by-tag, called by tag: \`job_workflow_sha\` is \`${OF_MAIN}\`, and was \`${OF_THE_TAG}\``]);
     // An older release that holds the file answers the same: a note, not a failure.
-    assert.deepEqual(judge(withTag, answered(withTag), { tag: "v9.0.0", holdsIt: true }), { wrong: [], notes: ["The call by a tag asks v8.1.0, and the newest release is v9.0.0: any release that holds tell-claims.yml gives the same answer."] });
+    assert.deepEqual(judge(calls, answered(calls), { tag: "v98.0.0", holds: [TOLD_BY] }), { wrong: [], notes: [`The call by a tag asks ${ASKED}, and the newest release is v98.0.0: any release that holds tell-claims.yml gives the same answer.`, NESTED_BY_TAG_NOT_ASKED("v98.0.0")] });
+});
+
+test("from the first release that holds relay-claims.yml the run fails until the call by tag two deep is written, and gives its lines", () => {
+    const V99_0_0 = { tag: "v99.0.0", holds: [TOLD_BY, THROUGH] };
+    const job = byTagJob("cocreiamo/platform", "v99.0.0", THROUGH);
+    assert.equal(job, "  nested-by-tag:\n    permissions:\n      id-token: write\n    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@v99.0.0 # zizmor: ignore[unpinned-uses] the call by a tag is what is asked\n");
+    assert.deepEqual(judge(calls, answered(calls), V99_0_0), {
+        wrong: [`The release v99.0.0 holds relay-claims.yml, and ask-claims.yml does not call it by a tag yet. Add this job to .github/workflows/ask-claims.yml, and \`nested-by-tag\` to \`needs\` of the job compare:\n${job}`],
+        notes: [`The call by a tag asks ${ASKED}, and the newest release is v99.0.0: any release that holds tell-claims.yml gives the same answer.`],
+    });
+
+    // The lines it gives are read back as a call two deep by that tag: the answer names tell-claims.yml at the tag.
+    const withTag = callsIn(`${asking}\n${job}`);
+    assert.deepEqual(withTag.at(-1), { job: "nested-by-tag", repository: "cocreiamo/platform", file: "tell-claims.yml", through: "relay-claims.yml", by: "tag", at: "v99.0.0" });
+    assert.equal(JSON.parse(answered(withTag)["nested-by-tag"]!.outputs!.claims!).job_workflow_ref, "cocreiamo/platform/.github/workflows/tell-claims.yml@refs/tags/v99.0.0");
+    assert.deepEqual(judge(withTag, answered(withTag), V99_0_0).wrong, []);
+    const between = judge(withTag, answered(withTag, (call, claims) => (call.job === "nested-by-tag" ? { ...claims, job_workflow_ref: "cocreiamo/platform/.github/workflows/relay-claims.yml@refs/tags/v99.0.0" } : claims)), V99_0_0);
+    assert.deepEqual(between.wrong, ["nested-by-tag, called by tag: `job_workflow_ref` is `cocreiamo/platform/.github/workflows/relay-claims.yml@refs/tags/v99.0.0`, and was `cocreiamo/platform/.github/workflows/tell-claims.yml@refs/tags/v99.0.0`"]);
 });
 
 test("tell-claims.yml gives the claims that are compared and never the token", () => {

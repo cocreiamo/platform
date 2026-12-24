@@ -2,10 +2,11 @@
 # than the day we recorded it (claims/recorded.ts). Our credential brokers decide on these claims who gets what: a
 # change that nobody saw would turn every publish red, or give a credential to a job that must not have it.
 #
-# It calls tell-claims.yml by a commit, by a branch and, once a release holds that file, by a tag. `uses:` takes no
-# expression, so each call is written here in full. Until a release holds tell-claims.yml the job compare says that
-# the call by tag is not asked; from the first release that holds it, compare fails and gives the job to add here.
-# The repository is public, so these minutes are free.
+# It calls tell-claims.yml by a commit, by a branch and by a tag. Then it asks the same two calls deep, through
+# relay-claims.yml: a project calls lifecycle.yml, which calls verify.yml, and that is the call the brokers see.
+# `uses:` takes no expression, so each call is written here in full. No release holds relay-claims.yml yet, so the
+# job compare says that the call by tag through it is not asked; from the first release that holds it, compare fails
+# and gives the job to add here. The repository is public, so these minutes are free.
 #
 # A run that ends at once, with no job and no message, means that GitHub refused one of the calls: the organization
 # asks that actions are named by a commit, and until today a called workflow could still be named by a tag or a branch.
@@ -32,9 +33,26 @@ jobs:
       id-token: write
     uses: cocreiamo/platform/.github/workflows/tell-claims.yml@main # zizmor: ignore[unpinned-uses] the call by a branch is what is asked
 
+  # The first release that holds tell-claims.yml. Renovate moves the tag and writes no commit in its place (renovate.json).
+  by-tag:
+    permissions:
+      id-token: write
+    uses: cocreiamo/platform/.github/workflows/tell-claims.yml@v8.1.0 # zizmor: ignore[unpinned-uses] the call by a tag is what is asked
+
+  # Two calls deep. The commit that added relay-claims.yml: it holds tell-claims.yml too, which that file calls.
+  nested-by-commit:
+    permissions:
+      id-token: write
+    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@08532b904cd5314e9a58bebcb2cdecc9f7ffef3b
+
+  nested-by-branch:
+    permissions:
+      id-token: write
+    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@main # zizmor: ignore[unpinned-uses] the call by a branch is what is asked
+
   compare:
     name: Compare
-    needs: [by-commit, by-branch]
+    needs: [by-commit, by-branch, by-tag, nested-by-commit, nested-by-branch]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

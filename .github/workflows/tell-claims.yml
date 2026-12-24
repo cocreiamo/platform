@@ -1,6 +1,7 @@
 # Tells which claims GitHub writes in the identity token of a job of a called workflow. Our credential brokers decide
 # on these claims who gets what, so the day GitHub writes one another way we want to know before a publish fails.
-# ask-claims.yml calls it every week, by a commit, by a branch and by a tag, and compares the answers.
+# ask-claims.yml calls it every week, by a commit, by a branch and by a tag, directly and through relay-claims.yml,
+# and compares the answers.
 #
 # It is tiny on purpose and checks out nothing: a call by tag runs this file as that release has it.
 # The token is never printed. The step that asks for it decodes it and gives only the claims named below, none of

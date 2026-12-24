@@ -1,9 +1,9 @@
 // Compares what GitHub answered in this run of ask-claims.yml with what it answered the day we recorded it.
 // It reads the calls in the workflow itself, their answers in ANSWERS, and asks git which release is the newest and
-// whether it holds tell-claims.yml. It needs no token: the repository is public.
+// which of tell-claims.yml and relay-claims.yml it holds. It needs no token: the repository is public.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Answers, callsIn, TOLD_BY, verdict } from "./claims.ts";
+import { type Answers, callsIn, THROUGH, TOLD_BY, verdict } from "./claims.ts";
 import { RECORDED_ON } from "./recorded.ts";
 import { required } from "../lib/inputs.ts";
 import { run } from "../lib/run.ts";
@@ -27,10 +27,11 @@ await task(() => {
     const numbers = (tag: string) => tag.slice(1).split(".").map(Number);
     const newest = [...tags.keys()].sort((a, b) => numbers(b).map((n, i) => n - numbers(a)[i]!).find((d) => d !== 0) ?? 0)[0]!;
     git(["fetch", "--quiet", "--depth", "1", address, `refs/tags/${newest}`]);
-    const holdsIt = git(["ls-tree", "--name-only", "FETCH_HEAD", "--", `.github/workflows/${TOLD_BY}`]).trim() !== "";
+    const held = git(["ls-tree", "--name-only", "FETCH_HEAD", "--", ...[TOLD_BY, THROUGH].map((file) => `.github/workflows/${file}`)]).split("\n");
+    const holds = [TOLD_BY, THROUGH].filter((file) => held.includes(`.github/workflows/${file}`));
     const commitOf = (tag: string) => tags.get(tag) ?? `no tag ${tag}`;
 
-    const { wrong, notes } = verdict(calls, JSON.parse(given.ANSWERS) as Answers, given.REF, { tag: newest, holdsIt }, commitOf);
+    const { wrong, notes } = verdict(calls, JSON.parse(given.ANSWERS) as Answers, given.REF, { tag: newest, holds }, commitOf);
     for (const note of notes) console.log(process.env.GITHUB_ACTIONS ? `::notice::${note}` : note);
     if (wrong.length > 0) {
         throw new Failure([
@@ -39,5 +40,5 @@ await task(() => {
             "The brokers of cocreiamo/organization decide on these claims. Read what changed before the next publish. Then record the new answers in claims/recorded.ts, with the date and the address of this run.",
         ].join("\n"));
     }
-    console.log(`${calls.map((call) => `by ${call.by}`).join(", ")}: as recorded on ${RECORDED_ON}.`);
+    console.log(`${calls.map((call) => `${call.through ? `through ${call.through} ` : ""}by ${call.by}`).join(", ")}: as recorded on ${RECORDED_ON}.`);
 });
