@@ -35,11 +35,26 @@
   ],
   "packageRules": [
     {
-      "description": "Our own releases need no waiting, and come in one pull request: workflows, tools and commands of the same version. Before every other update: the limit of pull requests in an hour once left a release of ours waiting behind the dependencies",
+      "description": "A release of ours comes in one pull request: workflows, tools and commands of the same version. Before every other update: the limit of pull requests in an hour once left a release of ours waiting behind the dependencies. It waits 3 days, so that a wrong release breaks our own repositories first. Renovate must not write mise.lock for it: it runs `mise lock` with the name of this repository as if it were a tool, mise refuses, and Renovate gives up the whole repository. It could not write it anyway: it runs mise in safe mode, which never fetches the shared tools",
       "matchPackageNames": ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"],
-      "minimumReleaseAge": null,
+      "minimumReleaseAge": "3 days",
       "groupName": "platform",
-      "prPriority": 10
+      "prPriority": 10,
+      "skipArtifactsUpdate": true
+    },
+    {
+      "description": "Our own repositories take a release of ours at once. Every repository that is not named here waits",
+      "matchPackageNames": ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"],
+      "matchRepositories": [
+        "cocreiamo/platform",
+        "cocreiamo/template",
+        "cocreiamo/skills",
+        "cocreiamo/rogita",
+        "cocreiamo/anima",
+        "cocreiamo/cocreiamo-www",
+        "cocreiamo/iambilotta-www"
+      ],
+      "minimumReleaseAge": null
     },
     {
       "description": "Lighthouse CI 0.16 and later need a chromium-bidi published without proof of origin, which mise refuses to install or lock",
