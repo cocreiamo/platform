@@ -18,7 +18,7 @@ image_url="https://cloud-images.ubuntu.com/releases/${release}/release"
 memory_mib="${THROWAWAY_MEMORY_MIB:-8192}"
 cpus="${THROWAWAY_CPUS:-8}"
 disk="60G"
-admin="admin"
+admin="nodeadmin"
 # The password of the admin of the throwaway guest. It opens nothing else: the guest listens on 127.0.0.1 alone.
 password="throwaway"
 
@@ -29,7 +29,7 @@ folder="$(mkdir -p "$1" && cd "$1" && pwd)"
 verb="$2"
 shift 2
 
-ssh_options=(-i "$folder/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
+ssh_options=(-i "$folder/key" -o IdentitiesOnly=yes -o IdentityAgent=none -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
 port() { cat "$folder/port"; }
 in_guest() { ssh "${ssh_options[@]}" -p "$(port)" "$admin@127.0.0.1" "$@"; }
 
@@ -108,7 +108,15 @@ push() {
     local bundle="$folder/platform.bundle"
     git -C "$source" bundle create -q "$bundle" HEAD
     scp -q "${ssh_options[@]}" -P "$(port)" "$bundle" "$admin@127.0.0.1:/tmp/platform.bundle"
-    in_guest "rm -rf /tmp/platform.git && git clone -q --bare /tmp/platform.bundle /tmp/platform.git && git -C /tmp/platform.git rev-parse HEAD"
+    # On a branch, as at GitHub: a later fetch then finds a commit that was pushed after the first one.
+    in_guest "rm -rf /tmp/platform.git && git clone -q --bare /tmp/platform.bundle /tmp/platform.git && git -C /tmp/platform.git update-ref refs/heads/pushed HEAD"
+    # A checkout with a cut history gives a bundle with the same cut: the copy in the guest must know where.
+    local shallow
+    shallow="$(git -C "$source" rev-parse --path-format=absolute --git-common-dir)/shallow"
+    if [ -s "$shallow" ]; then
+        scp -q "${ssh_options[@]}" -P "$(port)" "$shallow" "$admin@127.0.0.1:/tmp/platform.git/shallow"
+    fi
+    in_guest "git -C /tmp/platform.git rev-parse HEAD"
 }
 
 down() {
@@ -128,7 +136,7 @@ down() {
 case "$verb" in
     up) up ;;
     run) in_guest "$@" ;;
-    sudo) printf '%s\n' "$password" | in_guest "sudo -S -p '' $*" ;;
+    sudo) printf '%s\n' "$password" | in_guest "sudo -S -p '' bash -c $(printf '%q' "$*")" ;;
     push) push "$@" ;;
     down) down ;;
     *) fail "unknown verb: $verb" ;;

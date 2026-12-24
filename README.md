@@ -51,6 +51,7 @@ Each folder is named after what it does for a project, and holds its command, it
 | `provide/`, `publish/`, `back-up/`, `cache/` | Make what `resources.yaml` asks for, put a site or a theme online, store and restore a backup, share the build cache |
 | `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
 | `services/status/upstream/` | [UptimeFlare](https://github.com/lyc8503/UptimeFlare) as its authors wrote it, copied at the commit that [`copy.bara.sky`](copy.bara.sky) pins: all of it but their check proxy, which nothing here installs. Never edited here: what we need different goes in `services/status/uptime.config.ts`, or to them as a pull request |
+| `runner-node/` | Prepares one bare-metal machine to run the jobs of private repositories, each in a virtual machine that is destroyed after it: [`runner-node/README.md`](runner-node/README.md). The one folder that is applied on a machine and not by a workflow |
 | `claims/` | Asks GitHub every week which claims it gives a job of a called workflow, and compares them with the recorded ones: the brokers decide on them |
 | `inherited/` | What every repository inherits |
 | `migrate/` | Moves a repository to a breaking release: the one command that a repository runs from a checkout, not from what it inherits |

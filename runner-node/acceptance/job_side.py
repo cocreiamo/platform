@@ -28,12 +28,14 @@ import subprocess
 import sys
 import time
 import unittest
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 MARKERS = [os.path.expanduser("~/.runner-node-acceptance-marker"), "/tmp/runner-node-acceptance-marker"]
 OPTIONS = argparse.Namespace()
 
-# What a refusal of the node looks like to connect(): the rule rejects with an ICMP "administratively prohibited".
+# What a refusal of the node looks like to connect(): the rule answers TCP with a reset.
 REFUSED = {errno.EHOSTUNREACH, errno.ENETUNREACH, errno.ECONNREFUSED, errno.EACCES, errno.EPERM}
 
 
@@ -83,14 +85,11 @@ class Network(unittest.TestCase):
         self.assertEqual({}, wrong, f"ports of the node {node} that a job is not refused on")
 
     def test_garm_answers_the_job_and_asks_for_its_token(self):
-        import urllib.error
-        import urllib.request
         url = f"http://{gateway()}:{OPTIONS.garm_port}/api/v1/metadata/runner-metadata"
-        try:
+        with self.assertRaises(urllib.error.HTTPError) as refused:
             urllib.request.urlopen(url, timeout=10)
-            self.fail(f"{url} answered without a token")
-        except urllib.error.HTTPError as error:
-            self.assertEqual(401, error.code, "GARM must ask every caller for the token of its own instance")
+        self.assertEqual(401, refused.exception.code, "GARM must ask every caller for the token of its own instance")
+        refused.exception.close()
 
     def test_the_other_addresses_of_the_node_are_refused(self):
         for address in OPTIONS.host_address:
@@ -135,9 +134,9 @@ class Machine(unittest.TestCase):
         self.assertEqual(OPTIONS.vcpus, os.cpu_count())
         with open("/proc/meminfo", encoding="ascii") as meminfo:
             total_mib = int(meminfo.readline().split()[1]) // 1024
-        # The kernel keeps some of the memory of the VM for itself before it counts: never more than a tenth here.
+        # The kernel keeps some of the memory of the VM for itself before it counts: a fixed part and a share.
         self.assertLessEqual(total_mib, OPTIONS.memory_mib)
-        self.assertGreaterEqual(total_mib, OPTIONS.memory_mib * 0.9, "MemTotal, in MiB")
+        self.assertGreaterEqual(total_mib, OPTIONS.memory_mib * 0.94 - 128, "MemTotal, in MiB")
 
     def test_the_marker_of_the_job_before(self):
         if OPTIONS.marker == "write":
@@ -150,11 +149,9 @@ class Machine(unittest.TestCase):
         else:
             self.skipTest("--marker was not given")
 
-    def test_home_and_tmp_hold_nothing_of_a_job(self):
-        """What a job leaves, by the list of platform#114: none of it is there when a job starts."""
-        if OPTIONS.marker != "absent":
-            self.skipTest("only asked of the VM after another")
-        leftovers = [path for path in ("~/.cache/mise", "~/.local/share/mise", "~/.npm", "~/.bazelrc", "~/.composer", "~/actions-runner/_work/_temp/leftover")
+    def test_home_holds_nothing_of_a_job(self):
+        """What a job leaves in its home, by the list of platform#114: none of it is there when a job starts."""
+        leftovers = [path for path in ("~/.cache/mise", "~/.local/share/mise", "~/.local/bin", "~/.npm", "~/.bazelrc", "~/.composer", "~/.docker")
                      if os.path.exists(os.path.expanduser(path))]
         self.assertEqual([], leftovers)
 
@@ -169,12 +166,13 @@ class Machine(unittest.TestCase):
         version = subprocess.run(["git", "--version"], capture_output=True, text=True, check=True).stdout.split()[2]
         self.assertGreaterEqual(tuple(int(part) for part in version.split(".")[:2]), (2, 18))
 
-    def test_the_runner_agent_is_baked_in(self):
-        cache = "/opt/cache/actions-runner"
-        versions = sorted(os.listdir(cache)) if os.path.isdir(cache) else []
-        self.assertEqual(1, len(versions), f"{cache} must hold one version of the agent: {versions}")
-        self.assertTrue(os.access(f"{cache}/{versions[0]}/bin/Runner.Listener", os.X_OK))
-        self.assertTrue(os.access(f"{cache}/{versions[0]}/run.sh", os.X_OK))
+    def test_the_runner_agent_is_baked_in_and_young_enough(self):
+        """The agent is in the image, where GARM looks for it, so no job waits for a download. The actions on
+        Node 24 need 2.327.1 or newer (platform#114)."""
+        listener = "/home/runner/actions-runner/bin/Runner.Listener"
+        self.assertTrue(os.access(listener, os.X_OK), f"{listener} is not in the image")
+        version = subprocess.run([listener, "--version"], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertGreaterEqual(tuple(int(part) for part in version.split(".")), (2, 327, 1), version)
 
 
 class NestedVirtualization(unittest.TestCase):

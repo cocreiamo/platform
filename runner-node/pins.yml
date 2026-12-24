@@ -1,0 +1,16 @@
+# What the apply downloads by itself, each with the SHA-256 of the file. A download that does not match stops the
+# apply. Renovate proposes a newer version (renovate.json of the repository); the checksums beside it are then
+# changed by a person, from the `.sha256` file that the release publishes beside each archive. README.md, "Upgrade".
+#
+# Not here, and why: Incus, QEMU and ZFS come from Ubuntu, which signs them. The runner agent of GitHub and the
+# packages of the image are taken new at every weekly build of the image, the agent with the checksum that its
+# release publishes: a pinned agent would be refused by GitHub 63 days after the next one comes out.
+
+# renovate: datasource=github-releases depName=cloudbase/garm
+runner_node_garm_version: v0.2.2
+runner_node_garm_sha256: 43daaa4f76af2749beaf962778b031ee5b68f773fdea8c4108548eac1ecd3538
+runner_node_garm_cli_sha256: 6410fd6bcb436444bb59322c06b670cc70a9a4e8ea7535f17df230c818e85a43
+
+# renovate: datasource=github-releases depName=cloudbase/garm-provider-incus
+runner_node_provider_version: v0.1.6
+runner_node_provider_sha256: cffc18c62fe6a909703680671b8a92870c1ee67ee72a5054b9ecee23eadf75f1

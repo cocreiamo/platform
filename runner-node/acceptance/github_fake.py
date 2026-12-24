@@ -1,7 +1,7 @@
 """A fake of GitHub, for GARM in scale set mode. It is the written contract of how we believe GitHub behaves.
 
 It answers exactly the calls that GARM v0.2.2 makes to register an organization and a scale set, to listen for
-jobs, to make a just-in-time runner and to remove it. Each call is in CONTRACT below with the belief behind it and
+jobs, to make a just-in-time runner and to remove one that is left behind. Each call is in CONTRACT below with the belief behind it and
 where the belief was read. A call that is not in CONTRACT is answered 404 and kept in `unknown`: the acceptance test
 fails on it, because GARM then does something that this contract does not describe.
 
@@ -52,12 +52,16 @@ CONTRACT = [
      "that version already (garm-provider-common, the install template: /opt/cache/actions-runner/<version>)."),
     ("GET", r"/api/v3/orgs/(?P<org>[\w.-]+)/actions/runners", "installation",
      "REST, Self-hosted runners: 'List self-hosted runners for an organization'. GARM compares it with its own list."),
+    ("GET", r"/api/v3/orgs/(?P<org>[\w.-]+)/actions/runner-groups", "installation",
+     "REST, Self-hosted runner groups: 'List self-hosted runner groups for an organization'. GARM finds the number "
+     "of the group that a scale set names (util/github/client.go: getOrganizationRunnerGroupIDByName). A group "
+     "that is not there is an error, at the registration: the group is made first."),
     ("POST", r"/api/v3/orgs/(?P<org>[\w.-]+)/actions/runners/registration-token", "installation",
      "REST, Self-hosted runners: 'Create a registration token for an organization': it ends in one hour. It needs "
      "the organization permission 'Self-hosted runners: write'. GARM token.go: CreateEntityRegistrationToken."),
-    ("POST", r"/actions/runner-registration", "registration",
+    ("POST", r"/api/v3/actions/runner-registration", "registration",
      "The registration token is exchanged for the address of the Actions service of the organization and a token "
-     "for it. Not in the REST reference: read in GARM token.go (getActionServiceInfo: 'Authorization: RemoteAuth "
+     "for it. The call is on the API address (api.github.com, or /api/v3 elsewhere). Not in the REST reference: read in GARM token.go (getActionServiceInfo: 'Authorization: RemoteAuth "
      "<token>', body {url, runner_event: register}) and SCALESET: 'The client automatically exchanges credentials "
      "for a registration token + admin token'."),
     ("GET", r"/_services/actions/_apis/runtime/runnergroups/?", "admin",
@@ -185,10 +189,17 @@ class GitHubFake:
             return request
 
     def complete_job(self, request: int, runner_name: str) -> None:
-        """The job is over: GitHub says which runner ran it, and one runner fewer is needed."""
+        """The job is over: GitHub says which runner ran it, and one runner fewer is needed.
+
+        A belief, not something GARM asks for: GitHub itself forgets a runner made with a just-in-time
+        configuration when its one job is over (Actions documentation, "ephemeral runners"). GARM v0.2.2 counts on
+        it: at this message it only destroys the VM (workers/scaleset/scaleset_helper.go, HandleJobsCompleted).
+        """
         with self.lock:
             runner = next((each for each in self.runners.values() if each["name"] == runner_name), None)
             self.assigned -= 1
+            if runner:
+                del self.runners[runner["id"]]
             self._message([{"messageType": "JobCompleted", "runnerRequestId": request, "jobId": f"job-{request}",
                             "ownerName": self.organization, "repositoryName": "example-repository",
                             "jobDisplayName": "acceptance", "eventName": "push", "result": "succeeded",
@@ -289,11 +300,14 @@ class GitHubFake:
     @staticmethod
     def _answer(request: BaseHTTPRequestHandler, status: int, answer) -> None:
         data = b"" if answer is None else json.dumps(answer).encode()
-        request.send_response(status)
-        request.send_header("Content-Type", "application/json")
-        request.send_header("Content-Length", str(len(data)))
-        request.end_headers()
-        request.wfile.write(data)
+        try:
+            request.send_response(status)
+            request.send_header("Content-Type", "application/json")
+            request.send_header("Content-Length", str(len(data)))
+            request.end_headers()
+            request.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the client stopped waiting, as GARM does with a poll when a scale set is taken away
 
     def _do(self, method, pattern, found, query, body, request):
         route = f"{method} {pattern}"
@@ -320,6 +334,11 @@ class GitHubFake:
             return 200, [{"os": "linux", "architecture": "x64", "filename": name,
                           "download_url": f"https://github.com/actions/runner/releases/download/v{self.runner_version}/{name}"}]
 
+        if pattern.endswith("/actions/runner-groups"):
+            groups = [{"id": id, "name": name, "default": id == 1, "visibility": "all" if id == 1 else "private",
+                       "allows_public_repositories": False} for id, name in self.runner_groups.items()]
+            return 200, {"total_count": len(groups), "runner_groups": groups}
+
         if pattern.endswith("/actions/runners"):
             return 200, {"total_count": 0, "runners": []}
 
@@ -329,7 +348,7 @@ class GitHubFake:
                 self.registration_tokens.add(token)
             return 201, {"token": token, "expires_at": _iso(3600)}
 
-        if pattern == r"/actions/runner-registration":
+        if pattern.endswith("/actions/runner-registration"):
             if not str(body.get("url", "")).rstrip("/").endswith(f"/{self.organization}"):
                 return 404, {"message": "Not Found"}
             with self.lock:

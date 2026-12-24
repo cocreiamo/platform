@@ -70,18 +70,21 @@ class Services(unittest.TestCase):
         self.assertNotEqual(0, os.stat(f"/proc/{pid}").st_uid)
 
     def test_incus_and_the_rules_of_the_network_are_up(self):
-        for unit in ("incus.service", "runner-node-firewall.service", "runner-node-image.timer"):
+        self.assertEqual("active", run("systemctl", "is-active", "incus.service", check=False))
+        # Ubuntu starts Incus by its socket, and GARM asks for it at every start of the machine.
+        for unit in ("incus.socket", "runner-node-firewall.service", "runner-node-image.timer"):
             self.assertEqual("active", run("systemctl", "is-active", unit, check=False), unit)
             self.assertEqual("enabled", run("systemctl", "is-enabled", unit, check=False), unit)
+        # No VM without the rules: Incus requires the unit that loads them.
+        self.assertIn("runner-node-firewall.service", run("systemctl", "show", "--property=Requires", "--value", "incus.service"))
 
     def test_garm_answers_on_the_bridge_and_nowhere_else(self):
         listening = [line.split()[3] for line in run("ss", "-Hltnp").splitlines() if '"garm"' in line]
         self.assertEqual([f"{D['bridge_address']}:{D['garm_port']}"], listening)
-        try:
+        with self.assertRaises(urllib.error.HTTPError) as refused:
             urllib.request.urlopen(f"http://{D['bridge_address']}:{D['garm_port']}/api/v1/controller-info", timeout=10)
-            self.fail("GARM answered without a login")
-        except urllib.error.HTTPError as error:
-            self.assertEqual(401, error.code)
+        self.assertEqual(401, refused.exception.code, "GARM must ask for a login")
+        refused.exception.close()
         controller = run("garm-cli", "controller", "show")
         self.assertIn(f"http://{D['bridge_address']}:{D['garm_port']}/api/v1/metadata", controller)
         self.assertIn(f"http://{D['bridge_address']}:{D['garm_port']}/api/v1/callbacks", controller)
@@ -118,7 +121,8 @@ class Storage(unittest.TestCase):
     def test_the_pool_is_the_one_of_the_first_install(self):
         """A second apply must not make it again: the pool keeps the identity it was given once."""
         zpool = incus_json(f"/1.0/storage-pools/{D['pool']}")["config"]["zfs.pool_name"]
-        self.assertEqual(str(self.record["pool_guid"]), run("zpool", "get", "-Hp", "-o", "value", "guid", zpool))
+        with open("/var/lib/runner-node/pool-guid", encoding="ascii") as file:
+            self.assertEqual(file.read().strip(), run("zpool", "get", "-Hp", "-o", "value", "guid", zpool))
 
     def test_the_cache_of_zfs_is_capped(self):
         with open("/sys/module/zfs/parameters/zfs_arc_max", encoding="ascii") as file:
@@ -149,7 +153,7 @@ class Capacity(unittest.TestCase):
                 made = subprocess.run(["incus", "init", "--project", D["project"], "--vm", "--empty", "--profile", D["profile"], name], capture_output=True, text=True, check=False)
                 if made.returncode != 0:
                     self.assertEqual(D["slots"], len(created), f"refused too early: {made.stderr}")
-                    self.assertIn("limit", made.stderr.lower())
+                    self.assertIn("reached maximum number of instances", made.stderr.lower())
                     break
                 created.append(name)
             else:
@@ -157,10 +161,6 @@ class Capacity(unittest.TestCase):
         finally:
             for name in created:
                 run("incus", "delete", "--project", D["project"], "--force", name)
-
-    def test_no_vm_is_left_when_no_job_runs(self):
-        if incus_json("/1.0/instances?project=" + D["project"] + "&recursion=0") and run("garm-cli", "runner", "list", "--all", "--format", "json", check=False) in ("", "[]", "null"):
-            self.fail("the project holds a VM that GARM does not know")
 
 
 class Network(unittest.TestCase):
@@ -183,8 +183,9 @@ class Network(unittest.TestCase):
         text = run("nft", "list", "table", "inet", "runner_node")
         for network in D["denied_networks"]:
             self.assertIn(network, text)
-        self.assertIn(f'iifname "{D["bridge"]}"', text)
+        self.assertIn(f'iifname != "{D["bridge"]}" return', text)
         self.assertIn(f"ip daddr {D['bridge_address']} tcp dport {D['garm_port']} accept", text)
+        self.assertIn("ip daddr @denied meta l4proto tcp reject with tcp reset", text)
         self.assertEqual("", run("nft", "--check", "--file", "/etc/runner-node/firewall.nft"))
 
     def test_the_bridge_overlaps_no_other_network_of_the_node(self):

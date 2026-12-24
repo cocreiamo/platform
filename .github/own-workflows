@@ -20,3 +20,4 @@ update-copies.yml: proposes the newer version of each copy that Copybara keeps, 
 update-dependencies.yml: runs Renovate for every repository
 update-forks.yml: proposes to each fork what its upstream has added
 verify.yml: lifecycle.yml calls it to verify a change
+runner-canary.yml: a private repository calls it to prove, in real jobs, what the runner of the organization promises
