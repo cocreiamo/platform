@@ -51,9 +51,11 @@ description = "Prove that the status page and its checker can be built, with the
 env = { SITES = "services/status/sites.example.yaml" }
 run = "mise run services:status:build"
 
+# As many test files side by side as this machine has room for. Node by itself starts one for each CPU but one, and
+# does not look at the memory.
 [tasks.test]
 description = "Run the tests"
-run = "node --test '*/*.test.ts' '*/*/*.test.ts'"
+run = "node --test --test-concurrency=$(mise run workers node-test) '*/*.test.ts' '*/*/*.test.ts'"
 
 [tasks."test:provide"]
 description = "Test the resources with the real OpenTofu and Atmos, and a simulated Cloudflare"
