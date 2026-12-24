@@ -2,6 +2,11 @@
 // that is still supported, and a second run changes nothing. It says what it took away, what it kept and why, and
 // what is left for a person. It does not commit.
 //
+// It moves a repository whole or not at all. It reads and decides first. Then it writes the new mise.toml and asks
+// mise for the lock: the one step that needs the network, and so the one that fails for a reason outside. If mise
+// fails, mise.toml and mise.lock are put back as they were, and nothing else was written yet. A run that stops leaves
+// the repository as it was, and the next run moves it. The lock is never taken away: mise writes it over the old one.
+//
 // It began as a Python script that moved the first repositories to v6. It does what the script did, but where the
 // script was wrong: the tests say where, each with "the script".
 //
@@ -9,7 +14,7 @@
 // supported repository is older than that. Steps 2, 6, 7, 9 and 10 are for every release and stay.
 //
 // It imports nothing that `npm ci` brings: a repository runs it from a fresh checkout of the release.
-import { chmodSync, copyFileSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { lockPlatforms, lockPlatformsSetting } from "../lib/lock-platforms.ts";
 import { run } from "../lib/run.ts";
@@ -23,13 +28,16 @@ const PYTHON_PROJECT_FILES = ["pyproject.toml", "uv.lock", "requirements.txt"];
 
 /**
  * Moves the repository in `repository` to the release that the checkout in `platform` is at.
- * `say` gets each line for the person: what was taken away, what was kept, what is left to do.
+ * `say` gets each line for the person: what was taken away, what was kept, what is left to do. It gets them when the
+ * repository is moved, and none when it is not.
  */
 export function migrate(repository: string, platform: string, say: (line: string) => void = console.log): void {
+    /** The lines for the person, kept until the files are written: a run that stops took nothing away. */
+    const lines: string[] = [];
+    const note = (line: string) => void lines.push(line);
     const here = (path: string) => join(repository, path);
     /** A text file with the line ends of Unix, whatever it had: what is written back has only those. */
     const read = (path: string) => readFileSync(here(path), "utf8").replace(/\r\n?/g, "\n");
-    const remove = (path: string) => rmSync(here(path), { recursive: true, force: true });
     const git = (args: string[], accept = [0]) => run("git", args, { cwd: repository, capture: true, accept }).output;
 
     const commit = run("git", ["-C", platform, "rev-parse", "HEAD"], { capture: true }).output.trim();
@@ -38,7 +46,8 @@ export function migrate(repository: string, platform: string, say: (line: string
     const version = described.output.trim();
     if (!existsSync(here("mise.toml"))) throw new Failure("No mise.toml here: run this in the folder of the repository");
 
-    // 0. mise reads the mise.toml of a repository only when a person trusted it: a fresh clone is not.
+    // 0. mise reads the mise.toml of a repository only when a person trusted it: a fresh clone is not. This changes
+    //    what mise remembers of the person, not a file of the repository.
     run("mise", ["trust", "-q"], { cwd: repository });
 
     let miseToml = read("mise.toml");
@@ -53,7 +62,7 @@ export function migrate(repository: string, platform: string, say: (line: string
     for (const [block] of [...miseToml.matchAll(/^(?:#[^\n]*\n)*\[tasks\.[^\]\n]+\]\n(?:(?!\[)[^\n]+\n)*\n?/gm)]) {
         if (!/\breuse(?:@\S+)? lint\b/.test(block)) continue;
         miseToml = miseToml.replace(block, () => "");
-        say(`mise.toml: took away ${block.split("]")[0]!.split("[").at(-1)}`);
+        note(`mise.toml: took away ${block.split("]")[0]!.split("[").at(-1)}`);
     }
     // 4. (v5) Node is a tool of the repository.
     if (!/^node\s*=/m.test(miseToml)) {
@@ -80,21 +89,24 @@ export function migrate(repository: string, platform: string, say: (line: string
         ];
         return [{ tool, line, users }];
     });
-    /** Folders to delete at the end, once the files are written. */
-    const gone = [".mise/locks/npm-lhci-cli"];
+    /**
+     * Folders to delete at the end: what mise keeps beside the lock for a tool that left. The one of Lighthouse CI is
+     * the platform's since v5, unless the repository names that tool itself.
+     */
+    const gone = /^"npm:@lhci\/cli"\s*=/m.test(miseToml) ? [] : [".mise/locks/npm-lhci-cli"];
     for (const { tool, line, users } of decided) {
         if (users.length > 0) {
-            say(`mise.toml: kept ${tool}, used by ${users.slice(0, 5).join(", ")}`);
+            note(`mise.toml: kept ${tool}, used by ${users.slice(0, 5).join(", ")}`);
             continue;
         }
         miseToml = miseToml.replace(line, "");
-        say(`mise.toml: took away ${tool}`);
+        note(`mise.toml: took away ${tool}`);
         if (tool === "pipx:reuse") gone.push(".mise/locks/pipx-reuse");
         // What told uv which Python to take goes with uv, and [env] with it when nothing else is there.
         const setting = /^(?:#[^\n]*\n)*UV_PYTHON_PREFERENCE\s*=[^\n]*\n/gm;
         if (tool === "uv" && setting.test(miseToml)) {
             miseToml = miseToml.replace(setting, "").replace(/^\[env\]\n(?:\n|(?=\[)|(?![^]))/m, "");
-            say("mise.toml: took away UV_PYTHON_PREFERENCE of [env]");
+            note("mise.toml: took away UV_PYTHON_PREFERENCE of [env]");
         }
     }
     // 10. The tools are locked for the platforms that the platform declares (v8: Linux, and no longer macOS). A plain
@@ -108,41 +120,58 @@ export function migrate(repository: string, platform: string, say: (line: string
     } else {
         miseToml = miseToml.replace(platformsLine, () => lockPlatformsSetting);
     }
-    if (before !== lockPlatformsSetting) say(`mise.toml: the tools are locked for ${lockPlatforms.join(", ")}${before === undefined ? "" : `, no longer for ${before.split("=")[1]!.trim()}`}`);
+    if (before !== lockPlatformsSetting) note(`mise.toml: the tools are locked for ${lockPlatforms.join(", ")}${before === undefined ? "" : `, no longer for ${before.split("=")[1]!.trim()}`}`);
     miseToml = `${miseToml.replace(/\n+$/, "")}\n`;
 
-    // 6. The pin of the workflow. Nothing is written before both pins are found.
+    // 6. The pin of the workflow.
     const workflow = ".github/workflows/lifecycle.yml";
     if (!existsSync(here(workflow))) throw new Failure(`No ${workflow} here: cocreiamo/template has it`);
     const workflowPin = /(cocreiamo\/platform\/\.github\/workflows\/lifecycle\.yml@)[0-9a-f]{40} # v\S+/g;
     const lifecycle = read(workflow);
     if ([...lifecycle.matchAll(workflowPin)].length !== 1) throw new Failure(`${workflow} must call lifecycle.yml of the platform once, by a commit with its version beside it`);
-    writeFileSync(here("mise.toml"), miseToml);
-    writeFileSync(here(workflow), lifecycle.replace(workflowPin, (_, before: string) => `${before}${commit} # ${version}`));
 
-    // 7. The files that are the same everywhere.
-    for (const same of ["SECURITY.md", ".github/workflows/scorecard.yml"]) {
-        copyFileSync(join(platform, same), here(same));
-        chmodSync(here(same), statSync(join(platform, same)).mode & 0o7777);
-    }
+    // 7. The files that are the same everywhere, read from the release.
+    const same = ["SECURITY.md", ".github/workflows/scorecard.yml"].map((path) => ({ path, bytes: readFileSync(join(platform, path)), mode: statSync(join(platform, path)).mode & 0o7777 }));
 
     // 8. (v6) A workflow that only this repository has is declared with its reason. The reason is a person's: the line
     //    is written without one, and check:shape fails on it until somebody writes it or moves the workflow to a command.
     const declared = existsSync(here(".github/own-workflows")) ? read(".github/own-workflows") : "";
     const own = readdirSync(here(".github/workflows")).sort()
         .filter((name) => !["lifecycle.yml", "scorecard.yml"].includes(name) && !declared.split("\n").some((each) => each.startsWith(`${name}:`)));
-    if (own.length > 0) {
-        writeFileSync(here(".github/own-workflows"), declared + own.map((name) => `${name}:\n`).join(""));
-        say(`.github/own-workflows: WRITE THE REASON after the colon, or move the workflow to a command: ${own.join(", ")}`);
+    if (own.length > 0) note(`.github/own-workflows: WRITE THE REASON after the colon, or move the workflow to a command: ${own.join(", ")}`);
+
+    // 9. The lock holds the tools of the repository only (v5: the lock of Lighthouse CI is the platform's), for the
+    //    platforms of step 10 only. A plain `mise lock` over the old lock does both: it takes away the tools and the
+    //    platforms that the new mise.toml no longer names, and keeps the version and the packages that each other tool
+    //    was locked at. With `--platform` it would keep the platforms that left; over no lock it would lock every tool
+    //    again at what is newest today (seen with mise 2026.12.8). So the lock is not deleted first, and a repository
+    //    is never left without one. mise reads mise.toml in the folder, so that file is written before mise is asked,
+    //    and put back with the lock if mise fails: they are the two files changed so far.
+    const asItWas = { "mise.toml": readFileSync(here("mise.toml")), "mise.lock": existsSync(here("mise.lock")) ? readFileSync(here("mise.lock")) : undefined };
+    writeFileSync(here("mise.toml"), miseToml);
+    try {
+        run("mise", ["trust", "-q"], { cwd: repository });
+        run("mise", ["lock"], { cwd: repository });
+        if (!existsSync(here("mise.lock"))) throw new Failure("mise lock ended well and made no mise.lock");
+    } catch (failure) {
+        for (const [path, bytes] of Object.entries(asItWas)) {
+            if (bytes === undefined) rmSync(here(path), { force: true });
+            else writeFileSync(here(path), bytes);
+        }
+        throw failure;
     }
 
-    // 9. The lock holds the tools of the repository only (v5: the lock of Lighthouse CI is the platform's).
-    remove("mise.lock");
-    for (const folder of gone) remove(folder);
+    // From here on nothing asks anything of the outside: these are writes in the folder.
+    writeFileSync(here(workflow), lifecycle.replace(workflowPin, (_, before: string) => `${before}${commit} # ${version}`));
+    for (const { path, bytes, mode } of same) {
+        writeFileSync(here(path), bytes);
+        chmodSync(here(path), mode);
+    }
+    if (own.length > 0) writeFileSync(here(".github/own-workflows"), declared + own.map((name) => `${name}:\n`).join(""));
+    for (const folder of gone) rmSync(here(folder), { recursive: true, force: true });
     for (const folder of [".mise/locks", ".mise"]) {
         if (statSync(here(folder), { throwIfNoEntry: false })?.isDirectory() && readdirSync(here(folder)).length === 0) rmdirSync(here(folder));
     }
-    run("mise", ["trust", "-q"], { cwd: repository });
-    run("mise", ["lock", "--platform", lockPlatforms.join(",")], { cwd: repository });
+    for (const line of lines) say(line);
     say("Now: read `git diff`, `git add` the files by name (new: SECURITY.md, scorecard.yml, own-workflows; gone: .mise/locks), commit, and run `mise run ci`: check:tools passes only when mise.lock is committed, and check:shape says what is left.");
 }

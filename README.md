@@ -80,9 +80,11 @@ the repository, with a Node that mise brings without reading the `mise.toml` the
     mise --no-config exec node@24 -- node <folder>/migrate/migrate.ts
 
 It moves the two pins to that release, takes away what the release made inherited, copies the files that are the same
-everywhere, writes the platforms that the tools are locked for, and makes `mise.lock` again for them. It prints what it took away, what it kept and why, and what is left for a
-person. It does not commit: read `git diff`, commit, and run `mise run ci`. It can be run again, and it moves a
-repository from any release that is still supported, which is 30 days.
+everywhere, writes the platforms that the tools are locked for, and asks mise to lock for them over the `mise.lock`
+that is there. It prints what it took away, what it kept and why, and what is left for a person. It does not commit:
+read `git diff`, commit, and run `mise run ci`. It can be run again, and it moves a repository from any release that
+is still supported, which is 30 days. `mise lock` needs the network: when it fails, the command leaves the repository
+as it was, and the next run moves it.
 
 The notes of a breaking release say what breaks. For the move they give these two lines with their version, and list
 only what the command leaves to a person.
