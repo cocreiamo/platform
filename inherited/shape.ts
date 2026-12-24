@@ -108,7 +108,7 @@ export function lostShape(repository: string, platform: string, isPublic: boolea
     const read = (path: string) => (existsSync(join(repository, path)) ? readFileSync(join(repository, path), "utf8") : undefined);
 
     for (const path of inEveryRepository) {
-        if (read(path) === undefined) losses.push(`${path} is missing: copy it from ${template}, and write in it what is of this repository`);
+        if (read(path) === undefined) losses.push(`${path} is missing: copy it from ${template} and adapt it`);
     }
     for (const path of inPublicRepository) {
         if (isPublic === true && read(path) === undefined) losses.push(`${path} is missing, and this repository is public: copy it from ${template}`);

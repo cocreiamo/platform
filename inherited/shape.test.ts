@@ -67,7 +67,7 @@ test("a repository as the template makes it passes, on a computer and in a job, 
 
 for (const path of ["README.md", "LICENSE", ".gitignore", "REUSE.toml", "mise.toml", ".github/CODEOWNERS", ".github/workflows/lifecycle.yml"]) {
     test(`without ${path} it fails, and says which file to bring back`, () => {
-        fails({ [path]: null }, new RegExp(`^${path.replaceAll(".", "\\.")} is missing: copy it from https://github\\.com/cocreiamo/template`, "m"));
+        fails({ [path]: null }, new RegExp(`^${path.replaceAll(".", "\\.")} is missing: copy it from https://github\\.com/cocreiamo/template and adapt it$`, "m"));
     });
 }
 
