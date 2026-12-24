@@ -4,8 +4,8 @@
 # lifecycle.yml calls it for a repository whose resources.yaml says `tag-manager: {}`, when that file or the version
 # of the platform changes on main, and when a person asks for `publish`.
 #
-# The Worker, named tag-manager-<first label of the domain>, its domains and its secret
-# CONTAINER_CONFIG must exist already: a person creates them, once, with the task of the same name.
+# The Worker, named tag-manager-<first label of the domain>, its domains and, in the Secrets Store of the account, its
+# container configuration must exist already: a person gives them, once, with the task of the same name.
 name: Publish tag manager
 
 on:

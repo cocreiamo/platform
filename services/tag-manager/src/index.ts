@@ -4,7 +4,8 @@ import { environmentOf, serverFor, type Server } from "./servers.ts";
 interface Env {
     TAGGING: DurableObjectNamespace<TaggingServer>;
     PREVIEW: DurableObjectNamespace<PreviewServer>;
-    CONTAINER_CONFIG: string;
+    /** In the Secrets Store of the account: read when a container starts. */
+    CONTAINER_CONFIGURATION: { get(): Promise<string> };
     PREVIEW_HOSTNAME: string;
     IDLE_SECONDS_BEFORE_SLEEP: string;
 }
@@ -34,12 +35,13 @@ abstract class ServerContainer extends DurableObject<Env> {
     private async startAndWait(): Promise<void> {
         const container = this.ctx.container!;
         if (!container.running) {
+            const configuration = await this.env.CONTAINER_CONFIGURATION.get();
             container.start({
                 image: container.images.base,
                 instance: "basic",
                 // It downloads its configuration from Google and forwards the measurements.
                 enableInternet: true,
-                env: environmentOf(this.server, this.env.CONTAINER_CONFIG, this.env.PREVIEW_HOSTNAME),
+                env: environmentOf(this.server, configuration, this.env.PREVIEW_HOSTNAME),
             });
         }
         await container.setInactivityTimeout(Number(this.env.IDLE_SECONDS_BEFORE_SLEEP) * 1000);
