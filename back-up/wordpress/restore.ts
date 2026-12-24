@@ -10,7 +10,7 @@ await task(() => withHosting(async ({ name, folder, remote, copy }) => {
     const stored = join(folder, "copy");
     mkdirSync(stored);
 
-    await step("Read the copy", () => readCopy(openStorage(process.env), name, RESTORE_DAY, stored));
+    await step("Read the copy", () => readCopy(openStorage(process.env), RESTORE_DAY, stored));
     const beside = `restored-${name}-${RESTORE_DAY}`;
     await step("Write it on the server, outside the site", () => {
         // mkdir without -p: an earlier copy is never overwritten.

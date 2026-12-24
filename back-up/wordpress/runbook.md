@@ -6,6 +6,8 @@ Each month has an archive of its own, which keeps a copy of every day for a year
 - **Nobody can change or delete a copy for 30 days**, not even the job that writes it: the bucket refuses. After a year the bucket lets it go.
 - **When a month begins, the copy is brought to life** on a machine of GitHub that lives for some minutes and has no way out to the
   internet: database, WordPress, home page. The same happens at every run by hand. If it does not open, the run fails and GitHub writes.
+- **A repository that gets another name keeps its copies.** They are stored under the number of the repository, which GitHub never
+  changes, and a restore reads every copy there. Each copy also carries the name that the repository had that day, for people.
 
 A person who asks to be forgotten stays in the copies until they expire: say so in the privacy notice of the site.
 
