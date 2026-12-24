@@ -6,7 +6,7 @@
 #   jobs:
 #     publish:
 #       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/publish-build-cache.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/publish-build-cache.yml@<version>
 name: Publish build cache
 
 on:

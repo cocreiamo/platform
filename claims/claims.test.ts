@@ -122,7 +122,6 @@ test("the call by tag names a release that holds tell-claims.yml, and must answe
     const git = (...args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
     assert.deepEqual(direct.filter((call) => call.by === "tag"), [{ job: "by-tag", repository: "cocreiamo/platform", file: "tell-claims.yml", by: "tag", at: ASKED }]);
     assert.match(ASKED, /^v\d+\.\d+\.\d+$/);
-    assert.match(asking, /tell-claims\.yml@v[\d.]+ # zizmor: ignore\[unpinned-uses\] \S/, "zizmor refuses a tag without the comment and its reason");
     // The first release that holds the file, whatever tag is asked today.
     const ofV810: Call = { job: "by-tag", repository: "cocreiamo/platform", file: "tell-claims.yml", by: "tag", at: "v8.1.0" };
     assert.deepEqual(expected(ofV810, REF, EXPECTED_OF_V8_1_0.commit), {
@@ -213,7 +212,7 @@ test("until a release holds tell-claims.yml the call by tag is not asked, and fr
 test("from the first release that holds relay-claims.yml the run fails until the call by tag two deep is written, and gives its lines", () => {
     const V99_0_0 = { tag: "v99.0.0", holds: [TOLD_BY, THROUGH] };
     const job = byTagJob("cocreiamo/platform", "v99.0.0", THROUGH);
-    assert.equal(job, "  nested-by-tag:\n    permissions:\n      id-token: write\n    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@v99.0.0 # zizmor: ignore[unpinned-uses] the call by a tag is what is asked\n");
+    assert.equal(job, "  nested-by-tag:\n    permissions:\n      id-token: write\n    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@v99.0.0\n");
     assert.deepEqual(judge(calls, answered(calls), V99_0_0), {
         wrong: [`The release v99.0.0 holds relay-claims.yml, and ask-claims.yml does not call it by a tag yet. Add this job to .github/workflows/ask-claims.yml, and \`nested-by-tag\` to \`needs\` of the job compare:\n${job}`],
         notes: [`The call by a tag asks ${ASKED}, and the newest release is v99.0.0: any release that holds tell-claims.yml gives the same answer.`],

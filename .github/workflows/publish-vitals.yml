@@ -6,7 +6,7 @@
 #   jobs:
 #     publish:
 #       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/publish-vitals.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/publish-vitals.yml@<version>
 name: Publish vitals
 
 on:

@@ -51,7 +51,7 @@ test("pip install without --require-hashes is refused, in a command and in a wor
 
 test("a command written as a list of words, as lib/run.ts takes it, is read as well", () => {
     refuses({ "mise-tasks/build.ts": `#!/usr/bin/env node\nrun("pip", ["install", "x"]);\n` }, /^mise-tasks\/build\.ts:2: `pip install`/);
-    refuses({ "mise.toml": `[task_config]\nincludes = [\n  "commands",\n  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${commit}", # v9.9.9\n]\n`, "commands/build.ts": `run("npm", ["install"]);\n` }, /^commands\/build\.ts:1: `npm install`/);
+    refuses({ "mise.toml": `[task_config]\nincludes = [\n  "commands",\n  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=v9.9.9",\n]\n`, "commands/build.ts": `run("npm", ["install"]);\n` }, /^commands\/build\.ts:1: `npm install`/);
 });
 
 test("apt install is refused", () => {

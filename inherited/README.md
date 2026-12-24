@@ -13,7 +13,7 @@ lockfile_platforms = ["linux-x64"]
 [task_config]
 includes = [
   "mise-tasks",
-  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=<commit>", # <version>
+  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=<version>",
 ]
 
 [tools]
@@ -74,8 +74,9 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   reads the workflows, the actions (`action.yml`), `mise.toml` and the folders of the commands, line by line, and fails
   on `pip install` without `--require-hashes`, `apt install`, `npm install` (not `npm ci`), `npx` of a package that no
   `package-lock.json` names, `uvx` and `pipx run`, a download piped to a shell, and a container image that is not named
-  by its digest (an action or a called workflow that is not named by a commit is refused by zizmor, in
-  `check:workflows`). Each line of the failure names the file, the line and what to write instead; mostly, a tool in
+  by its digest (an action or a called workflow of others that is not named by a commit is refused by zizmor, in
+  `check:workflows`, with the configuration in [`zizmor.yml`](zizmor.yml) and none of the repository's own; the
+  platform alone is named by the tag of a release, and `check:shape` refuses it at a branch). Each line of the failure names the file, the line and what to write instead; mostly, a tool in
   `[tools]` and `mise lock`. It skips what `.copied` lists.
   - **PHP and rsync** are on every machine in a version of its own, so a line that starts `php` or `rsync` fails until
     the program is a tool of the repository: `"conda:php" = "<version>"`, `"conda:rsync" = "<version>"`. These are the
@@ -159,7 +160,7 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   are named in the [`mise.toml`](../mise.toml) of this repository and locked in its `mise.lock`. mise fetches the whole
   repository with the commands, at the release that the project follows, and a command installs what it needs from
   that lock the first time it runs ([`lib/tool.ts`](../lib/tool.ts)). So the `mise.lock` of a project holds only its
-  own tools, and a release that changes a tool here changes one line of a project: the commit it follows. A tool made
+  own tools, and a release that changes a tool here changes only the release that a project names. A tool made
   of packages, from npm or from PyPI, is locked whole: `mise.lock` holds the digest of a file in `.mise/locks/` that
   names every package with its hash, and neither mise nor uv installs a file whose hash is another.
   The commands that publish and back up a WordPress site copy with the rsync of this repository, `conda:rsync`. They

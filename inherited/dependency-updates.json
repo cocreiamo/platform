@@ -23,19 +23,23 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The commands that a mise.toml includes from a repository of ours, which Renovate does not read by itself: those of the platform, and those of any other repository of ours that offers commands. The line names a commit, with its release after it: `?ref=<commit>\", # v1.2.3`. An include with no release after it is not read, and never moves. The tools of the commands are in the mise.toml of the repository that offers them, where Renovate reads them as it reads the tools of any repository",
+      "description": "The commands that a mise.toml includes from a repository of ours, which Renovate does not read by itself: those of the platform, and those of any other repository of ours that offers commands. The platform is named by the tag of a release, `?ref=v1.2.3\"`, and the second string reads it: Renovate writes the next tag where that one stands, and no commit. Any other repository of ours is named by a commit, with its release after it: `?ref=<commit>\", # v1.2.3`, which the first string reads; it reads the platform too where a repository still names it that way, as all did until version 9. An include of another form is not read, and never moves. The tools of the commands are in the mise.toml of the repository that offers them, where Renovate reads them as it reads the tools of any repository",
       "managerFilePatterns": ["/(^|/)mise\\.toml$/"],
-      "matchStrings": ["\"git::https://github\\.com/(?<depName>cocreiamo/[\\w.-]+?)\\.git//[^?\"\\s]+\\?ref=(?<currentDigest>[a-f0-9]{40})\",? # (?<currentValue>v\\S+)"],
+      "matchStrings": [
+        "\"git::https://github\\.com/(?<depName>cocreiamo/[\\w.-]+?)\\.git//[^?\"\\s]+\\?ref=(?<currentDigest>[a-f0-9]{40})\",? # (?<currentValue>v\\S+)",
+        "\"git::https://github\\.com/(?<depName>cocreiamo/platform)\\.git//[^?\"\\s]+\\?ref=(?<currentValue>v\\d+\\.\\d+\\.\\d+)\""
+      ],
       "datasourceTemplate": "github-tags"
     }
   ],
   "packageRules": [
     {
-      "description": "A release of ours comes in one pull request: the workflow and the commands of the same version. Before every other update: the limit of pull requests in an hour once left a release of ours waiting behind the dependencies. It waits 3 days, so that a wrong release breaks our own repositories first. Renovate must not write mise.lock for it: the commands are included in mise.toml, Renovate passes the name of every update of that file to `mise lock`, this repository too, as if it were a tool, mise refuses, and Renovate gives up the whole repository. There is nothing to write: the commands bring their tools from the mise.lock of the platform, and the mise.lock of a repository holds only its own. The name that ends in .git is the include of the shared tools, which a repository has until it follows version 5",
+      "description": "A release of ours comes in one pull request: the workflow and the commands of the same version, each named by the tag of the release. The tag stays a tag (pinDigests): Renovate would write its commit in the workflow, as it does for every action of others, and the credential brokers admit a job by the tag that called it. Before every other update: the limit of pull requests in an hour once left a release of ours waiting behind the dependencies. It waits 3 days, so that a wrong release breaks our own repositories first. Renovate must not write mise.lock for it: the commands are included in mise.toml, Renovate passes the name of every update of that file to `mise lock`, this repository too, as if it were a tool, mise refuses, and Renovate gives up the whole repository. There is nothing to write: the commands bring their tools from the mise.lock of the platform, and the mise.lock of a repository holds only its own. The name that ends in .git is the include of the shared tools, which a repository has until it follows version 5",
       "matchPackageNames": ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"],
       "minimumReleaseAge": "3 days",
       "groupName": "platform",
       "prPriority": 10,
+      "pinDigests": false,
       "skipArtifactsUpdate": true
     },
     {

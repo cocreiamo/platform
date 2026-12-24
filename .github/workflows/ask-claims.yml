@@ -31,13 +31,13 @@ jobs:
   by-branch:
     permissions:
       id-token: write
-    uses: cocreiamo/platform/.github/workflows/tell-claims.yml@main # zizmor: ignore[unpinned-uses] the call by a branch is what is asked
+    uses: cocreiamo/platform/.github/workflows/tell-claims.yml@main
 
   # The first release that holds tell-claims.yml. Renovate moves the tag and writes no commit in its place (renovate.json).
   by-tag:
     permissions:
       id-token: write
-    uses: cocreiamo/platform/.github/workflows/tell-claims.yml@v8.1.0 # zizmor: ignore[unpinned-uses] the call by a tag is what is asked
+    uses: cocreiamo/platform/.github/workflows/tell-claims.yml@v8.1.0
 
   # Two calls deep. The commit that added relay-claims.yml: it holds tell-claims.yml too, which that file calls.
   nested-by-commit:
@@ -48,7 +48,7 @@ jobs:
   nested-by-branch:
     permissions:
       id-token: write
-    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@main # zizmor: ignore[unpinned-uses] the call by a branch is what is asked
+    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@main
 
   compare:
     name: Compare

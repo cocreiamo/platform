@@ -10,7 +10,7 @@ import { Failure, task } from "../../../lib/task.ts";
 await task(() => {
     const platform = realpathSync(join(import.meta.dirname, "../../.."));
     const repository = realpathSync(".");
-    // The platform holds the shape and follows no release of itself: it has no pin to keep, and the commands that
+    // The platform holds the shape and follows no release of itself: it names no release of itself, and the commands that
     // the others inherit are its own. What must stay equal everywhere holds for it too.
     const losses = `${platform}${sep}`.startsWith(`${repository}${sep}`) ? lostEverywhere(repository) : lostShape(repository, platform);
     if (losses.length > 0) throw new Failure(["This repository has lost its shape:", ...losses].join("\n"));

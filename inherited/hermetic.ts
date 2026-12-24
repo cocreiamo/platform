@@ -157,8 +157,8 @@ function named(line: string): string[] {
         // A file of this repository (`./`), or of the repository of the workflow (`$/`), is at the commit that runs.
         if (uses.startsWith("./") || uses.startsWith("$/") || isUnknown(uses)) return [];
         if (uses.startsWith("docker://")) return pinnedImage(uses.slice("docker://".length));
-        // An action or a workflow that follows a tag is refused by zizmor in check:workflows: one guard for one promise.
-        // check-workflows.test.ts sees it refuse.
+        // An action or a workflow of others that follows a tag is refused by zizmor in check:workflows: one guard for
+        // one promise. check-workflows.test.ts sees it refuse. The platform alone is named by a tag: shape.ts.
         return [];
     }
     const image = /^\s*(?:-\s*)?(?:image|container):\s*["']?([^\s"'#{]+)/.exec(line)?.[1];

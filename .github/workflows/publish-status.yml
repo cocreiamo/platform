@@ -9,7 +9,7 @@
 #   jobs:
 #     publish:
 #       permissions: { contents: read, id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/publish-status.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/publish-status.yml@<version>
 #
 # The page and the checker are built with the tools of UptimeFlare, which are not ours: in a job of their own that
 # holds no credential. The job that holds one only uploads what was built.

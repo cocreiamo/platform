@@ -63,13 +63,23 @@ Each folder is named after what it does for a project, and holds its command, it
 ## Using it
 
 A new repository starts from `cocreiamo/template`, which already includes `inherited/` and calls `lifecycle.yml`.
-Both are named by the commit of a release, with the version beside it:
+Both name a release by its tag, `v1.2.3`, with exactly three numbers:
 
-    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<commit> # <version>
+    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<version>
 
-The commit is written in two places, the include of `mise.toml` and this line, and `check:shape` fails when
-they disagree. The commands run on Node 24 or newer, which a repository names among its own tools; they bring every
-other tool they need, from the `mise.lock` of this repository at that commit.
+    "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=<version>",
+
+The first line is in `.github/workflows/lifecycle.yml`, the second in `includes` of `mise.toml`. `check:shape` fails
+when they name different releases, or when one names a commit or a branch, and gives the line to write. The commands
+run on Node 24 or newer, which a repository names among its own tools; they bring every other tool they need, from
+the `mise.lock` of this repository at that release.
+
+A tag, and not a commit, because GitHub signs what the caller wrote: a job of a workflow called by a tag carries the
+tag in its claims, and the credential brokers give a credential to a job that a release called. A tag of this
+repository stays where it is: only an administrator creates one, nobody moves or deletes one, and a release cannot be
+changed. mise relies on that too: it fetches a release once on a machine, keeps it under the name of the tag, and
+does not ask again. This holds for this repository alone. Every action and workflow of others is named by a commit:
+`check:workflows` refuses it otherwise, and a repository cannot loosen that check with a `zizmor.yml` of its own.
 
 The weekly update of the dependencies proposes the next release.
 
@@ -82,7 +92,8 @@ the repository, with a Node that mise brings without reading the `mise.toml` the
     git clone --depth 1 --branch <version> https://github.com/cocreiamo/platform.git <folder>
     mise --no-config exec node@24 -- node <folder>/migrate/migrate.ts
 
-It moves the two pins to that release, takes away what the release made inherited, copies the files that are the same
+It writes the tag of that release in the two places, and in every other call of a workflow of this repository that
+named a commit with its version. It takes away what the release made inherited, copies the files that are the same
 everywhere, writes the platforms that the tools are locked for, and asks mise to lock for them over the `mise.lock`
 that is there. It prints what it took away, what it kept and why, and what is left for a person. It does not commit:
 read `git diff`, commit, and run `mise run ci`. It can be run again, and it moves a repository from any release that
