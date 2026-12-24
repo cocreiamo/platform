@@ -65,8 +65,25 @@ const withoutVersion = (name: string) => (name.lastIndexOf("@") > 0 ? name.slice
 /** A word that only the run can give: an expression of GitHub, a variable of the shell. */
 const isUnknown = (word: string) => word.includes("$");
 
+/** Composer, as mise.toml names it: the release of its authors on GitHub. */
+const COMPOSER = "github:composer/composer";
+
+/**
+ * The name of the Composer that `[tools]` of mise.toml brings: `composer` when the tool is given that name with
+ * `bin = "composer"`, `composer.phar` as its authors release it, nothing when it is not a tool.
+ */
+export function composerOf(miseToml: string): string | undefined {
+    const table = /^\[tools\]\n((?:(?!\[)[^\n]*\n?)*)/m.exec(miseToml)?.[1] ?? "";
+    const asked = new RegExp(`^"${COMPOSER}"\\s*=(.*)$`, "m").exec(table)?.[1];
+    if (asked === undefined) return undefined;
+    return /\bbin\s*=\s*"composer"/.test(asked) ? "composer" : "composer.phar";
+}
+
+/** A line that asks Composer to install what a composer.json names. */
+const installsWithComposer = (line: string) => /(?<![\w./-])composer(\.phar)? (?:-\S+ )*install(?![\w-])/.test(line);
+
 /** The rules for a line that starts programs, with its quotes, commas and brackets taken away. */
-function installs(line: string, npm: Set<string>): string[] {
+function installs(line: string, npm: Set<string>, composer: string | undefined): string[] {
     const found: string[] = [];
     const before = "(?<![\\w./-])";
     const options = "(?:-\\S+ )*";
@@ -85,6 +102,12 @@ function installs(line: string, npm: Set<string>): string[] {
         if (asked === undefined || isUnknown(asked)) continue;
         const name = withoutVersion(asked);
         if (!npm.has(name)) found.push(`\`npx ${name}\` downloads ${name}, which no package-lock.json names: add it to \`devDependencies\` of package.json and commit package-lock.json`);
+    }
+    // Composer as a tool of mise is the file that its authors release, with its checksum in mise.lock. Any other
+    // `composer` is the one of the machine.
+    const asked = new RegExp(`${before}(composer(?:\\.phar)?) ${options}(install|update|require)(?![\\w-])`).exec(line);
+    if (asked && asked[1] !== composer) {
+        found.push(`\`${asked[1]} ${asked[2]}\` runs the composer that the machine happens to have: add \`"${COMPOSER}" = { version = "<version>", bin = "composer" }\` to \`[tools]\` of mise.toml, run \`mise lock\`, and write \`composer ${asked[2]}\``);
     }
     const unlocked = new RegExp(`${before}(uvx|pipx run|pipx install|uv tool run|uv tool install)(?![\\w-])`).exec(line);
     if (unlocked) {
@@ -121,22 +144,33 @@ const isComment = (line: string) => /^\s*(#|\/\/|\/?\*)/.test(line);
 
 /**
  * Says what the repository in `repository` installs without a lock, one line for each, with the file and the line.
- * It reads the workflows, the actions, mise.toml and the folders of the commands.
+ * It reads the workflows, the actions, mise.toml and the folders of the commands; and, where Composer installs, looks
+ * for a composer.lock beside each composer.json.
  */
 export function notHermetic(repository: string): string[] {
     const files = ours(repository);
     const miseToml = existsSync(join(repository, "mise.toml")) ? readFileSync(join(repository, "mise.toml"), "utf8") : "";
     const folders = taskFolders(miseToml);
     const npm = lockedByNpm(repository, files);
+    const composer = composerOf(miseToml);
     const losses: string[] = [];
+    let composerInstalls = false;
     for (const path of files) {
         const yaml = isWorkflow(path) || isAction(path);
         if (!yaml && path !== "mise.toml" && !folders.some((folder) => path.startsWith(`${folder}/`))) continue;
         readFileSync(join(repository, path), "utf8").split("\n").forEach((line, index) => {
             if (isComment(line)) return;
             const plain = line.replace(/["'`,()[\]]/g, " ").replace(/\s+/g, " ");
-            for (const loss of [...installs(plain, npm), ...(yaml ? named(line) : [])]) losses.push(`${path}:${index + 1}: ${loss}`);
+            composerInstalls ||= installsWithComposer(plain);
+            for (const loss of [...installs(plain, npm, composer), ...(yaml ? named(line) : [])]) losses.push(`${path}:${index + 1}: ${loss}`);
         });
+    }
+    // Which composer.json a line reads is for the run to know, so every one of the repository has its lock.
+    if (composerInstalls) {
+        for (const path of files.filter((each) => each === "composer.json" || each.endsWith("/composer.json"))) {
+            if (files.includes(path.replace(/json$/, "lock"))) continue;
+            losses.push(`${path}: \`composer install\` finds no composer.lock beside this file and takes whatever versions are newest today: run \`composer update\` once and commit composer.lock`);
+        }
     }
     return losses;
 }
