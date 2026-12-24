@@ -23,8 +23,40 @@ function job(text: string, name: string): string {
 }
 const NOT_OF_AN_AUTHOR = "github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')";
 
-test("the pull request of an author starts no work: the first job of lifecycle.yml is skipped there", () => {
-    assert.ok(job(workflow("lifecycle.yml"), "read").includes(`if: ${NOT_OF_AN_AUTHOR}`));
+// Read decides which job gets a credential. It is the one job that runs on the pull request of an author every time,
+// so that a plan is made there when the change touches what is provided, and only then.
+test("on the pull request of an author one job always runs, Read, and it holds nothing of the project but resources.yaml", () => {
+    const read = job(workflow("lifecycle.yml"), "read");
+    assert.ok(!/\n    if:/.test(read), "Read runs for every event");
+    assert.ok(!/\n    needs:/.test(read));
+    assert.ok(read.includes("    permissions:\n      contents: read\n    outputs:"), "Read holds no credential: it reads, and nothing more");
+    const checkouts = read.split("- uses: actions/checkout@").slice(1);
+    assert.equal(checkouts.length, 2);
+    assert.ok(checkouts[0]!.includes("repository: ${{ job.workflow_repository }}"), "the first checkout is the platform");
+    assert.ok(checkouts[1]!.includes("sparse-checkout: resources.yaml\n") && checkouts[1]!.includes("sparse-checkout-cone-mode: false\n") && checkouts[1]!.includes("path: request\n"), "of the project, resources.yaml alone is written to the disk");
+    assert.ok(read.includes("HEAD_REF: ${{ github.head_ref }}"), "Read is told whose pull request it is");
+});
+
+test("every other job of lifecycle.yml waits for Read, and is told what to do by it alone", () => {
+    const text = workflow("lifecycle.yml");
+    const names = [...text.slice(text.indexOf("\njobs:\n")).matchAll(/\n  ([a-z-]+):\n/g)].map((found) => found[1]!).filter((name) => name !== "read");
+    assert.deepEqual(names, ["verify", "release", "provide", "publish", "publish-tag-manager", "back-up", "restore"]);
+    for (const name of names) assert.match(job(text, name), /\n    needs: (read|\[read, verify\])\n/, name);
+});
+
+test("provide.yml is called whenever Read ended well, so that its check is reported on every pull request", () => {
+    const provide = job(workflow("lifecycle.yml"), "provide");
+    assert.ok(provide.includes("    if: always() && needs.read.result == 'success'\n"), provide);
+    assert.ok(provide.includes("      provide: ${{ needs.read.outputs.provide == 'true' }}\n"));
+    const inner = job(workflow("provide.yml"), "provide");
+    assert.ok(inner.includes("    name: Provide\n"), "the rules of a repository can ask for `lifecycle / provide / Provide`");
+    assert.ok(inner.includes("    if: inputs.provide && inputs.move-state-old == ''\n"), "with nothing to provide the job skips itself, and is reported");
+    assert.ok(!/\n    needs:/.test(inner), "a job that waits for a skipped job is not reported the same way");
+    // The pull request of the queue plans nothing, and the one of an author does when the declaration changed.
+    const quiet = { ref: "refs/pull/1/merge", actor: "a-person", do: "", day: "", old: "", new: "", changed: ["resources.yaml"] };
+    const declared = "version: 1\ndomain: { name: a.example, records: {} }\n";
+    assert.equal(jobsFor({ ...quiet, name: "pull_request", headRef: "trunk-merge/pr-1/0a1b" }, declared).provide, "");
+    assert.equal(jobsFor({ ...quiet, name: "pull_request", headRef: "feat/a-shop" }, declared).provide, "true");
 });
 
 test("verify.yml is called also when the first job was skipped, so that its checks are reported", () => {
@@ -51,9 +83,9 @@ test("no other job of verify.yml runs on the pull request of an author", () => {
 test("on main, when nothing is left to verify, verify.yml is still called and its job skips itself: the check is reported", () => {
     // The word is never empty for a push or a pull request: an empty one would not call verify.yml at all.
     const quiet = { do: "", day: "", old: "", new: "", changed: [] };
-    assert.equal(jobsFor({ ...quiet, name: "push", ref: "refs/heads/main", actor: "trunk-io[bot]" }, "").verify, "nothing");
-    for (const actor of ["trunk-io[bot]", "a-person"]) for (const ref of ["refs/heads/main", "refs/heads/other"]) for (const name of ["push", "pull_request"]) {
-        assert.notEqual(jobsFor({ ...quiet, name, ref, actor }, "").verify, "", `${name} to ${ref} by ${actor}`);
+    assert.equal(jobsFor({ ...quiet, name: "push", ref: "refs/heads/main", actor: "trunk-io[bot]", headRef: "" }, "").verify, "nothing");
+    for (const actor of ["trunk-io[bot]", "a-person"]) for (const ref of ["refs/heads/main", "refs/heads/other"]) for (const [name, headRef] of [["push", ""], ["pull_request", "feat/a-shop"], ["pull_request", "trunk-merge/pr-1/0a1b"]] as const) {
+        assert.notEqual(jobsFor({ ...quiet, name, ref, actor, headRef }, "").verify, "", `${name} to ${ref} by ${actor}`);
     }
     const text = workflow("verify.yml");
     assert.match(text, /\n      run:\n(?:.*\n)*?        default: all\n/, "called without the word, as platform-ci.yml does, it verifies everything");
@@ -73,4 +105,6 @@ test("only what reads the built files waits for the build", () => {
     assert.ok(job(text, "publish").includes("    needs: [read, verify]\n"));
     // A job that waits for a skipped job is skipped too: on main, with nothing to build, Verify is skipped.
     for (const name of ["release", "provide", "publish-tag-manager", "back-up", "restore"]) assert.ok(job(text, name).includes("    needs: read\n"), name);
+    // And the plan, which a person reads, never waits for a job that runs code of the project.
+    assert.ok(!job(text, "provide").includes("verify"));
 });

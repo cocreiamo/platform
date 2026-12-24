@@ -196,6 +196,15 @@
           }
         }
       }
+    },
+    "destroys": {
+      "description": "What this change may destroy, or destroy and make again: each a component and the name that the thing has in this file, as domain.shop. A plan that destroys anything else is refused. Take the word away with the next change.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*(\\.[A-Za-z0-9._*@-]+)?$"
+      }
     }
   }
 }

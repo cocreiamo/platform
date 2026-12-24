@@ -98,5 +98,5 @@ test("the job that moves a state holds the credential of the state alone, and no
 test("a state is not moved while it is planned or applied: the two jobs wait for each other, and only one runs", () => {
     assert.equal(provide.jobs["move-state"]!.concurrency.group, provide.jobs.provide!.concurrency.group);
     assert.equal(provide.jobs["move-state"]!.if, "inputs.move-state-old != ''");
-    assert.equal(provide.jobs.provide!.if, "inputs.move-state-old == ''");
+    assert.equal(provide.jobs.provide!.if, "inputs.provide && inputs.move-state-old == ''");
 });

@@ -9,21 +9,38 @@ const WORDPRESS = `${DOMAIN}verify: { also-allow-licenses: [GPL-2.0-or-later] }\
 /** Who GitHub names for a merge of the queue, and for a person. */
 const [QUEUE, PERSON] = ["trunk-io[bot]", "a-person"];
 /** A push to main by the merge queue, unless the event says otherwise. */
-const on = (event: Partial<Event>): Event => ({ name: "push", ref: "refs/heads/main", actor: QUEUE, do: "", day: "", old: "", new: "", changed: [], ...event });
+const on = (event: Partial<Event>): Event => ({ name: "push", ref: "refs/heads/main", actor: QUEUE, headRef: "", do: "", day: "", old: "", new: "", changed: [], ...event });
+/** The pull request that the merge queue opens to test a change, and the one that a person opened. */
+const ofTheQueue = (event: Partial<Event> = {}) => on({ name: "pull_request", ref: "refs/pull/2/merge", headRef: "trunk-merge/pr-1/0a1b", ...event });
+const ofAnAuthor = (event: Partial<Event> = {}) => on({ name: "pull_request", ref: "refs/pull/1/merge", headRef: "feat/a-shop", actor: PERSON, ...event });
 const NOTHING = { verify: "", "built-files": "{}", "also-allow-licenses": "", release: "", provide: "", "publish-site": "", "publish-site-address": "", "publish-wordpress-theme": "", "publish-tag-manager": "", "back-up": "", restore: "", "move-state-old": "", "move-state-new": "", "hosting-address": "", "hosting-host-key": "" };
 
 test("a repository that declares nothing is verified by the queue, not again on main, and released at a tag", () => {
-    assert.deepEqual(jobsFor(on({ name: "pull_request", ref: "refs/pull/1/merge" }), ""), { ...NOTHING, verify: "all" });
+    assert.deepEqual(jobsFor(ofTheQueue(), ""), { ...NOTHING, verify: "all" });
+    assert.deepEqual(jobsFor(ofAnAuthor(), ""), { ...NOTHING, verify: "nothing" });
     assert.deepEqual(jobsFor(on({}), ""), { ...NOTHING, verify: "nothing" });
     assert.deepEqual(jobsFor(on({ ref: "refs/tags/v1.2.3" }), ""), { ...NOTHING, release: "true" });
     assert.deepEqual(jobsFor(on({ name: "schedule" }), ""), NOTHING);
 });
 
-test("a pull request verifies and shows the plan, and publishes nothing", () => {
-    const pullRequest = (changed: string[]) => jobsFor(on({ name: "pull_request", ref: "refs/pull/1/merge", changed }), SITE);
-    assert.deepEqual(pullRequest(["resources.yaml"]), { ...NOTHING, verify: "all", "built-files": '{"site":"_site"}', provide: "true" });
-    assert.equal(jobsFor(on({ name: "pull_request", ref: "refs/pull/1/merge" }), WORDPRESS)["also-allow-licenses"], "GPL-2.0-or-later");
-    assert.equal(pullRequest(["src/index.html"]).provide, "", "no plan when the declaration is as it was");
+test("the pull request of the queue verifies, and plans and publishes nothing", () => {
+    for (const changed of [["resources.yaml"], [".github/workflows/lifecycle.yml"], ["src/index.html"]]) {
+        assert.deepEqual(jobsFor(ofTheQueue({ changed }), SITE), { ...NOTHING, verify: "all", "built-files": '{"site":"_site"}' }, changed[0]);
+    }
+    assert.equal(jobsFor(ofTheQueue(), WORDPRESS)["also-allow-licenses"], "GPL-2.0-or-later");
+});
+
+// A plan is for a reader. The pull request of the queue is opened after the person asked for the merge, and nobody
+// opens it: seen on 2026-12-24, a change was merged whose plan had failed there, unread.
+test("the pull request of an author shows the plan when the change touches what is provided, and verifies nothing", () => {
+    assert.deepEqual(jobsFor(ofAnAuthor({ changed: ["resources.yaml"] }), SITE), { ...NOTHING, verify: "nothing", provide: "true" });
+    assert.equal(jobsFor(ofAnAuthor({ changed: [".github/workflows/lifecycle.yml", "README.md"] }), SITE).provide, "true", "another release of the platform can plan another way");
+    assert.equal(jobsFor(ofAnAuthor({ changed: ["src/index.html"] }), SITE).provide, "", "no plan when the declaration is as it was");
+    assert.equal(jobsFor(ofAnAuthor({ changed: ["resources.yaml"] }), "").provide, "", "no plan where nothing is declared");
+    // Whoever opened it: an update of the dependencies moves the release of the platform, and its plan is shown too.
+    assert.equal(jobsFor(ofAnAuthor({ changed: [".github/workflows/lifecycle.yml"], actor: "a-bot[bot]", headRef: "renovate/platform" }), SITE).provide, "true");
+    // A branch is the queue's by where it starts, not by a word inside it.
+    assert.equal(jobsFor(ofAnAuthor({ changed: ["resources.yaml"], headRef: "fix/trunk-merge/typo" }), SITE).provide, "true");
 });
 
 test("main builds, provides and publishes what the file declares", () => {

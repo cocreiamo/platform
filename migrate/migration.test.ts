@@ -150,12 +150,12 @@ for (const name of ["v6", "v7"]) {
 
 const INCLUDE = '  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=';
 const CALL = "    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@";
-const V8 = "fee0087936ba0dc69c5eab0be8a3192e787ad964";
+const V8 = "204526a8558a6a72342e9a9406384df31d59c65d";
 
 test("a repository on v8 gets the platform named by the tag of the release in its two places, in place of the commit and its comment, and nothing else", () => {
     const before = repositories.v8!;
-    assert.ok(before["mise.toml"]!.includes(`${INCLUDE}${V8}", # v8.1.0\n`));
-    assert.ok(before[".github/workflows/lifecycle.yml"]!.includes(`${CALL}${V8} # v8.1.0\n`));
+    assert.ok(before["mise.toml"]!.includes(`${INCLUDE}${V8}", # v8.2.1\n`));
+    assert.ok(before[".github/workflows/lifecycle.yml"]!.includes(`${CALL}${V8} # v8.2.1\n`));
     const { printed, files } = moved("v8");
     assert.deepEqual(printed, [NOW]);
     const expected: Files = { ...afterEvery("v8"), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n` };

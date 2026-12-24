@@ -8,7 +8,10 @@ import { join } from "node:path";
 import { stringify } from "yaml";
 import { run } from "../lib/run.ts";
 import { task } from "../lib/task.ts";
-import { look } from "./look.ts";
+import { refusals } from "./destroys.ts";
+import { lines, look as lookAt } from "./look.ts";
+
+const look = (component: string, where: Parameters<typeof lookAt>[1]) => lines(lookAt(component, where));
 
 await task(() => {
     // A component that needs no provider and a state in a folder: nothing leaves this computer.
@@ -32,6 +35,9 @@ await task(() => {
         assert.deepEqual(look("trial", where), [], "what was applied is no difference");
         ask(["a", "c"]);
         assert.deepEqual(look("trial", where), ['terraform_data.this["b"]: delete', 'terraform_data.this["c"]: create'], "what changed since is a difference");
+        // The same real plan, read for what it destroys: refused without the word, let through with it.
+        assert.match(refusals({ trial: lookAt("trial", where) }, [], false).join("\n"), /would destroy terraform_data\.this\["b"\], and resources\.yaml does not say so\.\n.*destroys: \[trial\.b\]/);
+        assert.deepEqual(refusals({ trial: lookAt("trial", where) }, ["trial.b"], true), []);
         ask(["a", "b"]);
         writeFileSync(join(component, "main.tf"), "nothing that OpenTofu can read");
         console.log("Next, a plan that cannot be made: the error that follows is the one this test asks for");
