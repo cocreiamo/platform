@@ -114,6 +114,9 @@ else is used of it: a shell, the core programs, git, the programs that unpack, a
 tools open. No Docker. A node of `runner-node/` builds its image from that file. Each job installs mise and its
 tools again, since the machine is new: correct, and slower than a machine that has them.
 
+To turn it off, take the variable away: the next job runs at GitHub. While the variable names a label that no
+runner has, the jobs of private repositories wait for one and do not start.
+
 ## One environment
 
 A job on a runner of GitHub and a job on the runner of an organization find the same programs, and so does a
@@ -133,9 +136,6 @@ write, instead of months later on a smaller machine.
 What it does not close: a program named by its whole path (`/usr/bin/jq`) still starts, and a locked tool still
 opens a library that the machine happens to have. The image of `runner-node/` has only the listed packages, and
 the libraries that the runner agent of GitHub installs for itself; a runner of GitHub has many more.
-
-To turn it off, take the variable away: the next job runs at GitHub. While the variable names a label that no
-runner has, the jobs of private repositories wait for one and do not start.
 
 ## Going back after a wrong publish
 
