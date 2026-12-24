@@ -12,14 +12,15 @@ import { outcomeOf } from "./reviewed-plan.ts";
 import { heldIn } from "./state.ts";
 
 await task(async () => {
-    // The repository is known by its number alone: nothing here may depend on its name, which a person can change.
-    const { ACCESS, PROJECT, GITHUB_EVENT_NAME, GITHUB_REPOSITORY_ID } = required(["ACCESS", "PROJECT", "GITHUB_EVENT_NAME", "GITHUB_REPOSITORY_ID"]);
+    // The repository is known by its number: nothing here may depend on its name, which a person can change. The name
+    // is only written beside the number, for people.
+    const { ACCESS, PROJECT, GITHUB_EVENT_NAME, GITHUB_REPOSITORY_ID, GITHUB_REPOSITORY } = required(["ACCESS", "PROJECT", "GITHUB_EVENT_NAME", "GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY"]);
     // The state, under the names that the S3 backend reads.
     const storage = required(["CLOUDFLARE_R2_ACCESS_KEY_ID", "CLOUDFLARE_R2_SECRET_ACCESS_KEY", "CLOUDFLARE_R2_SESSION_TOKEN", "CLOUDFLARE_R2_ENDPOINT"]);
     const file = join(PROJECT, "resources.yaml");
     const text = existsSync(file) ? readFileSync(file, "utf8") : "";
     const write = (held: Held): string[] => {
-        const stack = stackOf(text, { id: GITHUB_REPOSITORY_ID }, held);
+        const stack = stackOf(text, { id: GITHUB_REPOSITORY_ID, name: GITHUB_REPOSITORY }, held);
         writeFileSync(join(import.meta.dirname, "production.yaml"), stringify(stack));
         return Object.keys((stack as { components: { terraform: object } }).components.terraform);
     };
