@@ -11,7 +11,8 @@
 // script was wrong: the tests say where, each with "the script".
 //
 // Each step names the release that brought it. A step may be deleted 30 days after that release was published: no
-// supported repository is older than that. Steps 2, 6, 7, 9 and 10 are for every release and stay.
+// supported repository is older than that. Steps 2, 6, 7, 9, 10 and 11 are for every release and stay: 2, 6 and 11
+// write the tag of the release, and read a commit with its version too until v9 is 30 days old.
 //
 // It imports nothing that `npm ci` brings: a repository runs it from a fresh checkout of the release.
 import { chmodSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -32,7 +33,15 @@ export const breakingReleases: Record<number, string> = {
     6: "steps 3, 5 and 8: the inherited check of the licences, without the tools that only the repository's own check used, and each workflow of its own declared",
     7: "nothing: it breaks only a repository that runs Composer, and check:shape says there which lines to write",
     8: "step 10: the tools are locked for Linux alone",
+    9: "steps 2, 6 and 11: the platform is named by the tag of its release, no longer by a commit: in the include of mise.toml, in the call of lifecycle.yml, and in every other call of a workflow of the platform",
 };
+
+/**
+ * How a repository named the release it followed until v9: the commit, and the version in a comment. From v9 it is
+ * the tag (inherited/shape.ts says why, at `Place`). Both are read, and the tag is written.
+ */
+const BY_COMMIT = "[0-9a-f]{40}";
+const RELEASE = "v\\d+\\.\\d+\\.\\d+";
 
 /** The tools that only the check of the licences used, each with the words that show somebody else uses it. */
 const TOOLS_OF_REUSE = [["pipx:reuse", "reuse"], ["uv", "uvx?"], ["python", "python3?|pip3?"]] as const;
@@ -54,10 +63,10 @@ export function migrate(repository: string, platform: string, say: (line: string
     const read = (path: string) => readFileSync(here(path), "utf8").replace(/\r\n?/g, "\n");
     const git = (args: string[], accept = [0]) => run("git", args, { cwd: repository, capture: true, accept }).output;
 
-    const commit = run("git", ["-C", platform, "rev-parse", "HEAD"], { capture: true }).output.trim();
     const described = run("git", ["-C", platform, "describe", "--tags", "--exact-match"], { capture: true, accept: [0, 128] });
     if (described.status !== 0) throw new Failure(`The platform in ${platform} is not at a release: check out the tag of the release`);
     const version = described.output.trim();
+    if (!new RegExp(`^${RELEASE}$`).test(version)) throw new Failure(`The platform in ${platform} is at the tag ${version}, which is not a release: check out the tag of a release, as v1.2.3`);
     if (!existsSync(here("mise.toml"))) throw new Failure("No mise.toml here: run this in the folder of the repository");
 
     // 0. mise reads the mise.toml of a repository only when a person trusted it: a fresh clone is not. This changes
@@ -67,10 +76,11 @@ export function migrate(repository: string, platform: string, say: (line: string
     let miseToml = read("mise.toml");
     // 1. (v5) One include of the platform, not two.
     miseToml = miseToml.replace(/include = \[\n\s*"git::https:\/\/github\.com\/cocreiamo\/platform\.git\/\/inherited\/mise\.toml\?ref=[0-9a-f]{40}",[^\n]*\n\]\n/g, "");
-    // 2. The pin of the commands.
-    const commandsPin = /(platform\.git\/\/inherited\/tasks\?ref=)[0-9a-f]{40}(",) # v\S+/g;
-    if ([...miseToml.matchAll(commandsPin)].length !== 1) throw new Failure("mise.toml must include inherited/tasks of the platform once, by a commit with its version beside it");
-    miseToml = miseToml.replace(commandsPin, (_, before: string, after: string) => `${before}${commit}${after} # ${version}`);
+    // 2. The include of the commands names the release by its tag (v9: no longer by a commit).
+    const howNamed = "by the tag of a release, or by a commit with its version beside it";
+    const commandsRef = new RegExp(`(platform\\.git//inherited/tasks\\?ref=)(?:${BY_COMMIT}", # v\\S+|${RELEASE}",)`, "g");
+    if ([...miseToml.matchAll(commandsRef)].length !== 1) throw new Failure(`mise.toml must include inherited/tasks of the platform once, ${howNamed}`);
+    miseToml = miseToml.replace(commandsRef, (_, before: string) => `${before}${version}",`);
     // 3. (v6) The check of the licences is inherited: take away the command that runs `reuse lint`, under any name,
     //    with the comment above it and one of the two empty lines around it.
     for (const [block] of [...miseToml.matchAll(/^(?:#[^\n]*\n)*\[tasks\.[^\]\n]+\]\n(?:(?!\[)[^\n]+\n)*\n?/gm)]) {
@@ -137,12 +147,23 @@ export function migrate(repository: string, platform: string, say: (line: string
     if (before !== lockPlatformsSetting) note(`mise.toml: the tools are locked for ${lockPlatforms.join(", ")}${before === undefined ? "" : `, no longer for ${before.split("=")[1]!.trim()}`}`);
     miseToml = `${miseToml.replace(/\n+$/, "")}\n`;
 
-    // 6. The pin of the workflow.
+    // 6. The call of the workflow names the release by its tag (v9: no longer by a commit).
     const workflow = ".github/workflows/lifecycle.yml";
     if (!existsSync(here(workflow))) throw new Failure(`No ${workflow} here: cocreiamo/template has it`);
-    const workflowPin = /(cocreiamo\/platform\/\.github\/workflows\/lifecycle\.yml@)[0-9a-f]{40} # v\S+/g;
+    const workflowRef = new RegExp(`(cocreiamo/platform/\\.github/workflows/lifecycle\\.yml@)(?:${BY_COMMIT} # v\\S+|${RELEASE}(?![\\w.-]))`, "g");
     const lifecycle = read(workflow);
-    if ([...lifecycle.matchAll(workflowPin)].length !== 1) throw new Failure(`${workflow} must call lifecycle.yml of the platform once, by a commit with its version beside it`);
+    if ([...lifecycle.matchAll(workflowRef)].length !== 1) throw new Failure(`${workflow} must call lifecycle.yml of the platform once, ${howNamed}`);
+
+    // 11. (v9) Every other workflow of the platform that a workflow of the repository calls by a commit with its
+    //     version is named by the same tag: the brokers admit a job by the tag that called it. A commit with no
+    //     version beside it is somebody's choice, and stays: check:shape accepts a commit there.
+    const otherRef = new RegExp(`(uses:\\s*cocreiamo/platform/\\.github/workflows/[\\w.-]+@)${BY_COMMIT} # v\\S+`, "g");
+    const others = readdirSync(here(".github/workflows")).sort()
+        .filter((name) => /\.ya?ml$/.test(name) && `.github/workflows/${name}` !== workflow)
+        .map((name) => ({ path: `.github/workflows/${name}`, was: read(`.github/workflows/${name}`) }))
+        .map(({ path, was }) => ({ path, was, text: was.replace(otherRef, (_, before: string) => `${before}${version}`) }))
+        .filter(({ was, text }) => text !== was);
+    for (const { path } of others) note(`${path}: the platform is named by the tag ${version}, no longer by a commit`);
 
     // 7. The files that are the same everywhere, read from the release.
     const same = ["SECURITY.md", ".github/workflows/scorecard.yml"].map((path) => ({ path, bytes: readFileSync(join(platform, path)), mode: statSync(join(platform, path)).mode & 0o7777 }));
@@ -177,7 +198,8 @@ export function migrate(repository: string, platform: string, say: (line: string
     }
 
     // From here on nothing asks anything of the outside: these are writes in the folder.
-    writeFileSync(here(workflow), lifecycle.replace(workflowPin, (_, before: string) => `${before}${commit} # ${version}`));
+    writeFileSync(here(workflow), lifecycle.replace(workflowRef, (_, before: string) => `${before}${version}`));
+    for (const { path, text } of others) writeFileSync(here(path), text);
     for (const { path, bytes, mode } of same) {
         writeFileSync(here(path), bytes);
         chmodSync(here(path), mode);

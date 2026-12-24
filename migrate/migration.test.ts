@@ -98,11 +98,11 @@ function moved(name: string): { folder: string; printed: string[]; files: Files 
     return { folder, printed, files: filesOf(folder) };
 }
 
-/** What every repository has after it: the two pins, the files that are the same everywhere, a lock made again. */
+/** What every repository has after it: the tag of the release in its two places, the files that are the same everywhere, a lock made again. */
 const afterEvery = (name: string): Files => ({
     ...repositories[name]!,
     ...SAME_EVERYWHERE,
-    ".github/workflows/lifecycle.yml": repositories[name]![".github/workflows/lifecycle.yml"]!.replace(/@[0-9a-f]{40} # v[0-9.]+/, `@${release.commit} # v6.0.0`),
+    ".github/workflows/lifecycle.yml": repositories[name]![".github/workflows/lifecycle.yml"]!.replace(/@[0-9a-f]{40} # v[0-9.]+/, "@v6.0.0"),
     "mise.lock": LOCK,
 });
 const without = (files: Files, ...gone: string[]): Files => Object.fromEntries(Object.entries(files).filter(([path]) => !gone.includes(path)));
@@ -118,7 +118,7 @@ lockfile_platforms = ["linux-x64"]
 [task_config]
 includes = [
   "mise-tasks",
-  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${release.commit}", # v6.0.0
+  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=v6.0.0",
 ]
 `;
 const PLATFORM_LOCK = ".mise/locks/npm-lhci-cli/0.15.1/package.json";
@@ -147,6 +147,58 @@ for (const name of ["v6", "v7"]) {
         assert.deepEqual(files, { ...afterEvery(name), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n` });
     });
 }
+
+const INCLUDE = '  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=';
+const CALL = "    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@";
+const V8 = "fee0087936ba0dc69c5eab0be8a3192e787ad964";
+
+test("a repository on v8 gets the platform named by the tag of the release in its two places, in place of the commit and its comment, and nothing else", () => {
+    const before = repositories.v8!;
+    assert.ok(before["mise.toml"]!.includes(`${INCLUDE}${V8}", # v8.1.0\n`));
+    assert.ok(before[".github/workflows/lifecycle.yml"]!.includes(`${CALL}${V8} # v8.1.0\n`));
+    const { printed, files } = moved("v8");
+    assert.deepEqual(printed, [NOW]);
+    const expected: Files = { ...afterEvery("v8"), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n` };
+    assert.deepEqual(files, expected);
+    assert.ok(files["mise.toml"]!.includes(`${INCLUDE}v6.0.0",\n`));
+    assert.ok(files[".github/workflows/lifecycle.yml"]!.includes(`${CALL}v6.0.0\n`));
+    // No commit is left in either file, and no version in a comment that the next release would leave behind.
+    for (const path of ["mise.toml", ".github/workflows/lifecycle.yml"]) assert.doesNotMatch(files[path]!, /[0-9a-f]{40}|# v\d/, path);
+});
+
+test("a repository that names the platform by a tag already is moved to the tag of a later release", () => {
+    const { folder } = moved("v8");
+    committed(folder, "moved");
+    const later = platformAt("v6.1.0");
+    const printed: string[] = [];
+    migrate(folder, later.folder, (line) => printed.push(line));
+    assert.deepEqual(printed, [NOW]);
+    const files = filesOf(folder);
+    assert.ok(files["mise.toml"]!.includes(`${INCLUDE}v6.1.0",\n`), files["mise.toml"]);
+    assert.ok(files[".github/workflows/lifecycle.yml"]!.includes(`${CALL}v6.1.0\n`), files[".github/workflows/lifecycle.yml"]);
+});
+
+test("every other workflow of the platform that the repository calls by a commit with its version is named by the same tag; a commit with no version is left alone", () => {
+    const name = "other-workflows-of-the-platform";
+    const { printed, files } = moved(name);
+    assert.deepEqual(printed, [
+        ".github/workflows/publish-status.yml: the platform is named by the tag v6.0.0, no longer by a commit",
+        ".github/workflows/share-vitals.yml: the platform is named by the tag v6.0.0, no longer by a commit",
+        NOW,
+    ]);
+    const at = (file: string) => /@(.*)\n/.exec(files[`.github/workflows/${file}.yml`]!)![1];
+    assert.equal(at("publish-status"), "v6.0.0");
+    assert.equal(at("share-vitals"), "v6.0.0");
+    // Somebody wrote that commit for a reason that a version does not say: check:shape accepts a commit there.
+    assert.equal(files[".github/workflows/promote.yml"], repositories[name]![".github/workflows/promote.yml"]);
+});
+
+test("a tag that is not a release of three numbers moves no repository: check:shape would refuse what it writes", () => {
+    const candidate = platformAt("v6.1.0-rc.1");
+    const folder = repository(repositories.v8!);
+    assert.throws(() => migrate(folder, candidate.folder, () => {}), /is at the tag v6\.1\.0-rc\.1, which is not a release: check out the tag of a release, as v1\.2\.3/);
+    assert.equal(git(folder, "status", "--porcelain"), "");
+});
 
 test("each breaking release that the migration names has the repository of the release before, which the tests here move", () => {
     // release/breaking.ts asks the same of a tag, when it is too late to add one. Every test below that reads
@@ -265,14 +317,14 @@ test("a file with the line ends of Windows is written back with those of Unix, a
     assert.equal(filesOf(folder)["mise.toml"], `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n`);
 });
 
-test("it stops with one line, and writes nothing, when a pin is not where every repository has it", () => {
+test("it stops with one line, and writes nothing, when the platform is not named where every repository names it", () => {
     const files = repositories.v4!;
     const noPin = repository({ ...files, "mise.toml": files["mise.toml"]!.replace(" # v4.0.0\n]\n\n[tasks", "\n]\n\n[tasks") });
-    assert.throws(() => migrate(noPin, release.folder, () => {}), /mise\.toml must include inherited\/tasks of the platform once, by a commit with its version beside it/);
+    assert.throws(() => migrate(noPin, release.folder, () => {}), /mise\.toml must include inherited\/tasks of the platform once, by the tag of a release, or by a commit with its version beside it/);
     assert.equal(git(noPin, "status", "--porcelain"), "");
 
     const noCall = repository({ ...files, ".github/workflows/lifecycle.yml": "name: lifecycle\n" });
-    assert.throws(() => migrate(noCall, release.folder, () => {}), /lifecycle\.yml must call lifecycle\.yml of the platform once/);
+    assert.throws(() => migrate(noCall, release.folder, () => {}), /lifecycle\.yml must call lifecycle\.yml of the platform once, by the tag of a release, or by a commit with its version beside it/);
     assert.equal(git(noCall, "status", "--porcelain"), "");
 
     const notARelease = temporary("platform");
@@ -362,7 +414,7 @@ test("a mise.toml that names no platform gets the line, in [settings] when it ha
     }
 });
 
-test("a pin whose version has more than numbers, as one made before a release, is moved as well", () => {
+test("a commit whose version has more than numbers, as one written before a release, is moved as well", () => {
     const start = repositories.v5!;
     const folder = repository({
         ...start,
@@ -371,8 +423,8 @@ test("a pin whose version has more than numbers, as one made before a release, i
     });
     migrate(folder, release.folder, () => {});
     const files = filesOf(folder);
-    assert.match(files["mise.toml"]!, new RegExp(`inherited/tasks\\?ref=${release.commit}", # v6\\.0\\.0\n`));
-    assert.match(files[".github/workflows/lifecycle.yml"]!, new RegExp(`lifecycle\\.yml@${release.commit} # v6\\.0\\.0\n`));
+    assert.ok(files["mise.toml"]!.includes(`${INCLUDE}v6.0.0",\n`), files["mise.toml"]);
+    assert.ok(files[".github/workflows/lifecycle.yml"]!.includes(`${CALL}v6.0.0\n`), files[".github/workflows/lifecycle.yml"]);
 });
 
 test("the command runs from a fresh checkout of the release, with no package installed, and moves the folder it is run in", () => {
@@ -383,7 +435,7 @@ test("the command runs from a fresh checkout of the release, with no package ins
     assert.equal(ran.status, 0, ran.stderr);
     assert.equal(ran.stdout, `mise.toml: took away tasks."check:licences"\nmise.toml: took away uv\n${LINUX}\n${NOW}\n`);
     const files = filesOf(folder);
-    assert.match(files["mise.toml"]!, new RegExp(`inherited/tasks\\?ref=${checkout.commit}", # v6\\.1\\.0\n`));
-    assert.match(files[".github/workflows/lifecycle.yml"]!, new RegExp(`lifecycle\\.yml@${checkout.commit} # v6\\.1\\.0\n`));
+    assert.ok(files["mise.toml"]!.includes(`${INCLUDE}v6.1.0",\n`), files["mise.toml"]);
+    assert.ok(files[".github/workflows/lifecycle.yml"]!.includes(`${CALL}v6.1.0\n`), files[".github/workflows/lifecycle.yml"]);
     assert.equal(files["SECURITY.md"], SAME_EVERYWHERE["SECURITY.md"]);
 });

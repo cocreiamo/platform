@@ -10,8 +10,9 @@ const task = join(import.meta.dirname, "tasks/check/shape.ts");
 
 const commit = "1".repeat(40);
 const older = "2".repeat(40);
-const include = (at = `${commit}", # v9.9.9`) => `  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${at}`;
-const call = (at = `${commit} # v9.9.9`) => `    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@${at}`;
+/** The two places that name the platform, each with what follows `ref=` or `@` to the end of the line. */
+const include = (at = 'v9.9.9",') => `  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${at}`;
+const call = (at = "v9.9.9") => `    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@${at}`;
 const scorecard = readFileSync(join(platform, ".github/workflows/scorecard.yml"), "utf8");
 const security = readFileSync(join(platform, "SECURITY.md"), "utf8");
 
@@ -89,39 +90,82 @@ test("a scorecard.yml that is not the one of the platform to the letter fails", 
 });
 
 test("mise.toml that does not include the commands of the platform fails", () => {
-    fails({ "mise.toml": miseToml.replace(`${include()}\n`, "") }, /^mise\.toml does not include inherited\/tasks of the platform: add this line to `includes` of \[task_config\]: "git::https:\/\/github\.com\/cocreiamo\/platform\.git\/\/inherited\/tasks\?ref=<commit>", # <version>/m);
+    fails({ "mise.toml": miseToml.replace(`${include()}\n`, "") }, /^mise\.toml does not include inherited\/tasks of the platform: add this line to `includes` of \[task_config\]: "git::https:\/\/github\.com\/cocreiamo\/platform\.git\/\/inherited\/tasks\?ref=<version>", where `<version>` is the tag of a release, as `v1\.2\.3`$/m);
 });
 
 test("mise.toml that still includes the tools of the platform, as before version 5, fails, and says what to do", () => {
-    const before = `include = [\n  "git::https://github.com/cocreiamo/platform.git//inherited/mise.toml?ref=${commit}", # v9.9.9\n]\n${miseToml}`;
+    const before = `include = [\n  "git::https://github.com/cocreiamo/platform.git//inherited/mise.toml?ref=v9.9.9",\n]\n${miseToml}`;
     fails({ "mise.toml": before }, /^mise\.toml still includes inherited\/mise\.toml of the platform, which is no longer there: remove that line, give `\[tools\]` a `node` if it has none, and run `mise lock`$/m);
 });
 
-test("a pin that names a branch or a tag, or has no version beside it, fails", () => {
-    fails({ "mise.toml": miseToml.replace(include(), include(`main-green",`)) }, /^mise\.toml follows inherited\/tasks at "main-green": write the commit of a release, 40 characters, and its version after it, as in `\?ref=<commit>", # v1\.2\.3`/m);
-    fails({ "mise.toml": miseToml.replace(include(), include(`${commit}",`)) }, /^mise\.toml follows inherited\/tasks at "1{40}" with no version: write/m);
-    fails({ ".github/workflows/lifecycle.yml": lifecycle.replace(call(), call("v9.9.9")) }, /^\.github\/workflows\/lifecycle\.yml calls the platform at "v9\.9\.9": write the commit of a release, 40 characters, and its version after it, as in `@<commit> # v1\.2\.3`/m);
+const INCLUDE = "mise\\.toml follows inherited/tasks at";
+const CALL = "\\.github/workflows/lifecycle\\.yml calls the platform at";
+const HOW = "name the release by its tag, three numbers, and not by a commit or a branch: write";
+const includeOf = (version: string) => `\`"git::https://github\\.com/cocreiamo/platform\\.git//inherited/tasks\\?ref=${version}",\``;
+const callOf = (version: string) => `\`uses: cocreiamo/platform/\\.github/workflows/lifecycle\\.yml@${version}\``;
+const ANY = ", where `<version>` is that tag, as `v1\\.2\\.3`";
+const path = ".github/workflows/lifecycle.yml";
+
+test("the platform named by a commit fails in each place, and the message gives the line to write with the tag", () => {
+    // What every repository had until v9: the commit of the release, and its version in a comment.
+    fails({ "mise.toml": miseToml.replace(include(), include(`${commit}", # v9.9.9`)) }, new RegExp(`^${INCLUDE} "1{40}": ${HOW} ${includeOf("v9\\.9\\.9")}$`, "m"));
+    fails({ [path]: lifecycle.replace(call(), call(`${commit} # v9.9.9`)) }, new RegExp(`^${CALL} "1{40}": ${HOW} ${callOf("v9\\.9\\.9")}$`, "m"));
+    // Both by a commit, as a repository that the migration did not move: each line is given, with the version it had beside it.
+    const both = check({ "mise.toml": miseToml.replace(include(), include(`${commit}", # v9.9.8`)), [path]: lifecycle.replace(call(), call(`${commit} # v9.9.8`)) });
+    assert.equal(both.status, 1, both.output);
+    assert.match(both.output, new RegExp(`^${INCLUDE} "1{40}": ${HOW} ${includeOf("v9\\.9\\.8")}$`, "m"));
+    assert.match(both.output, new RegExp(`^${CALL} "1{40}": ${HOW} ${callOf("v9\\.9\\.8")}$`, "m"));
+    // A commit with nothing beside it, and no other place to learn the release from.
+    fails({ "mise.toml": miseToml.replace(include(), include(`${commit}",`)), [path]: lifecycle.replace(call(), call(commit)) }, new RegExp(`^${INCLUDE} "1{40}": ${HOW} ${includeOf("<version>")}${ANY}$`, "m"));
 });
 
-test("a pin that falls behind the other fails, and says where each is", () => {
-    const says = (commands: string, workflow: string) => new RegExp(
-        `^The two pins of the platform disagree: write the same commit and version in both\\.\\n` +
-        `  mise\\.toml, inherited/tasks: ${commands}\\n  \\.github/workflows/lifecycle\\.yml: ${workflow}$`, "m");
-    fails({ "mise.toml": miseToml.replace(include(), include(`${older}", # v9.9.8`)) }, says(`${older} # v9\\.9\\.8`, `${commit} # v9\\.9\\.9`));
-    fails({ ".github/workflows/lifecycle.yml": lifecycle.replace(call(), call(`${older} # v9.9.8`)) }, says(`${commit} # v9\\.9\\.9`, `${older} # v9\\.9\\.8`));
-    // The same commit under another version is a comment that nobody updated.
-    fails({ "mise.toml": miseToml.replace(include(), include(`${commit}", # v9.9.8`)) }, says(`${commit} # v9\\.9\\.8`, `${commit} # v9\\.9\\.9`));
+test("the platform named by a branch fails in each place", () => {
+    fails({ "mise.toml": miseToml.replace(include(), include('main-green",')) }, new RegExp(`^${INCLUDE} "main-green": ${HOW} ${includeOf("v9\\.9\\.9")}$`, "m"));
+    fails({ [path]: lifecycle.replace(call(), call("main")) }, new RegExp(`^${CALL} "main": ${HOW} ${callOf("v9\\.9\\.9")}$`, "m"));
 });
 
-test("two pins that agree on a release that is not the newest pass", () => {
-    passes({
-        "mise.toml": miseToml.replaceAll(`${commit}", # v9.9.9`, `${older}", # v9.9.8`),
-        ".github/workflows/lifecycle.yml": lifecycle.replace(call(), call(`${older} # v9.9.8`)),
-    });
+test("a tag that is not a release of exactly three numbers fails: one that moves, one made before a release", () => {
+    for (const tag of ["v9", "v9.9", "v9.9.9.9", "9.9.9", "v9.9.9-rc.1", "v9.9.x", "latest"]) {
+        fails({ [path]: lifecycle.replace(call(), call(tag)) }, new RegExp(`^${CALL} "${tag.replaceAll(".", "\\.")}": ${HOW} ${callOf("v9\\.9\\.9")}$`, "m"));
+        fails({ "mise.toml": miseToml.replace(include(), include(`${tag}",`)) }, new RegExp(`^${INCLUDE} "${tag.replaceAll(".", "\\.")}": ${HOW} ${includeOf("v9\\.9\\.9")}$`, "m"));
+    }
+});
+
+test("two places that name different releases fail, and the message gives both lines with the newer one", () => {
+    const says = (commands: string, workflow: string, newer: string) => new RegExp(
+        `^The two places that name the platform disagree: write the same release in both, the newer of the two\\.\\n` +
+        `  mise\\.toml names ${commands}: write ${includeOf(newer)}\\n  \\.github/workflows/lifecycle\\.yml names ${workflow}: write ${callOf(newer)}$`, "m");
+    fails({ "mise.toml": miseToml.replace(include(), include('v9.9.8",')) }, says("v9\\.9\\.8", "v9\\.9\\.9", "v9\\.9\\.9"));
+    fails({ [path]: lifecycle.replace(call(), call("v9.9.8")) }, says("v9\\.9\\.9", "v9\\.9\\.8", "v9\\.9\\.9"));
+    // Newer by its numbers, not by its letters.
+    fails({ [path]: lifecycle.replace(call(), call("v9.10.0")) }, says("v9\\.9\\.9", "v9\\.10\\.0", "v9\\.10\\.0"));
+});
+
+test("two places that agree on a release that is not the newest pass", () => {
+    passes({ "mise.toml": miseToml.replace(include(), include('v9.9.8",')), [path]: lifecycle.replace(call(), call("v9.9.8")) });
+});
+
+test("a comment after the tag, or no comma after the last include, changes nothing", () => {
+    passes({ "mise.toml": miseToml.replace(include(), include('v9.9.9" # the commands of the platform')), [path]: lifecycle.replace(call(), call("v9.9.9 # the platform")) });
+});
+
+test("any other workflow or action of the platform named by a branch or by a tag that is no release fails, with the file and the line", () => {
+    // check:workflows lets zizmor accept a tag for the platform, and zizmor cannot tell a tag from a branch: this rule can.
+    const other = (at: string) => `name: catalog\non: [pull_request]\npermissions: {}\njobs:\n  catalog:\n    uses: cocreiamo/platform/.github/workflows/verify.yml@${at}\n`;
+    const declared = { ".github/own-workflows": "catalog.yml: the catalog is verified against the schema of its standard\n" };
+    const says = (where: string, what: string, at: string) => new RegExp(`^${where}: \`${what}\` of the platform is named at "${at}", which is not a release: write \`uses: ${what}@<version>\`, where \`<version>\` is the tag of a release, as \`v1\\.2\\.3\`$`, "m");
+    for (const at of ["main", "main-green", "v9", "v9.9.9-rc.1"]) {
+        fails({ ...declared, ".github/workflows/catalog.yml": other(at) }, says("\\.github/workflows/catalog\\.yml:6", "cocreiamo/platform/\\.github/workflows/verify\\.yml", at.replaceAll(".", "\\.")));
+    }
+    fails({ "build/action.yml": `name: Build\ndescription: Builds.\nruns:\n  using: composite\n  steps:\n    - uses: cocreiamo/platform/cache@main\n` }, says("build/action\\.yml:6", "cocreiamo/platform/cache", "main"));
+    // A release, the one that the repository follows or another, and a commit, which nobody can move, pass.
+    for (const at of ["v9.9.9", "v9.9.8", `${older} # v9.9.8`, older]) passes({ ...declared, ".github/workflows/catalog.yml": other(at) });
+    // A line in a comment calls nothing.
+    passes({ ...declared, ".github/workflows/catalog.yml": `${other("v9.9.9")}#   uses: cocreiamo/platform/.github/workflows/verify.yml@main\n` });
 });
 
 test("an entry workflow that does not call lifecycle.yml of the platform fails", () => {
-    fails({ ".github/workflows/lifecycle.yml": lifecycle.replace(call(), "    uses: cocreiamo/platform/.github/workflows/verify.yml@" + commit + " # v9.9.9") }, /^\.github\/workflows\/lifecycle\.yml does not call the platform: give its job `uses: cocreiamo\/platform\/\.github\/workflows\/lifecycle\.yml@<commit> # <version>`/m);
+    fails({ ".github/workflows/lifecycle.yml": lifecycle.replace(call(), "    uses: cocreiamo/platform/.github/workflows/verify.yml@v9.9.9") }, /^\.github\/workflows\/lifecycle\.yml does not call the platform: give its job `uses: cocreiamo\/platform\/\.github\/workflows\/lifecycle\.yml@<version>`, where `<version>` is the tag of a release, as `v1\.2\.3`, as in /m);
     fails({ ".github/workflows/lifecycle.yml": lifecycle.replace(call(), `#${call()}\n    runs-on: ubuntu-24.04`) }, /^\.github\/workflows\/lifecycle\.yml does not call the platform/m);
 });
 
@@ -134,7 +178,6 @@ test("a job that calls the platform under another name than `lifecycle` fails, a
     // The rules of a repository and its merge queue wait for `lifecycle / verify / Verify`. GitHub names that check
     // after the calling job: under another name it is never reported, and the queue waits for ever, in silence.
     const says = (name: string) => new RegExp(`^\\.github/workflows/lifecycle\\.yml names the job that calls the platform \`${name}\`: write \`  lifecycle:\` on the line above its \`uses:\`, and no \`name:\` in the job\\. The rules of the repository wait for the check \`lifecycle / verify / Verify\`: a job with another name never reports it, and no pull request is merged$`, "m");
-    const path = ".github/workflows/lifecycle.yml";
     fails({ [path]: lifecycle.replace("  lifecycle:\n", "  ci:\n") }, says("ci"));
     // GitHub takes `name:` when the job has one, above or below `uses:`.
     fails({ [path]: lifecycle.replace(call(), `    name: Everything\n${call()}`) }, says("Everything"));
@@ -225,12 +268,12 @@ test("REUSE.toml that says nothing, or names a licence whose text is not in LICE
 });
 
 test("every loss is said at once, one on each line", () => {
-    const { status, output } = check({ "LICENSE": null, ".gitignore": null, "mise.toml": miseToml.replace(include(), include(`${older}", # v9.9.8`)) });
+    const { status, output } = check({ "LICENSE": null, ".gitignore": null, "mise.toml": miseToml.replace(include(), include('v9.9.8",')) });
     assert.equal(status, 1, output);
     assert.match(output, /^This repository has lost its shape:$/m);
     assert.match(output, /^LICENSE is missing/m);
     assert.match(output, /^\.gitignore is missing/m);
-    assert.match(output, /^The two pins of the platform disagree/m);
+    assert.match(output, /^The two places that name the platform disagree/m);
 });
 
 test("the platform, which holds the shape and follows no release of itself, passes", () => {

@@ -9,7 +9,7 @@
 #       if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
 #       needs: [test] # every job that must pass
 #       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/promote.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/promote.yml@<version>
 #
 # Let only the GitHub App cocreiamo-credential-broker update the branch, with a ruleset.
 name: Promote
