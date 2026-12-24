@@ -113,7 +113,13 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
 - **Pages** are measured with Lighthouse in every pull request when a project has a `lighthouserc.json` with its limits,
   at the root or in its folder: the pages are those of `_site` beside it.
 - **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
-  to add an exception.
+  to add an exception. The rules move the include of the commands of the platform to the commit of a newer
+  release, and so the include of the commands of any other repository of ours:
+
+      "git::https://github.com/cocreiamo/<repository>.git//<folder>?ref=<commit>", # <version>
+
+  A repository that offers commands publishes releases for this, `v1.2.3` tags, as every repository here can. An
+  include with no version after the commit is not read, and stays where it is.
 - **The code of others** is copied whole with [Copybara](https://github.com/google/copybara), pinned to a release in
   `copy.bara.sky`, so that it can be read here and changes only when we choose. A `.copied` file lists the copied
   folders, like a `.gitignore`: the secrets and workflows checks skip them, since that code is theirs. Every week a pull

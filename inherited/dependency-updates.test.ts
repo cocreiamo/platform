@@ -4,6 +4,7 @@ import { join, matchesGlob } from "node:path";
 import { test } from "node:test";
 
 type Rule = {
+    matchManagers?: string[];
     matchPackageNames?: string[];
     matchRepositories?: string[];
     minimumReleaseAge?: string | null;
@@ -12,7 +13,7 @@ type Rule = {
     skipArtifactsUpdate?: boolean;
     allowedVersions?: string;
 };
-type Rules = { ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; labels: string[]; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[] }[] };
+type Rules = { ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; labels: string[]; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[]; datasourceTemplate: string }[] };
 
 const rules = JSON.parse(readFileSync(join(import.meta.dirname, "dependency-updates.json"), "utf8")) as Rules;
 
@@ -42,9 +43,23 @@ test("a release of platform does not make Renovate write mise.lock again", () =>
     for (const repository of [...ours, "cocreiamo/any-other"]) assert.equal(forPlatformIn(repository).skipArtifactsUpdate, true, repository);
 });
 
+// The commands of another repository of ours, as the manager below names them: by owner and repository.
+const commandsOfOurs = { matchManagers: ["custom.regex"], matchPackageNames: ["cocreiamo/*"] };
+
+test("a release of another repository of ours that offers commands does not make Renovate write mise.lock either", () => {
+    // Renovate asks every manager that reads mise.toml to write its lock, whichever manager found the update
+    // (`getManagersForPackageFiles` in its lib/workers/repository/update/branch/get-updated.ts, read 2026-12-24).
+    const rule = rules.packageRules.find((rule) => rule.matchManagers !== undefined);
+    assert.deepEqual({ matchManagers: rule?.matchManagers, matchPackageNames: rule?.matchPackageNames, skipArtifactsUpdate: rule?.skipArtifactsUpdate }, { ...commandsOfOurs, skipArtifactsUpdate: true });
+    // It says nothing else: such a release waits as any dependency does, in a pull request of its own.
+    assert.deepEqual(Object.keys(rule!).toSorted(), ["description", "matchManagers", "matchPackageNames", "skipArtifactsUpdate"]);
+});
+
 test("no other update skips mise.lock", () => {
-    for (const rule of rules.packageRules.filter((rule) => rule.skipArtifactsUpdate !== undefined))
-        assert.deepEqual(rule.matchPackageNames, platform);
+    for (const rule of rules.packageRules.filter((rule) => rule.skipArtifactsUpdate !== undefined)) {
+        if (rule.matchManagers === undefined) assert.deepEqual(rule.matchPackageNames, platform);
+        else assert.deepEqual({ matchManagers: rule.matchManagers, matchPackageNames: rule.matchPackageNames }, commandsOfOurs);
+    }
     assert.equal((rules as { skipArtifactsUpdate?: boolean }).skipArtifactsUpdate, undefined);
 });
 
@@ -70,12 +85,51 @@ test("Lighthouse CI stays below 0.16", () => {
     assert.equal(rules.packageRules.find((rule) => rule.matchPackageNames?.includes("@lhci/cli"))?.allowedVersions, "<0.16.0");
 });
 
+const [manager, ...otherManagers] = rules.customManagers;
+/** What the manager reads in a line of mise.toml: nothing when it is not a pin that it moves. */
+const read = (line: string) => {
+    const groups = new RegExp(manager!.matchStrings[0]!).exec(line)?.groups;
+    return groups && { ...groups };
+};
+
 test("the include of the shared commands is read, with its commit and its version", () => {
     const line = `  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${"1".repeat(40)}", # v9.9.9`;
-    const [manager, ...others] = rules.customManagers;
-    assert.equal(others.length, 0);
+    assert.equal(otherManagers.length, 0);
+    assert.equal(manager!.datasourceTemplate, "github-tags");
     assert.ok(new RegExp(manager!.managerFilePatterns[0]!.slice(1, -1)).test("mise.toml"));
-    assert.deepEqual({ ...new RegExp(manager!.matchStrings[0]!).exec(line)?.groups }, { depName: "cocreiamo/platform", currentDigest: "1".repeat(40), currentValue: "v9.9.9" });
+    assert.deepEqual(read(line), { depName: "cocreiamo/platform", currentDigest: "1".repeat(40), currentValue: "v9.9.9" });
+});
+
+test("the include of the commands of another repository of ours is read the same way, whatever its folder", () => {
+    for (const [repository, folder] of [["compliance", "mise-tasks"], ["any-other", "a/folder/of-commands"], ["with.a-dot", "tasks"]]) {
+        // The last line of a list may have no comma.
+        for (const comma of [",", ""]) {
+            const line = `  "git::https://github.com/cocreiamo/${repository}.git//${folder}?ref=${"2".repeat(40)}"${comma} # v1.2.3`;
+            assert.deepEqual(read(line), { depName: `cocreiamo/${repository}`, currentDigest: "2".repeat(40), currentValue: "v1.2.3" }, line);
+        }
+    }
+});
+
+test("each include of a mise.toml is read by itself", () => {
+    const miseToml = `[task_config]\nincludes = [\n  "mise-tasks",\n  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${"1".repeat(40)}", # v9.9.9\n  "git::https://github.com/cocreiamo/compliance.git//mise-tasks?ref=${"2".repeat(40)}", # v1.2.3\n]\n`;
+    // Renovate looks for every match of the string in the file.
+    const found = [...miseToml.matchAll(new RegExp(manager!.matchStrings[0]!, "g"))].map((match) => `${match.groups!.depName} ${match.groups!.currentDigest![0]} ${match.groups!.currentValue}`);
+    assert.deepEqual(found, ["cocreiamo/platform 1 v9.9.9", "cocreiamo/compliance 2 v1.2.3"]);
+});
+
+test("an include that Renovate could not move well is not read", () => {
+    const commit = "3".repeat(40);
+    for (const line of [
+        // No release after the commit: a commit alone says nothing about what is newer.
+        `  "git::https://github.com/cocreiamo/compliance.git//mise-tasks?ref=${commit}",`,
+        // A branch or a tag in place of the commit: check:shape refuses it for the platform, and it is no pin.
+        `  "git::https://github.com/cocreiamo/compliance.git//mise-tasks?ref=main", # v1.2.3`,
+        // A repository that is not ours.
+        `  "git::https://github.com/somebody/commands.git//mise-tasks?ref=${commit}", # v1.2.3`,
+        `  "git::https://github.com/cocreiamo/compliance.git.example.com/x.git//mise-tasks?ref=${commit}", # v1.2.3`,
+        // The address in a comment or in a sentence, not as an include.
+        `# see github.com/cocreiamo/compliance.git//mise-tasks?ref=${commit}", # v1.2.3`,
+    ]) assert.equal(read(line), undefined, line);
 });
 
 // Renovate skips a file when one of ignorePaths is part of its path, or matches it as a glob of minimatch with dot

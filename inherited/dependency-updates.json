@@ -20,9 +20,9 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The shared commands that a mise.toml includes, which Renovate does not read by itself. Their tools are in the mise.toml of the platform, where Renovate reads them as it reads the tools of any repository",
+      "description": "The commands that a mise.toml includes from a repository of ours, which Renovate does not read by itself: those of the platform, and those of any other repository of ours that offers commands. The line names a commit, with its release after it: `?ref=<commit>\", # v1.2.3`. An include with no release after it is not read, and never moves. The tools of the commands are in the mise.toml of the repository that offers them, where Renovate reads them as it reads the tools of any repository",
       "managerFilePatterns": ["/(^|/)mise\\.toml$/"],
-      "matchStrings": ["github\\.com/(?<depName>cocreiamo/platform)\\.git//inherited/tasks\\?ref=(?<currentDigest>[a-f0-9]{40})\",? # (?<currentValue>v\\S+)"],
+      "matchStrings": ["\"git::https://github\\.com/(?<depName>cocreiamo/[\\w.-]+?)\\.git//[^?\"\\s]+\\?ref=(?<currentDigest>[a-f0-9]{40})\",? # (?<currentValue>v\\S+)"],
       "datasourceTemplate": "github-tags"
     }
   ],
@@ -33,6 +33,12 @@
       "minimumReleaseAge": "3 days",
       "groupName": "platform",
       "prPriority": 10,
+      "skipArtifactsUpdate": true
+    },
+    {
+      "description": "The commands of any other repository of ours that a mise.toml includes: Renovate must not write mise.lock for them either, for the same reason, and there is as little to write: such commands bring their tools from the mise.lock of their own repository",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["cocreiamo/*"],
       "skipArtifactsUpdate": true
     },
     {
