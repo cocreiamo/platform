@@ -29,7 +29,7 @@ permissions: {}
 jobs:
   restore:
     name: Restore WordPress database and files
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 55 # the credentials of the storage last one hour
     permissions:
       id-token: write

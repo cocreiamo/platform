@@ -32,7 +32,7 @@ export const breakingReleases: Record<number, string> = {
     6: "steps 3, 5 and 8: the inherited check of the licences, without the tools that only the repository's own check used, and each workflow of its own declared",
     7: "nothing: it breaks only a repository that runs Composer, and check:shape says there which lines to write",
     8: "step 10: the tools are locked for Linux alone",
-    9: "nothing: it breaks only a repository whose commands start a program of the machine that no lock names, and the command that fails there names the program and says what to write",
+    9: "nothing: it breaks a repository whose commands start a program of the machine that no lock names, and the command that fails there names the program and says what to write. And where an organization named a runner of its own, every job of a private repository now runs on it: the brokers of the organization must accept `runner_environment: self-hosted` for a private repository first, which no file of a repository says",
 };
 
 /** The tools that only the check of the licences used, each with the words that show somebody else uses it. */

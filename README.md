@@ -104,10 +104,33 @@ To turn it on, an organization such as `example-org` does two things in its sett
    private repositories. For a node of [`runner-node/`](runner-node/README.md) the label is the name of the scale
    set, `linux-x64-ephemeral`.
 
-From then on, in a private repository, the jobs that hold at most the build cache run there: Read, Verify, and the
-build of the status page. A job that holds any other credential stays on a runner of GitHub: one that asks a broker
-for more than the cache, reads a stored secret, or has a token that writes. So does every job of a public
-repository. [`lifecycle/runner.test.ts`](lifecycle/runner.test.ts) reads the side of each job from the job itself.
+From then on every job of a private repository runs there, the jobs that hold a credential too: the organization
+pays GitHub for no minute of a private repository. Every job of a public repository runs on a runner of GitHub, as
+before. Two jobs never run in a private repository and name a runner of GitHub: Scorecard and CodeQL.
+[`lifecycle/runner.test.ts`](lifecycle/runner.test.ts) holds every other job to the one line.
+
+### What gets wider
+
+Before, the runner of an organization was given what the code of a project may hold: the build cache. Now it is
+given what a job is given.
+
+- A credential goes to a job on a machine that the organization operates: the key of a hosting, the password of
+  the backups, the credentials that the brokers give for Cloudflare and for GitHub, the token that writes a release.
+- Whoever controls that machine controls those jobs: what they run, what they publish, and every credential they
+  are given while they run.
+- Each job has a virtual machine of its own, new, and destroyed after the job. So a job does not reach the
+  credentials of another job. This holds as long as the host holds: the host is what is trusted, as GitHub is
+  trusted for its runners. [`runner-node/README.md`](runner-node/README.md#what-is-not-protected) says what is
+  not protected.
+- The identity of such a job says `runner_environment: self-hosted`, signed by GitHub. A broker whose rule asks
+  for `github-hosted` refuses the job. The organization changes its rules to accept `self-hosted` for
+  `repository_visibility: private`, and for no public repository: do it before the variable is set, or every job
+  with a credential fails until then.
+- The rule of the job stays: a job that holds a credential runs no code of the project, and asks for the credential
+  last ([`lifecycle/credentials.test.ts`](lifecycle/credentials.test.ts)).
+
+What does not get wider: a public repository. Its jobs, its releases and their signed provenance stay on runners
+of GitHub. A private repository is not signed, on either runner.
 
 The machine of such a job must bring what [`lib/of-the-machine.json`](lib/of-the-machine.json) lists, and nothing
 else is used of it: a shell, the core programs, git, the programs that unpack, and the libraries that the locked
