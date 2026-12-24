@@ -35,6 +35,8 @@ const CACHE_SCOPE = /^project:cache-/;
 const MISE = "$/.github/actions/mise";
 
 const mentionsStored = (thing: unknown) => /\bsecrets\.\w|\bgithub\.token\b/.test(JSON.stringify(thing));
+/** A step that asks GitHub itself for the identity token of the job, and uses it at once: no later step is given it. */
+const readsIdentity = (step: Step) => /\bgetIDToken\b|\bACTIONS_ID_TOKEN_REQUEST_(?:TOKEN|URL)\b/.test(JSON.stringify(step));
 
 /** The steps of an action of this repository, which a workflow names `$/<folder>`; nothing for an action of others. */
 function ownSteps(uses: string | undefined): Step[] | undefined {
@@ -98,16 +100,16 @@ for (const { where, job, steps, why } of holders) {
         if (inWorkspace[0] !== "the project") {
             // The platform, or nothing: every command is ours.
             for (const step of steps) assert.equal(step["working-directory"], undefined, `${where}: ${called(step, steps.indexOf(step))} runs in another folder than the platform. Take \`working-directory\` away, and give the command the path it needs`);
-            const takes = steps.map((step, index) => asks[index]! || mentionsStored(step));
+            const takes = steps.map((step, index) => asks[index]! || mentionsStored(step) || readsIdentity(step));
             const first = takes.indexOf(true);
             if (job.permissions?.["id-token"] === "write") {
-                assert.ok(asks.includes(true), `${where}: the job has an identity (\`id-token: write\`) and no step asks a broker that this test knows. Take the permission away, or add the action that asks to BROKERS in lifecycle/credentials.test.ts`);
+                assert.ok(asks.includes(true) || steps.some(readsIdentity), `${where}: the job has an identity (\`id-token: write\`), and no step asks a broker that this test knows or asks GitHub for the token itself. Take the permission away, or add the action that asks to BROKERS in lifecycle/credentials.test.ts`);
             }
             if (first === -1) return;
             const last = steps.length - 1;
             assert.ok(!asks[last], `${where}: ${called(steps[last]!, last)} asks for a credential that no step uses. Take it away`);
             for (let index = first; index < last; index++) {
-                assert.ok(asks[index], `${where}: ${called(steps[index]!, index)} ${index === first ? "reads a secret before the last step" : "runs after the credential was given and is not the step that uses it"}. A credential is asked last: only steps that ask a broker, then the one step that does the work. Move the others above the first of them`);
+                assert.ok(asks[index], `${where}: ${called(steps[index]!, index)} ${index === first ? "reads a secret or the identity of the job before the last step" : "runs after the credential was given and is not the step that uses it"}. A credential is asked last: only steps that ask a broker, then the one step that does the work. Move the others above the first of them`);
             }
             return;
         }
