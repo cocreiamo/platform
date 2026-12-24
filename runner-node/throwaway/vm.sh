@@ -5,11 +5,13 @@
 #   vm.sh <folder> up            download and verify the image, make the disk, boot, wait for SSH
 #   vm.sh <folder> run <command> run a command in the guest as the admin user
 #   vm.sh <folder> sudo <command> run a command in the guest as root, giving sudo its password as a person would
-#   vm.sh <folder> push <path>   copy the commit that is checked out here into the guest, as a git repository
+#   vm.sh <folder> push <path> [<tag>]  copy the commit that is checked out here into the guest, as a git
+#                                repository, and a release tag with it
 #   vm.sh <folder> down          stop the guest and delete its disk; the verified image is kept
 #
 # <folder> must be new or empty the first time: the image, the disk and the key live there and nowhere else.
-# Nothing is installed on this computer. It needs qemu-system-x86_64, qemu-img, xorriso, ssh and access to /dev/kvm.
+# Nothing is installed on this computer. It needs qemu-system-x86_64, qemu-img, xorriso, ssh, node and access to
+# /dev/kvm.
 set -euo pipefail
 
 release="26.04"
@@ -35,7 +37,7 @@ in_guest() { ssh "${ssh_options[@]}" -p "$(port)" "$admin@127.0.0.1" "$@"; }
 
 needs() {
     local missing=()
-    for program in qemu-system-x86_64 qemu-img xorriso ssh ssh-keygen curl sha256sum; do
+    for program in qemu-system-x86_64 qemu-img xorriso ssh ssh-keygen curl sha256sum node; do
         command -v "$program" >/dev/null || missing+=("$program")
     done
     [ ${#missing[@]} -eq 0 ] || fail "missing on this computer: ${missing[*]}"
@@ -81,7 +83,7 @@ USERDATA
     xorriso -as mkisofs -quiet -volid cidata -joliet -rock -o "$folder/seed.iso" "$folder/seed/user-data" "$folder/seed/meta-data"
 
     # A free port of this computer for the SSH of the guest, on the loopback alone.
-    python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])' >"$folder/port"
+    node --eval 'const server = require("node:net").createServer().listen(0, "127.0.0.1", () => { console.log(server.address().port); server.close(); });' >"$folder/port"
     qemu-system-x86_64 \
         -enable-kvm -cpu host -smp "$cpus" -m "$memory_mib" \
         -drive "file=$folder/disk.qcow2,if=virtio,discard=unmap" \
@@ -104,18 +106,21 @@ USERDATA
 
 push() {
     # The commit that is checked out, as a bare repository in the guest: what ansible-pull would fetch from GitHub.
+    # A second word names a release tag to carry too: the version that a node has before an upgrade.
     local source="${1:?push needs the path of a checkout}"
     local bundle="$folder/platform.bundle"
-    git -C "$source" bundle create -q "$bundle" HEAD
+    git -C "$source" bundle create -q "$bundle" HEAD ${2:+"refs/tags/$2"}
     scp -q "${ssh_options[@]}" -P "$(port)" "$bundle" "$admin@127.0.0.1:/tmp/platform.bundle"
-    # On a branch, as at GitHub: a later fetch then finds a commit that was pushed after the first one.
-    in_guest "rm -rf /tmp/platform.git && git clone -q --bare /tmp/platform.bundle /tmp/platform.git && git -C /tmp/platform.git update-ref refs/heads/pushed HEAD"
-    # A checkout with a cut history gives a bundle with the same cut: the copy in the guest must know where.
+    in_guest "rm -rf /tmp/platform.git && git init -q --bare /tmp/platform.git"
+    # A checkout with a cut history gives a bundle with the same cut: the copy in the guest must know where, before
+    # it takes the commits.
     local shallow
     shallow="$(git -C "$source" rev-parse --path-format=absolute --git-common-dir)/shallow"
     if [ -s "$shallow" ]; then
         scp -q "${ssh_options[@]}" -P "$(port)" "$shallow" "$admin@127.0.0.1:/tmp/platform.git/shallow"
     fi
+    # On a branch, as at GitHub: a later fetch then finds a commit that was pushed after the first one.
+    in_guest "git -C /tmp/platform.git fetch -q /tmp/platform.bundle HEAD:refs/heads/pushed ${2:+refs/tags/$2:refs/tags/$2} && git -C /tmp/platform.git symbolic-ref HEAD refs/heads/pushed"
     in_guest "git -C /tmp/platform.git rev-parse HEAD"
 }
 

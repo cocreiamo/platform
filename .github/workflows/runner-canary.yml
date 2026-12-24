@@ -1,6 +1,6 @@
 # Proves, in two real jobs, what the runner of the organization promises to a job: a machine that nobody used
 # before, that reaches the internet and one port of its node and nothing else near it, of the declared size, where
-# a job can start virtual machines of its own. The tests are runner-node/acceptance/job_side.py, the same file that
+# a job can start virtual machines of its own. The tests are runner-node/acceptance/job_side.ts, the same file that
 # proved the node before any job ran on it. runner-node/README.md says when to run it.
 #
 # In a PRIVATE repository of an organization that is registered on a node:
@@ -16,7 +16,8 @@
 # the organization names no runner, that line gives a runner of GitHub: the first step then fails, and says so,
 # because a canary that passed at GitHub would prove nothing.
 #
-# The steps call python3 and no command of mise: the canary must not need what it is there to judge.
+# The steps call no command of mise: the canary must not need what it is there to judge. The tests run on the Node
+# that the runner agent of the VM brings for the actions, by its path in the image that the node builds.
 name: Runner canary
 
 on:
@@ -61,7 +62,9 @@ jobs:
           VCPUS: ${{ inputs.vcpus }}
           MEMORY_MIB: ${{ inputs.memory-mib }}
           GARM_PORT: ${{ inputs.garm-port }}
-        run: python3 runner-node/acceptance/job_side.py --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --marker write
+          # The tests read what programs print: no colours.
+          NO_COLOR: "1"
+        run: /home/runner/actions-runner/externals/node24/bin/node runner-node/acceptance/job_side.ts --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --marker write
 
   second:
     name: The next job finds nothing of the first
@@ -87,4 +90,6 @@ jobs:
           VCPUS: ${{ inputs.vcpus }}
           MEMORY_MIB: ${{ inputs.memory-mib }}
           GARM_PORT: ${{ inputs.garm-port }}
-        run: python3 runner-node/acceptance/job_side.py --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --marker absent
+          # The tests read what programs print: no colours.
+          NO_COLOR: "1"
+        run: /home/runner/actions-runner/externals/node24/bin/node runner-node/acceptance/job_side.ts --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --marker absent

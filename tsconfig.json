@@ -14,7 +14,8 @@
   "include": [
     "*/*.ts",
     "*/*/*.ts",
-    "inherited/**/*.ts"
+    "inherited/**/*.ts",
+    "runner-node/roles/runner_node/files/*.ts"
   ],
   "exclude": [
     "node_modules",

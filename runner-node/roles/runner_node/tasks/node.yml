@@ -1,0 +1,73 @@
+# Every download of the node is here, in one task, with the checksum that pins.yml gives it: the programs of GARM,
+# Node, the runner agent and the base of the image. Nothing else on the node fetches a program.
+- name: Make the folders of the downloads, of Node and of the programs of the node
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/var/cache/runner-node, /opt/runner-node, /usr/local/lib/runner-node, /etc/runner-node, /var/lib/runner-node]
+  register: runner_node_folders
+
+# In a dry run on a new machine there is no folder to download to, and then nothing to unpack: the tasks that need
+# the files are skipped there, and the dry run says so by showing the folders as new.
+- name: Download what is pinned, each file with its checksum
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: /var/cache/runner-node/{{ item.name }}
+    checksum: "sha256:{{ item.sha256 }}"
+    mode: "0644"
+  loop: "{{ runner_node_downloads }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: runner_node_downloaded
+  when: not (ansible_check_mode and runner_node_folders is changed)
+
+- name: Look for downloads that no pin names any more
+  ansible.builtin.find:
+    paths: /var/cache/runner-node
+    file_type: file
+  register: runner_node_cached
+
+- name: Delete the downloads that no pin names any more
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ runner_node_cached.files | default([]) | map(attribute='path')
+       | reject('in', runner_node_downloads | map(attribute='name') | map('regex_replace', '^', '/var/cache/runner-node/') | list) | list }}
+
+# Node from the archive of nodejs.org, not from Ubuntu: one file with one checksum, the same version here as in
+# mise.toml of the repository, and new enough to run TypeScript as it is written. Only the program is unpacked.
+- name: Install Node from its archive
+  ansible.builtin.unarchive:
+    src: /var/cache/runner-node/node-v{{ runner_node_node_version }}-linux-x64.tar.xz
+    dest: /opt/runner-node
+    remote_src: true
+    include: ["node-v{{ runner_node_node_version }}-linux-x64/bin/node"]
+    creates: "{{ runner_node_node_folder }}/bin/node"
+    owner: root
+    group: root
+  register: runner_node_node_unpacked
+  when: not (ansible_check_mode and (runner_node_downloaded is changed or runner_node_downloaded is skipped))
+
+- name: Name the pinned Node `node`
+  ansible.builtin.file:
+    src: "{{ runner_node_node_folder }}/bin/node"
+    dest: /usr/local/bin/node
+    state: link
+  when: not (ansible_check_mode and (runner_node_node_unpacked is changed or runner_node_node_unpacked is skipped))
+
+- name: Look for a Node of another version
+  ansible.builtin.find:
+    paths: /opt/runner-node
+    file_type: directory
+    patterns: ["node-v*"]
+  register: runner_node_nodes
+
+- name: Delete a Node of another version
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ runner_node_nodes.files | default([]) | map(attribute='path') | reject('equalto', runner_node_node_folder) | list }}"

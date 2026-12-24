@@ -44,12 +44,6 @@
   when: (runner_node_arc.content | default('') | b64decode | trim) != (runner_node_zfs_arc_max_mib * 1024 * 1024) | string
   changed_when: true
 
-- name: Make the folder of what the role remembers
-  ansible.builtin.file:
-    path: /var/lib/runner-node
-    state: directory
-    mode: "0755"
-
 # The size of the storage is decided once. The measure is written before the pool is made: an apply that stops
 # in between makes, the next time, the pool of the size that was measured, not of another.
 - name: Look for the size that was decided at the first apply
@@ -67,12 +61,38 @@
   check_mode: false
   when: runner_node_storage_record.content is not defined
 
+# The rule: this share of the free space, down to a whole MiB. acceptance/rules.ts says it again, and the test of the
+# host side compares the node with that.
+- name: Refuse a measure that is not one number of bytes
+  ansible.builtin.assert:
+    that:
+      - runner_node_df.stdout_lines | length == 2
+      - runner_node_df.stdout_lines[0] | trim == 'Avail'
+      - runner_node_df.stdout_lines[1] | trim is ansible.builtin.regex('^[0-9]+$')
+    fail_msg: "Not the answer of df for one folder: {{ runner_node_df.stdout | default('') }}"
+    quiet: true
+  when: runner_node_storage_record.content is not defined
+
 - name: Decide the size of the storage
+  vars:
+    free: "{{ runner_node_df.stdout_lines[1] | trim | int }}"
+    mib: "{{ 1024 * 1024 }}"
   ansible.builtin.set_fact:
     runner_node_storage: >-
       {{ (runner_node_storage_record.content | b64decode | from_json) if runner_node_storage_record.content is defined
-         else {'free_bytes_at_first_install': runner_node_df.stdout | free_bytes_of_df,
-               'pool_bytes': runner_node_df.stdout | free_bytes_of_df | pool_bytes(runner_node_storage_share_percent)} }}
+         else {'free_bytes_at_first_install': free | int,
+               'pool_bytes': (free | int) * runner_node_storage_share_percent // 100 // (mib | int) * (mib | int)} }}
+
+- name: Refuse a storage too small for the image and one job
+  ansible.builtin.assert:
+    that:
+      - runner_node_storage_share_percent >= 1
+      - runner_node_storage_share_percent <= 99
+      - runner_node_storage.pool_bytes >= 20 * 1024 * 1024 * 1024
+    fail_msg: >-
+      {{ runner_node_storage_share_percent }}% of the {{ runner_node_storage.free_bytes_at_first_install }} bytes that
+      are free is not a storage for the jobs: the share is between 1 and 99, and the storage 20 GiB or more.
+    quiet: true
 
 - name: Write the size of the storage, once
   ansible.builtin.copy:
@@ -80,30 +100,3 @@
     content: "{{ runner_node_storage | to_json }}\n"
     mode: "0644"
     force: false
-
-- name: Make the storage of the jobs, ZFS on a file
-  incus_resource:
-    path: /1.0/storage-pools/{{ runner_node_pool }}
-    collection: /1.0/storage-pools
-    definition:
-      name: "{{ runner_node_pool }}"
-      driver: zfs
-      description: The disks of the job VMs and their image
-      config:
-        size: "{{ runner_node_storage.pool_bytes // (1024 * 1024) }}MiB"
-
-- name: Read the identity of the pool
-  ansible.builtin.command:
-    cmd: zpool get -Hp -o value guid {{ runner_node_pool }}
-  register: runner_node_pool_guid
-  changed_when: false
-  check_mode: false
-  failed_when: false
-
-- name: Write the identity of the pool, once
-  ansible.builtin.copy:
-    dest: /var/lib/runner-node/pool-guid
-    content: "{{ runner_node_pool_guid.stdout | trim }}\n"
-    mode: "0644"
-    force: false
-  when: runner_node_pool_guid.rc == 0

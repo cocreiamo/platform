@@ -1,0 +1,48 @@
+# The weekly follow: a timer that asks the repository for its newest release and applies it, with the bootstrap of
+# that release. The role writes it and NEVER turns it on: an admin does, with one command, after reading what it
+# trusts (README.md, "Following the releases"). The role does not turn it off either: it leaves the choice alone.
+- name: Install the program that follows the releases
+  ansible.builtin.copy:
+    src: follow.ts
+    dest: /usr/local/lib/runner-node/follow.ts
+    mode: "0644"
+
+- name: Write the units of the weekly follow, turned off
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/{{ item.name }}
+    content: "{{ item.content }}"
+    mode: "0644"
+  loop:
+    - name: runner-node-follow.service
+      content: |
+        [Unit]
+        Description=Apply the newest release of the runner node, as root, with nobody reading it first
+        After=network-online.target
+        Wants=network-online.target
+
+        [Service]
+        Type=oneshot
+        Environment=HOME=/root
+        ExecStart=/usr/local/bin/node /usr/local/lib/runner-node/follow.ts
+    - name: runner-node-follow.timer
+      content: |
+        [Unit]
+        Description=Every week: follow the releases of the runner node. Off until an admin turns it on
+
+        [Timer]
+        OnCalendar=Sat 03:00
+        RandomizedDelaySec=1h
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Read the units again
+
+# What the follow compares the newest release with. bootstrap.sh gives the version it was called with.
+- name: Write the version that this apply is
+  ansible.builtin.copy:
+    dest: /var/lib/runner-node/applied-version
+    content: "{{ runner_node_version }}\n"
+    mode: "0644"

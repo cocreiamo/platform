@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "The exceptions of this repository. The copy of UptimeFlare is theirs, and changes only when Copybara copies another commit (copy.bara.sky): a list here replaces the inherited one, so that one is repeated. And ask-claims.yml calls a workflow by a tag on purpose, to ask GitHub what it says of such a call: there Renovate moves the tag and does not write a commit in its place. And runner-node/pins.yml names two programs beside the checksums of their archives: Renovate proposes the version, a person writes the checksums in the same pull request (runner-node/README.md, \"Upgrade\"), so that one never merges by itself.",
+  "description": "The exceptions of this repository. The copy of UptimeFlare is theirs, and changes only when Copybara copies another commit (copy.bara.sky): a list here replaces the inherited one, so that one is repeated. And ask-claims.yml calls a workflow by a tag on purpose, to ask GitHub what it says of such a call: there Renovate moves the tag and does not write a commit in its place. And runner-node/pins.yml names what a runner node downloads, each beside the checksum of its file: Renovate proposes the version, a person writes the checksums in the same pull request (runner-node/README.md, \"Upgrade\"), so that one never merges by itself.",
   "ignorePaths": [
     "**/node_modules/**",
     "**/vendor/**",
@@ -25,13 +25,23 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The programs that a runner node downloads: a comment names where the releases are, the line after it holds the version",
+      "description": "What a runner node downloads: a comment names where the releases are, the line after it holds the version. The base of the image of a job is an Ubuntu 24.04 cloud image of one day: its comment also names how its days are compared, and the line after the day holds the checksum of the image, which the index of Canonical gives for each day",
       "managerFilePatterns": [
         "/^runner-node/pins\\.yml$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n\\w+_version: (?<currentValue>\\S+)"
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n\\w+_version: (?<currentValue>\\S+)",
+        "# renovate: datasource=(?<datasource>custom\\.[a-z-]+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\n\\w+_serial: \"(?<currentValue>[^\"]+)\"\\n\\w+_sha256: (?<currentDigest>[0-9a-f]{64})"
       ]
     }
-  ]
+  ],
+  "customDatasources": {
+    "ubuntu-noble-cloud-image": {
+      "defaultRegistryUrlTemplate": "https://cloud-images.ubuntu.com/releases/streams/v1/com.ubuntu.cloud:released:download.json",
+      "format": "json",
+      "transformTemplates": [
+        "{ \"releases\": $each(products.\"com.ubuntu.cloud:server:24.04:amd64\".versions, function($version, $serial) { { \"version\": $serial, \"digest\": $lookup($version.items, \"disk1.img\").sha256 } }) }"
+      ]
+    }
+  }
 }

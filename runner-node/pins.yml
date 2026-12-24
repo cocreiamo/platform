@@ -1,11 +1,12 @@
-# What the apply downloads by itself, each with the SHA-256 of the file. A download that does not match stops the
-# apply. Renovate proposes a newer version (renovate.json of the repository); the checksums beside it are then
-# changed by a person, from the `.sha256` file that the release publishes beside each archive. README.md, "Upgrade".
+# Everything that the apply and the build of the image download by themselves, each with the SHA-256 of the file.
+# A download that does not match stops the apply. Renovate proposes a newer version (renovate.json of the
+# repository); the checksums beside it are then changed by a person, in the same pull request, from the place that
+# each comment names. README.md, "Upgrade".
 #
-# Not here, and why: Incus, QEMU and ZFS come from Ubuntu, which signs them. The runner agent of GitHub and the
-# packages of the image are taken new at every weekly build of the image, the agent with the checksum that its
-# release publishes: a pinned agent would be refused by GitHub 63 days after the next one comes out.
+# Not here, and why: Incus, QEMU and ZFS on the node, and the packages of the image, come from the archive of
+# Ubuntu, which signs them and gives no way to hold one version of each.
 
+# The checksums: the `.sha256` file beside each archive of the release.
 # renovate: datasource=github-releases depName=cloudbase/garm
 runner_node_garm_version: v0.2.2
 runner_node_garm_sha256: 43daaa4f76af2749beaf962778b031ee5b68f773fdea8c4108548eac1ecd3538
@@ -14,3 +15,23 @@ runner_node_garm_cli_sha256: 6410fd6bcb436444bb59322c06b670cc70a9a4e8ea7535f17df
 # renovate: datasource=github-releases depName=cloudbase/garm-provider-incus
 runner_node_provider_version: v0.1.6
 runner_node_provider_sha256: cffc18c62fe6a909703680671b8a92870c1ee67ee72a5054b9ecee23eadf75f1
+
+# Node, which runs the programs and the tests of the node: node-v<version>-linux-x64.tar.xz.
+# The checksum: https://nodejs.org/dist/v<version>/SHASUMS256.txt
+# renovate: datasource=node-version depName=node
+runner_node_node_version: 24.24.0
+runner_node_node_sha256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+
+# The runner agent of GitHub in the image of a job: actions-runner-linux-x64-<version>.tar.gz.
+# The checksum: the notes of the release, under "SHA-256 Checksums".
+# GitHub gives no job to an agent 63 days after a newer one: this pin must move. README.md, "The agent grows old".
+# renovate: datasource=github-releases depName=actions/runner
+runner_node_agent_version: v2.339.1
+runner_node_agent_sha256: 54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f
+
+# The base of the image of a job: the Ubuntu 24.04 cloud image that Canonical published on this day,
+# ubuntu-24.04-server-cloudimg-amd64.img. The checksum: SHA256SUMS in the folder release-<serial> of
+# https://cloud-images.ubuntu.com/releases/noble/, and the signed index that Renovate reads.
+# renovate: datasource=custom.ubuntu-noble-cloud-image depName=com.ubuntu.cloud:server:24.04:amd64 versioning=loose
+runner_node_image_base_serial: "20261213"
+runner_node_image_base_sha256: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2

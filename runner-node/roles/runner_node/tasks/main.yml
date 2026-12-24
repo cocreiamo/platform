@@ -2,17 +2,23 @@
 - name: Refuse a machine that cannot be a node, and read the secrets
   ansible.builtin.import_tasks: preflight.yml
 
-- name: Install Incus and the storage of the jobs
+- name: Download everything that is pinned, and install Node
+  ansible.builtin.import_tasks: node.yml
+
+- name: Install Incus and decide the size of the storage of the jobs
   ansible.builtin.import_tasks: storage.yml
 
-- name: Make the network of the jobs and its rules
+- name: Load the rules of the network of the jobs
   ansible.builtin.import_tasks: network.yml
 
-- name: Make the capacity, the project and the size of a job
-  ansible.builtin.import_tasks: capacity.yml
+- name: Give Incus the storage, the bridge, the capacity and the size of a job
+  ansible.builtin.import_tasks: incus.yml
 
 - name: Install GARM and its provider
   ansible.builtin.import_tasks: garm.yml
 
 - name: Build the image of a job, now and every week
   ansible.builtin.import_tasks: image.yml
+
+- name: Write the weekly follow of the releases, which the admin alone turns on
+  ansible.builtin.import_tasks: follow.yml

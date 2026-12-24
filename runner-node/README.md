@@ -14,9 +14,9 @@ where.
 | You want to | Read or run |
 |---|---|
 | Prepare a machine | [`bootstrap.sh`](bootstrap.sh), below: one command, with a dry run |
-| Know what the apply does | [`roles/runner_node/tasks/main.yml`](roles/runner_node/tasks/main.yml), six steps in order |
+| Know what the apply does | [`roles/runner_node/tasks/main.yml`](roles/runner_node/tasks/main.yml), eight steps in order |
 | Change the size or the number of the job VMs | [`roles/runner_node/defaults/main.yml`](roles/runner_node/defaults/main.yml) names every value |
-| Know which versions are installed | [`pins.yml`](pins.yml) |
+| Know which versions are installed | [`pins.yml`](pins.yml): everything that is downloaded, each with its checksum |
 | Prove that a node is what it must be | [`ACCEPTANCE.md`](ACCEPTANCE.md): the list of tests, and how to run them |
 | Prove it in a real job | [`runner-canary.yml`](../.github/workflows/runner-canary.yml) |
 | Try all of it on your own computer first | [`throwaway/prove.sh`](throwaway/prove.sh) |
@@ -26,7 +26,7 @@ How it works, in four lines:
 - [GARM](https://github.com/cloudbase/garm) asks GitHub whether an organization has jobs waiting. GitHub never calls
   the node: no port is open to the internet, and there is no webhook.
 - For each job, GARM asks [Incus](https://linuxcontainers.org/incus/) for a virtual machine, made from an image that
-  the node builds every week.
+  the node builds from pinned parts.
 - The runner agent in the VM takes one job. When the job ends, GARM deletes the VM and its disk.
 - A job reaches the internet. It does not reach the node, private networks, or another job.
 
@@ -76,22 +76,22 @@ The same line without `--check` is the apply:
 
     curl -fsSL https://raw.githubusercontent.com/cocreiamo/platform/<version>/runner-node/bootstrap.sh | sudo bash -s -- <version>
 
-The first apply takes several minutes, more on a slow connection: it builds the image of the jobs. It ends with
-a line like this, and `failed=0` is what matters:
+The first apply takes several minutes, more on a slow connection: it downloads about 800 MB and builds the image
+of the jobs. It ends with a line like this, and `failed=0` is what matters:
 
-    localhost : ok=52 changed=29 unreachable=0 failed=0 ...
+    localhost : ok=60 changed=30 unreachable=0 failed=0 ...
 
 Run it again. The second apply must say `changed=0`.
 
 ### 3. The check
 
     cd /var/lib/runner-node/checkout/runner-node/acceptance
-    sudo python3 host_side.py
-    sudo python3 github_side.py
+    sudo node host_side.ts
+    sudo node github_side.ts
 
 The first reads the node. The second makes real job VMs with a fake GitHub, runs the tests of the job side inside
-them, and deletes them: it takes a few minutes and needs no GitHub. Both must end with `OK`. Run them before the
-first organization is registered, and after every apply.
+them, and deletes them: it takes a few minutes and needs no GitHub. Both must end with `fail 0`. Run them before
+the first organization is registered, and after every apply. `node` is the Node that the apply installed.
 
 ### Changing a value for one node
 
@@ -203,23 +203,64 @@ organization, and keeps one slot from all the others.
 
 ## Upgrade
 
+Everything that the node downloads is in [`pins.yml`](pins.yml), as a version and the SHA-256 of the file. An apply
+with a version and a checksum that do not match stops at the download.
+
 | What | Who moves it | How it reaches the node |
 |---|---|---|
-| GARM and its provider | Renovate proposes the version in [`pins.yml`](pins.yml); a person changes the checksums beside it | A new release of this repository, then the dry run and the apply |
+| GARM and its provider | Renovate proposes the version; a person changes the checksums beside it | A new release of this repository, then the dry run and the apply |
+| Node, which runs the programs and the tests of the node | The same | The same |
+| The runner agent of GitHub in the image | The same | The same: the apply builds the image again when this pin changed |
+| The base of the image, an Ubuntu 24.04 cloud image of one day | The same | The same |
 | Incus, QEMU, ZFS, the kernel | Ubuntu | The updates of the machine, which are the admin's |
-| The runner agent and the packages of the image | Nobody: the newest, at every build | The timer `runner-node-image.timer` builds the image again every week |
+| The packages of the image | Ubuntu: the newest, at every build | The timer `runner-node-image.timer` builds the image again every week |
 
-For a new version of GARM, read its release notes first, and copy its database: `sudo cp -a /etc/garm /etc/garm.before`.
-The checksums are in the `.sha256` file that each release publishes beside each archive. An apply with a version
-and a checksum that do not match stops at the download.
+Where each checksum is published is written beside the pin. For a new version of GARM, read its release notes
+first, and copy its database: `sudo cp -a /etc/garm /etc/garm.before`.
 
-The runner agent is the one download that is not pinned. GitHub gives no job to an agent older than 63 days
-after a newer one, so a pinned agent would stop the capacity while nobody was looking. The build takes the newest
-release and checks it against the checksum that GitHub publishes for it. `host_side.py` fails when the image is
-older than 14 days: the timer then failed twice. To build now:
+The base is not `images:ubuntu/24.04/cloud`, the name that Incus offers: that server keeps only the builds of the
+last days, so a build of one day cannot be asked for again a month later. Canonical keeps every dated build of its
+cloud image, with its checksum: the node downloads that file and imports it.
+
+To build the image now:
 
     sudo systemctl start runner-node-image.service
     sudo journalctl -u runner-node-image.service
+
+### The agent grows old
+
+GitHub: "If you do not update your runner within 63 days of a new major, minor, or patch version becoming
+available, the GitHub Actions service will not assign jobs to it"
+([Self-hosted runners reference](https://docs.github.com/en/actions/reference/runners/self-hosted-runners)). So
+the pinned agent is good until 63 days after the next one comes out, and then the capacity stops.
+
+It does not stop while nobody is looking. The apply and `host_side.ts` ask GitHub which agents exist, and fail
+when the pinned one has had a newer one for more than 42 days (`runner_node_agent_max_days_behind`), with this line:
+
+    the pinned runner agent v2.338.2 has had a newer one for 43 days, more than the 42 allowed, and GitHub gives it no job after 63: apply a newer release of this repository
+
+Three weeks are then left. The way out is always the same: Renovate has proposed the newer agent, a release of
+this repository holds it, and the node applies that release, by hand or by the follow below.
+
+### Following the releases
+
+A node can apply each new release by itself. The apply installs a weekly timer for that, **turned off**. An admin
+turns it on, on the node, after reading what it means:
+
+    sudo systemctl enable --now runner-node-follow.timer
+
+Every Saturday night it asks this repository for its newest release tag. When that is newer than what the node
+is, it fetches the `bootstrap.sh` of that tag and runs it with the tag, as section 2 above does by hand, and then
+runs `host_side.ts`. No dry run, and no person in between.
+
+    sudo systemctl disable --now runner-node-follow.timer    # off again
+    sudo systemctl start runner-node-follow.service          # once, now
+    sudo journalctl -u runner-node-follow.service            # what it did
+    systemctl list-units --failed                            # a follow that failed is here
+
+It only goes forward, and an apply by hand of an older version is replaced at the next run. The role never turns
+the timer on or off: an apply leaves the choice of the admin as it is.
+[What is not protected](#what-is-not-protected) says what the follow trusts.
 
 ## Turning it off, and leaving
 
@@ -252,7 +293,11 @@ Nothing here removes the node itself. It is a machine that does this alone: inst
 | A job learns internal names | A job asks the name server of its bridge, which asks the resolver of the node. It gets the answer, not the route |
 | A job reads its own bootstrap token | Root in the VM can read the configuration that Incus gave that VM. The token is of that instance alone and ends with it |
 | The disk of the node fills | The storage file may grow to 95% of what was free at the first apply. What the machine writes elsewhere competes with it |
-| The image carries something bad | Its base comes from `images.linuxcontainers.org` and its packages from Ubuntu, both unpinned, and the agent from GitHub with GitHub's checksum |
+| The image carries something bad | Its base and the runner agent are the files that `pins.yml` names, by checksum: whoever changes a pin in this repository changes them. Its packages are the newest of Ubuntu at each build, signed by Ubuntu and not pinned |
+| A pinned file was bad when it was pinned | A checksum proves that the file is the same one, not that it is good. The checksums are copied by a person from the publisher: nothing here checks a signature |
+| The follow runs, as root, what a release holds | Only when an admin turned it on. It trusts the tags of this repository: whoever can make a release tag runs code as root on the node a week later at most, and nobody reads it first. What holds: the rulesets of the repository on tags ("Only an administrator releases", "Versions never change"), its immutable releases, and the review of every change of `main`. The node checks no signature: it trusts GitHub to serve the repository |
+| The follow breaks the node at night | It applies with no dry run. A failed apply leaves the node as far as it got, and the unit failed; the image and the registrations stay |
+| The pinned agent grows too old | GitHub then gives it no job. The apply and the acceptance test fail three weeks before: "The agent grows old" |
 | A VM survives a crash of the node | GARM compares its list with Incus when it starts. Not proven here |
 | A runner stays listed at GitHub after its job | GARM destroys the VM and counts on GitHub to forget a runner that was made for one job. Not proven here: the fake GitHub forgets it because we believe GitHub does |
 | The diagnostic log of a runner is lost | It dies with the VM. The log of the job is at GitHub as always |
@@ -276,7 +321,7 @@ There is no wall between organizations beyond the wall between jobs.
 "Yes" is one whole run of [`throwaway/prove.sh`](throwaway/prove.sh) from a new guest, on 2026-12-24, at commit
 `5d38dcd8b7e4df95db343fee03d8324d12f8c7b8`; only this page changed after it. Ubuntu 26.04 under QEMU on a laptop with an AMD
 processor, with the same Incus, QEMU and ZFS packages as a node. It is not the node: other hardware, an Intel
-processor there, a rotational disk there. The fake GitHub is [`acceptance/github_fake.py`](acceptance/github_fake.py);
+processor there, a rotational disk there. The fake GitHub is [`acceptance/github_fake.ts`](acceptance/github_fake.ts);
 each call it answers stands with the belief behind it and where the belief was read, and its first lines say where
 it stops.
 
@@ -286,11 +331,27 @@ it stops.
   cannot is guarded, with the reason beside it.
 - **Nothing is read as "fine" when it is missing.** The secrets, `/dev/kvm`, the memory and the range of the bridge
   are checked together, before the first change.
-- **Incus is declared, not scripted.** [`incus_resource`](roles/runner_node/library/incus_resource.py) compares one
-  thing of Incus with its declaration and changes only what differs. It never deletes.
+- **Incus is declared, not scripted.** One file says the storage, the bridge, the project and the size of a job,
+  and `incus admin init --preseed` makes Incus hold it: [`incus.yaml.j2`](roles/runner_node/templates/incus.yaml.j2).
+  It changes only what differs, and never deletes.
 - **The rules of the network are one file**, [`firewall.nft.j2`](roles/runner_node/templates/firewall.nft.j2), loaded
   as one change before Incus starts. They say what a job may reach; everything else is refused with an answer.
 - **The names are generic.** `jobs`, `job`, `jobs0`, `garm`. A name of an organization appears in a registration,
   and nowhere on the node before that.
-- **Python and Ansible here, not TypeScript**: a node has no Node, and must need nothing before its bootstrap.
-  The tests use the standard library of the python3 that Ubuntu ships.
+- **TypeScript, run by Node, with no package.** The apply installs one pinned Node, from the archive of
+  nodejs.org and not from Ubuntu: one file with one checksum, the version that the repository itself uses, and new
+  enough to run TypeScript as it is written. Only the program is unpacked, about 120 MB. The programs of the node
+  ([`build-image.ts`](roles/runner_node/files/build-image.ts), [`follow.ts`](roles/runner_node/files/follow.ts)),
+  the tests and the fake GitHub import nothing but what Node brings: the node never runs `npm`.
+- **The image of a job gets no Node for the tests.** `job_side.ts` is one file, run by the Node that the runner
+  agent of GitHub already brings for the actions (`externals/node24`). The cost in the image is zero.
+- **What is not TypeScript, and why.**
+  - [`bootstrap.sh`](bootstrap.sh): nothing exists on the machine before it.
+  - The role: Ansible is YAML. It has no Python of ours any more: no module and no filter. Standard modules and
+    the commands of Incus say everything.
+  - The few lines that run inside the VM where the image is built, in `build-image.ts`: that VM has bash and
+    nothing else yet.
+  - [`nested_guest.py`](acceptance/nested_guest.py), 60 lines: it starts a tiny virtual machine with `ioctl` calls
+    on `/dev/kvm`, and Node has no `ioctl`. It uses the python3 that the image holds as a tool of the jobs.
+  - [`throwaway/`](throwaway): two shell scripts whose every line is the command line of another program (ssh,
+    scp, qemu, git).
