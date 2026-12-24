@@ -52,7 +52,7 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/mise
         with:
-          install_args: node restic rclone
+          install_args: node restic rclone conda:rsync
           cache: false
       # The space of this repository and no other: the broker names it from the number of the repository.
       - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2

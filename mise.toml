@@ -20,6 +20,9 @@ bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"
 rclone = "1.76.1"
+# The copies to and from the hosting of a website. conda-forge builds it for macOS 13.3 and later, and mise on Linux
+# locks for an older macOS, so its lock is written with `CONDA_OVERRIDE_OSX=13.3 mise lock`.
+"conda:rsync" = "3.5.2"
 trivy = "0.77.0"
 # The tools of the commands that every project inherits. A project does not name them: lib/tool.ts finds each one
 # here, in the copy of this repository that mise fetched with the commands, and installs it from mise.lock beside this file.
