@@ -83,7 +83,7 @@ description = "Put a stored copy of a WordPress site in a new folder beside the 
 run = "node back-up/wordpress/restore.ts"
 
 [tasks."services:tag-manager:publish"]
-description = "Deploy the Tag Manager server of a site and wait until it answers; a person creates it with --create"
+description = "Deploy the Tag Manager server of a site, with its domains, and wait until it answers"
 raw = true
 run = "node services/tag-manager/publish.ts"
 
@@ -95,9 +95,10 @@ run = "node services/tag-manager/name-worker.ts"
 description = "Plan (ACCESS=read) or apply (ACCESS=write) what the resources.yaml of a project asks for"
 run = "mise exec --cd provide -- node provide.ts"
 
-# A person runs this one, signed in with `gh auth login` and `wrangler login`, after a component got another name here.
+# provide.yml calls this one, when a person asks a repository to `move-state`. On a computer it is for when the
+# pipeline cannot: the same code, with `gh auth login` and `wrangler login` in place of the credential of the job.
 [tasks."provide:move-state"]
-description = "Give the state of a renamed component its new name, for one repository: mise run provide:move-state <owner/repository> <old> <new>"
+description = "Give the state of a renamed component its new name. The way is `do: move-state` of the repository's lifecycle workflow; by hand only when that cannot run: mise run provide:move-state <owner/repository> <old> <new>"
 raw = true
 run = "node provide/move-state.ts"
 
@@ -159,10 +160,13 @@ run = "node services/build-cache/publish.ts"
 
 # The services that every project shares. Each has its folder in services/.
 
-# A person runs these, signed in with `wrangler login`, until the pipeline of cocreiamo/organization does.
+# publish-github-credential-broker.yml calls this one. A person can too, signed in with `wrangler login`.
 [tasks."services:github-credential-broker:publish"]
-description = "Publish the Worker that gives jobs GitHub tokens of one hour"
-run = "npx wrangler deploy --config services/github-credential-broker/wrangler.jsonc"
+description = "Deploy the Worker that gives jobs GitHub tokens of one hour; the key of its GitHub App stays on it"
+raw = true
+run = "node services/github-credential-broker/publish.ts"
+
+# A person runs this one, signed in with `wrangler login`, once.
 
 [tasks."services:github-credential-broker:create-app"]
 description = "Create the GitHub App of the organization and hand its key to the Worker: once"

@@ -5,8 +5,8 @@ import { jobsFor, type Event } from "./lifecycle.ts";
 const DOMAIN = "version: 1\ndomain: { name: a.example, records: {} }\n";
 const SITE = `${DOMAIN}publish:\n  site: { built-files: _site, worker: a-www }\n`;
 const WORDPRESS = `${DOMAIN}verify: { also-allow-licenses: [GPL-2.0-or-later] }\npublish:\n  wordpress-theme: { built-files: _theme }\nhosting: { address: "ssh://u@h:22/www", host-key: ssh-ed25519 AAAA }\nback-up: { wordpress: {} }\ntag-manager: {}\n`;
-const on = (event: Partial<Event>): Event => ({ name: "push", ref: "refs/heads/main", do: "", day: "", changed: [], ...event });
-const NOTHING = { verify: "", "built-files": "{}", "also-allow-licenses": "", release: "", provide: "", "publish-site": "", "publish-wordpress-theme": "", "publish-tag-manager": "", "back-up": "", restore: "", "hosting-address": "", "hosting-host-key": "" };
+const on = (event: Partial<Event>): Event => ({ name: "push", ref: "refs/heads/main", do: "", day: "", old: "", new: "", changed: [], ...event });
+const NOTHING = { verify: "", "built-files": "{}", "also-allow-licenses": "", release: "", provide: "", "publish-site": "", "publish-wordpress-theme": "", "publish-tag-manager": "", "back-up": "", restore: "", "move-state-old": "", "move-state-new": "", "hosting-address": "", "hosting-host-key": "" };
 
 test("a repository that declares nothing is verified, and released at a tag", () => {
     assert.deepEqual(jobsFor(on({ name: "pull_request", ref: "refs/pull/1/merge" }), ""), { ...NOTHING, verify: "true" });
@@ -56,8 +56,23 @@ test("a person asks for one thing", () => {
     assert.deepEqual([ask("back-up")["back-up"], ask("back-up").restore], ["true", ""]);
     assert.deepEqual([ask("restore").restore, ask("restore", "2026-12-31").restore, ask("restore")["back-up"]], ["latest", "2026-12-31", ""]);
     assert.throws(() => ask("restore", "yesterday; rm -rf"), /day/);
-    assert.throws(() => ask("anything"), /publish, provide, back-up or restore/);
+    assert.throws(() => ask("anything"), /publish, provide, move-state, back-up or restore/);
     assert.throws(() => jobsFor(on({ name: "workflow_dispatch", do: "back-up" }), SITE), /declares no backup/);
+});
+
+test("a person moves the state of a renamed component, and nothing else runs", () => {
+    const move = (old: string, renamed: string, ref = "refs/heads/main") => jobsFor(on({ name: "workflow_dispatch", do: "move-state", old, new: renamed, ref }), WORDPRESS);
+    assert.deepEqual(move("telemetry", "vitals"), { ...NOTHING, "move-state-old": "telemetry", "move-state-new": "vitals" });
+    // Also for a repository that no longer declares what the state was made for.
+    assert.equal(jobsFor(on({ name: "workflow_dispatch", do: "move-state", old: "telemetry", new: "vitals" }), "")["move-state-new"], "vitals");
+    assert.throws(() => move("telemetry", ""), /move-state needs old and new/);
+    assert.throws(() => move("", "vitals"), /move-state needs old and new/);
+    assert.throws(() => move("telemetry", "telemetry"), /has that name already/);
+    assert.throws(() => move("../7/telemetry", "vitals"), /not the name of a component/);
+    assert.throws(() => move("telemetry", "vitals.tfstate"), /not the name of a component/);
+    assert.throws(() => move("telemetry", "vitals", "refs/heads/other"), /Only main/);
+    // The names are read only when a person asks to move.
+    assert.deepEqual(jobsFor(on({ name: "workflow_dispatch", do: "provide", old: "telemetry", new: "vitals" }), SITE), { ...NOTHING, provide: "true" });
 });
 
 test("nothing is published or changed outside main", () => {

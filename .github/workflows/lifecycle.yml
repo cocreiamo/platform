@@ -10,14 +10,16 @@
 #     schedule: [{ cron: "41 3 * * *" }]
 #     workflow_dispatch:
 #       inputs:
-#         do: { description: What to do, type: choice, options: [publish, provide, back-up, restore] }
+#         do: { description: What to do, type: choice, options: [publish, provide, move-state, back-up, restore] }
 #         day: { description: "For restore: the day of the backup (2026-12-31); empty for the latest" }
+#         old: { description: "For move-state: the name that the component had" }
+#         new: { description: "For move-state: the name that it has now" }
 #   permissions: {}
 #   jobs:
 #     lifecycle:
 #       permissions: { actions: read, attestations: write, contents: write, id-token: write, pull-requests: write, security-events: write }
 #       uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<commit> # <version>
-#       with: { do: "${{ inputs.do }}", day: "${{ inputs.day }}" }
+#       with: { do: "${{ inputs.do }}", day: "${{ inputs.day }}", old: "${{ inputs.old }}", new: "${{ inputs.new }}" }
 #       secrets:
 #         WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}
 #         WEBSITE_BACKUP_PASSWORD: ${{ secrets.WEBSITE_BACKUP_PASSWORD }}
@@ -31,11 +33,19 @@ on:
   workflow_call:
     inputs:
       do:
-        description: What a person asked for by hand (publish, provide, back-up or restore)
+        description: What a person asked for by hand (publish, provide, move-state, back-up or restore)
         type: string
         default: ""
       day:
         description: The day of the backup to restore; empty for the latest
+        type: string
+        default: ""
+      old:
+        description: For move-state, the name that a component of provide/components had
+        type: string
+        default: ""
+      new:
+        description: For move-state, the name that it has now
         type: string
         default: ""
     secrets:
@@ -64,6 +74,8 @@ jobs:
       publish-tag-manager: ${{ steps.read.outputs.publish-tag-manager }}
       back-up: ${{ steps.read.outputs.back-up }}
       restore: ${{ steps.read.outputs.restore }}
+      move-state-old: ${{ steps.read.outputs.move-state-old }}
+      move-state-new: ${{ steps.read.outputs.move-state-new }}
       hosting-address: ${{ steps.read.outputs.hosting-address }}
       hosting-host-key: ${{ steps.read.outputs.hosting-host-key }}
     env:
@@ -94,6 +106,8 @@ jobs:
           REF: ${{ github.ref }}
           DO: ${{ inputs.do }}
           DAY: ${{ inputs.day }}
+          OLD: ${{ inputs.old }}
+          NEW: ${{ inputs.new }}
         run: mise run lifecycle:read
 
   verify:
@@ -119,13 +133,16 @@ jobs:
 
   provide:
     needs: read
-    if: needs.read.outputs.provide == 'true'
+    if: needs.read.outputs.provide == 'true' || needs.read.outputs.move-state-old != ''
     permissions:
       contents: read
       id-token: write
       pull-requests: write
       actions: read
     uses: $/.github/workflows/provide.yml
+    with:
+      move-state-old: ${{ needs.read.outputs.move-state-old }}
+      move-state-new: ${{ needs.read.outputs.move-state-new }}
 
   publish:
     needs: [read, verify]

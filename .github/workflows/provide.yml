@@ -8,25 +8,38 @@
 #
 # What OpenTofu knows it made is one state for each component, in the bucket resources-state, at
 # <repository id>/<component>.tfstate. When a component gets another name in provide/components, the state of each
-# repository must get it too before the next plan, which would otherwise make everything again. A person does it,
-# signed in with `gh auth login` and `wrangler login`, once for each repository:
+# repository must get it too before the next plan, which would otherwise make everything again. A person asks each
+# repository for it, by hand and on main, just before merging there the release of the platform that renames:
 #
-#   mise run provide:move-state cocreiamo/rossi-www telemetry vitals
+#   gh workflow run lifecycle.yml --repo cocreiamo/rossi-www -f do=move-state -f old=telemetry -f new=vitals
 #
-# It refuses when the new name has a state already, copies, reads both states back and compares them byte for byte,
-# and only then deletes the old one.
+# The job `move-state` below then runs in place of the other. It refuses when the new name has a state already, copies,
+# reads both states back and compares them byte for byte, and only then deletes the old one. It holds the credential
+# that every apply holds, which opens the states of this repository and no other: the broker gives it to this
+# workflow, on main. It is here, and not in a workflow of its own, so that it waits for an apply and an apply for it.
+# The same command runs on a computer, with the sign-in of a person, when the pipeline cannot: provide/move-state.ts.
 #
 # The credential broker opens only the domains that the file of this repository lists, in clients/ of cocreiamo/organization.
 name: Provide
 
 on:
   workflow_call:
+    inputs:
+      move-state-old:
+        description: To move a state instead of providing, the name that the component had
+        type: string
+        default: ""
+      move-state-new:
+        description: The name that the component has now
+        type: string
+        default: ""
 
 permissions: {}
 
 jobs:
   provide:
     name: Provide
+    if: inputs.move-state-old == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -84,3 +97,41 @@ jobs:
           # A pull request cannot write the lock: its credential only reads.
           TF_CLI_ARGS_plan: ${{ env.ACCESS == 'read' && '-lock=false' || '' }}
         run: mise run provide
+
+  # No checkout of the repository whose state moves: GitHub gives its number, and lifecycle.yml has refused, before
+  # this job, a branch that is not main and names that are not those of two components.
+  move-state:
+    name: Move state
+    if: inputs.move-state-old != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    # The group of the job above: an apply and a move of the same state never run together.
+    concurrency:
+      group: provide-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: $/.github/actions/mise
+        with:
+          install_args: node rclone
+          cache: false
+      - run: mise run setup
+      # Asked last: nothing is installed while the credential exists. The broker refuses it outside main.
+      - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://cloudflare-credential-broker.cocreiamo.workers.dev
+          scopes: project:state-write
+      - name: Move the state
+        env:
+          REPOSITORY: ${{ github.repository_id }}
+          OLD: ${{ inputs.move-state-old }}
+          NEW: ${{ inputs.move-state-new }}
+        run: mise run provide:move-state "$REPOSITORY" "$OLD" "$NEW"
