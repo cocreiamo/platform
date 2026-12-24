@@ -84,3 +84,14 @@ test("the copy of UptimeFlare is where the build reads it, and our checks know t
     assert.match(readFileSync("REUSE.toml", "utf8"), new RegExp(`path = "${UPSTREAM}/\\*\\*"\\n(.+\\n)*SPDX-License-Identifier = "Apache-2.0"`));
     assert.ok(readFileSync(`${UPSTREAM}/LICENSE`, "utf8").includes("Apache License"));
 });
+
+test("the checker reads the address of its alerts from the Secrets Store, under the name its configuration uses", async () => {
+    const { ALERT, checkerSettings } = await import("./checker.ts");
+    const settings = checkerSettings(readFileSync(`${FOLDER}/checker.wrangler.jsonc`, "utf8"), "0123456789abcdef0123456789abcdef");
+    assert.deepEqual(settings.secrets_store_secrets, [{ binding: "ALERT_ADDRESS", store_id: "0123456789abcdef0123456789abcdef", secret_name: "status-page-checker-alert-webhook" }]);
+    // Nothing else of the settings changes.
+    assert.deepEqual({ ...settings, secrets_store_secrets: undefined }, { ...config("checker"), secrets_store_secrets: undefined });
+    assert.match(readFileSync(`${FOLDER}/uptime.config.ts`, "utf8"), new RegExp(`env\\.${ALERT.binding}\\?\\.get\\(\\)`));
+    // The store is of the account: no file of this repository names it.
+    assert.equal("secrets_store_secrets" in config("checker"), false);
+});

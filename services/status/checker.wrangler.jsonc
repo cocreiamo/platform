@@ -1,5 +1,6 @@
 {
-  // Visits the sites every minute and sends the alerts. The address of the alerts is a secret of this Worker.
+  // Visits the sites every minute and sends the alerts. The address of the alerts is in the Secrets Store of the
+  // account, as status-page-checker-alert-webhook: publish.ts adds it here, with the store it finds.
   "name": "status-page-checker",
   "main": "built/checker/index.js",
   "compatibility_date": "2025-04-02",

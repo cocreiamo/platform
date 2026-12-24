@@ -4,16 +4,18 @@ import type { Env as Theirs } from './worker/src'
 import sites from './sites.json'
 import { MaintenanceConfig, MonitorTarget, PageConfig, WorkerConfig } from './types/config'
 
-// The secret is ours, so it is declared here and their code stays as they wrote it.
-type Env = Theirs & { ALERT_WEBHOOK?: string }
+// The secret is ours, so it is declared here and their code stays as they wrote it. It is read from the Secrets
+// Store of the account at each alert: publish.ts names it for the Worker.
+type Env = Theirs & { ALERT_ADDRESS?: { get(): Promise<string> } }
 
 const SECONDS_DOWN_BEFORE_ALERT = 120
 
-// The address alerts are sent to holds its key, so it is a secret of the Worker
+// The address alerts are sent to holds its key, so it is a secret
 // and not part of this file: that is why the callbacks send the alerts, not `notification`.
 const sendAlert = async (env: Env, text: string) => {
-  if (!env.ALERT_WEBHOOK) return console.log('ALERT_WEBHOOK is not set: no alert sent')
-  const answer = await fetch(env.ALERT_WEBHOOK, {
+  const address = await env.ALERT_ADDRESS?.get()
+  if (!address) return console.log('The address of the alerts is not in the Secrets Store: no alert sent')
+  const answer = await fetch(address, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json; charset=UTF-8' },
     body: JSON.stringify({ text }),
