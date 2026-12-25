@@ -27,6 +27,10 @@ RUN --mount=type=bind,source=job-image/packages,target=/tmp/packages \
     DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends $(sed -n 's/^\([a-z0-9][a-z0-9.+-]*\): .*/\1/p' /tmp/packages) && \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/50snapshot
 
+# The runner checks the repository out as its own user and starts the job in the container as root, so git sees a
+# folder of somebody else and refuses to read it. The container holds one checkout, of the job, and is thrown away.
+RUN git config --system --add safe.directory '*'
+
 ADD --checksum=sha256:${MISE_SHA256} --chmod=755 https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-x64 /usr/local/bin/mise
 
 # The runner gives a job in a container another HOME, so the tools are in a folder that does not depend on it.
