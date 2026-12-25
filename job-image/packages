@@ -1,0 +1,54 @@
+# The packages of Ubuntu that the image of a job holds, each with its reason: one on a line, `<package>: <why>`.
+# The Dockerfile beside this file installs these and names no other. Everything else that a job starts is a tool
+# that a mise.lock names: of the platform, already in the image, or of the project, installed when the job runs.
+# To add a program: lock it as a tool if a tool brings it. Write it here only when the machine must bring it.
+#
+# Not here: python3 (a project that needs Python locks it), an ssh client, gh, jq, a compiler, Docker.
+
+# Programs.
+dash: mise starts every command of a mise.toml with `sh -c`, and npm starts every script of a package.json with it
+bash: the steps of the actions of the platform name it as their shell, and a `run:` step in a container falls back to sh without it
+coreutils: `env` starts every command file (`#!/usr/bin/env node`); the others are what a line of shell is made of: copy, move, list, count, checksum
+sed: in every Ubuntu, which cannot remove it; the shell scripts that come with git call it
+grep: in every Ubuntu, which cannot remove it; the shell scripts that come with git call it
+findutils: in every Ubuntu, which cannot remove it; a line of shell that works on many files is made of find and xargs
+mawk: Lighthouse starts Chrome with chrome-launcher, which first looks for browsers with `grep … | awk` and fails without awk
+git: the checkout of a job; the checks read the files and the history of the repository with it, mise fetches the commands of the platform with it, and Composer and Copybara fetch the code of others with it
+curl: the installers that mise runs for some tools download with it; no command of the platform starts it, the weakest reason of this list
+tar: `export-packages` unpacks what git exports with it, and the cache of the actions packs with it
+gzip: tar starts it for a `.tar.gz`
+xz-utils: tar starts it for a `.tar.xz`
+zstd: the cache of the actions compresses with it, through tar
+unzip: Bazel and the installers that mise runs for some tools unpack a `.zip` with it
+
+# No program: what the locked tools open.
+ca-certificates: the certificates that every download is checked against
+libc6: the C library, which every locked tool that is not static opens (libc, libm, libdl, libpthread; libresolv for bazel-remote)
+libstdc++6: libstdc++.so.6, which the locked Node opens
+libgcc-s1: libgcc_s.so.1, which the locked Node, Python, uv and zizmor open
+
+# No program: what a Chrome for Testing opens. `measure-pages` starts a Chrome, and no archive of Chrome brings these.
+# The Chrome itself is not in the image: it is not a tool of the platform yet.
+libasound2t64: libasound.so.2, which Chrome opens
+libatk1.0-0t64: libatk-1.0.so.0, which Chrome opens
+libatk-bridge2.0-0t64: libatk-bridge-2.0.so.0, which Chrome opens
+libatspi2.0-0t64: libatspi.so.0, which Chrome opens
+libcairo2: libcairo.so.2, which Chrome opens
+libcups2t64: libcups.so.2, which Chrome opens
+libdbus-1-3: libdbus-1.so.3, which Chrome opens
+libexpat1: libexpat.so.1, which Chrome opens
+libgbm1: libgbm.so.1, which Chrome opens
+libglib2.0-0t64: libglib-2.0.so.0, libgobject-2.0.so.0 and libgio-2.0.so.0, which Chrome opens
+libnspr4: libnspr4.so, which Chrome opens
+libnss3: libnss3.so, libnssutil3.so and libsmime3.so, which Chrome opens
+libpango-1.0-0: libpango-1.0.so.0, which Chrome opens
+libudev1: libudev.so.1, which Chrome opens
+libx11-6: libX11.so.6, which Chrome opens
+libxcb1: libxcb.so.1, which Chrome opens
+libxcomposite1: libXcomposite.so.1, which Chrome opens
+libxdamage1: libXdamage.so.1, which Chrome opens
+libxext6: libXext.so.6, which Chrome opens
+libxfixes3: libXfixes.so.3, which Chrome opens
+libxkbcommon0: libxkbcommon.so.0, which Chrome opens
+libxrandr2: libXrandr.so.2, which Chrome opens
+fonts-liberation: the fonts that Chrome draws a page with when the page brings none; without them a measure depends on the fonts of the machine
