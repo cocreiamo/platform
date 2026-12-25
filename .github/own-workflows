@@ -17,7 +17,6 @@ share-vitals.yml: the organization calls it to say who may see the vitals of whi
 tell-claims.yml: ask-claims.yml and relay-claims.yml call it to learn which claims GitHub gives a job of a called workflow
 update-copies.yml: proposes the newer version of each copy that Copybara keeps, in every repository
 update-dependencies.yml: runs Renovate for every repository
-update-forks.yml: proposes to each fork what its upstream has added
 verify.yml: lifecycle.yml calls it to verify a change
 runner-canary.yml: a private repository calls it to prove, in real jobs, what the runner of the organization promises
 publish-job-image.yml: builds and publishes the image that a job runs in, when its Dockerfile, its packages or the tools of the platform change

@@ -23,7 +23,7 @@ our own projects: nothing here is promised to others.
 | releases by pushing a `v1.2.3` tag | nothing more: `lifecycle.yml` sees the tag |
 | needs its dependencies updated every week | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` |
 | builds with Bazel | the shared build cache: `cache/` in CI, `services/build-cache/` for people |
-| copies the code of others, or is a fork | `update-copies.yml`, `update-forks.yml`, which run here |
+| copies the code of others | nothing more: `update-copies.yml` runs here |
 
 `lifecycle.yml` reads the event and `resources.yaml`, and starts the workflow of each verb that they ask for:
 `verify.yml`, `release.yml`, `provide.yml`, `publish.yml`, `publish-tag-manager.yml`, `back-up.yml`, `restore.yml`.

@@ -120,7 +120,7 @@ test("the platform named by a commit fails in each place, and the message gives 
 });
 
 test("the platform named by a branch fails in each place", () => {
-    fails({ "mise.toml": miseToml.replace(include(), include('main-green",')) }, new RegExp(`^${INCLUDE} "main-green": ${HOW} ${includeOf("v9\\.9\\.9")}$`, "m"));
+    fails({ "mise.toml": miseToml.replace(include(), include('develop",')) }, new RegExp(`^${INCLUDE} "develop": ${HOW} ${includeOf("v9\\.9\\.9")}$`, "m"));
     fails({ [path]: lifecycle.replace(call(), call("main")) }, new RegExp(`^${CALL} "main": ${HOW} ${callOf("v9\\.9\\.9")}$`, "m"));
 });
 
@@ -154,7 +154,7 @@ test("any other workflow or action of the platform named by a branch or by a tag
     const other = (at: string) => `name: catalog\non: [pull_request]\npermissions: {}\njobs:\n  catalog:\n    uses: cocreiamo/platform/.github/workflows/verify.yml@${at}\n`;
     const declared = { ".github/own-workflows": "catalog.yml: the catalog is verified against the schema of its standard\n" };
     const says = (where: string, what: string, at: string) => new RegExp(`^${where}: \`${what}\` of the platform is named at "${at}", which is not a release: write \`uses: ${what}@<version>\`, where \`<version>\` is the tag of a release, as \`v1\\.2\\.3\`$`, "m");
-    for (const at of ["main", "main-green", "v9", "v9.9.9-rc.1"]) {
+    for (const at of ["main", "develop", "v9", "v9.9.9-rc.1"]) {
         fails({ ...declared, ".github/workflows/catalog.yml": other(at) }, says("\\.github/workflows/catalog\\.yml:6", "cocreiamo/platform/\\.github/workflows/verify\\.yml", at.replaceAll(".", "\\.")));
     }
     fails({ "build/action.yml": `name: Build\ndescription: Builds.\nruns:\n  using: composite\n  steps:\n    - uses: cocreiamo/platform/cache@main\n` }, says("build/action\\.yml:6", "cocreiamo/platform/cache", "main"));

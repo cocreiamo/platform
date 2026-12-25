@@ -187,7 +187,7 @@ test("an include that Renovate could not move well is not read", () => {
         `  "git::https://github.com/cocreiamo/platform-of-somebody.git//mise-tasks?ref=v1.2.3",`,
         // The platform at a branch, or at a tag that is not a release of three numbers: check:shape refuses them.
         platformInclude('main",'),
-        platformInclude('main-green", # v9.9.9'),
+        platformInclude('develop", # v9.9.9'),
         platformInclude('v9",'),
         platformInclude('v9.9",'),
         platformInclude('v9.9.9-rc.1",'),
