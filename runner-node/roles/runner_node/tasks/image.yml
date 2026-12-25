@@ -31,6 +31,8 @@
             sha256: "{{ runner_node_docker_cli_sha256 }}"
           - file: /var/cache/runner-node/{{ runner_node_docker_packages[2] }}
             sha256: "{{ runner_node_docker_sha256 }}"
+          - file: /var/cache/runner-node/{{ runner_node_docker_packages[3] }}
+            sha256: "{{ runner_node_buildx_sha256 }}"
   register: runner_node_image_file
 
 - name: Install the program that builds the image of a job

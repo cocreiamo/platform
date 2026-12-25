@@ -68,14 +68,18 @@ if [ -n "$from" ]; then
     vm sudo "incus image info --project jobs job" | grep -E '^Size|runner-agent'
 fi
 
+# What an apply writes on a node: the files it downloads, declares and installs, each with its size and its time.
+written() { vm sudo "find /var/cache/runner-node /etc/runner-node /usr/local/lib/runner-node -type f -printf '%p %s %T@\\n' 2>/dev/null | sort | sha256sum"; }
+
 said "A1: a dry run ${from:+on the node of $from }shows what would change, and changes nothing"
+before_dry_run="$(written)"
 bootstrap --check >"$log-a1-dry-run.log" 2>&1 || fail "the dry run stopped: $log-a1-dry-run.log"
 recap "$log-a1-dry-run.log"
 [ "$(count "$log-a1-dry-run.log" failed)" = 0 ] && [ "$(count "$log-a1-dry-run.log" changed)" -gt 0 ] || fail "A1"
 if [ -z "$from" ]; then
     vm run "! command -v incus && ! command -v garm && ! command -v node && ! test -e /etc/garm" >/dev/null || fail "A1: the dry run installed something"
 else
-    vm run "! command -v node && ! test -e /etc/runner-node/incus.yaml" >/dev/null || fail "A1: the dry run changed something"
+    [ "$(written)" = "$before_dry_run" ] || fail "A1: the dry run changed something"
 fi
 
 said "the tests of the host side fail before the apply: they can fail"
