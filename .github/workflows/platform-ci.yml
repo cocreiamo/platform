@@ -1,3 +1,5 @@
+# What this repository runs for itself on a pull request and on main: its own Verify, and the dry runs of the workflows
+# that it gives to the projects. No project calls it.
 name: platform-ci
 on:
   pull_request:

@@ -76,7 +76,7 @@ run on Node 24 or newer, which a repository names among its own tools; they brin
 the `mise.lock` of this repository at that release.
 
 A tag, and not a commit, because GitHub signs what the caller wrote: a job of a workflow called by a tag carries the
-tag in its claims, and the credential brokers give a credential to a job that a release called. A tag of this
+tag in its claims, and the credential broker of Cloudflare gives a credential to a job that a release called. A tag of this
 repository stays where it is: only an administrator creates one, nobody moves or deletes one, and a release cannot be
 changed. mise relies on that too: it fetches a release once on a machine, keeps it under the name of the tag, and
 does not ask again. This holds for this repository alone. Every action and workflow of others is named by a commit:
@@ -85,6 +85,9 @@ does not ask again. This holds for this repository alone. Every action and workf
 The weekly update of the dependencies proposes the next release.
 
 ## Moving a repository to a breaking release
+
+The weekly update runs this move itself, in the pull request of the breaking release. By hand it is needed only
+when that failed.
 
 A breaking release carries its migration, as a command: [`migrate/`](migrate/migrate.ts). A repository cannot inherit
 it, because what it inherits is of the release it follows now. So fetch the release, and run the file in the folder of
@@ -144,10 +147,10 @@ given what a job is given.
 What does not get wider: a public repository. Its jobs, its releases and their signed provenance stay on runners
 of GitHub. A private repository is not signed, on either runner.
 
-The machine of such a job must bring git, bash, curl, tar, gzip, xz and zstd, and no Docker is needed. Each job
-installs mise and its tools again, since the machine is new: correct, and slower than a machine that has them.
-What a project uses beyond that must be on the machine or among its tools in `mise.toml`: Chrome with its
-libraries for `measure-pages`, a C compiler for a build that needs one.
+The machine of such a job must bring Docker. The job `Verify` finds everything else in [the image of a
+job](#the-image-of-a-job). A job that does not run in the image yet also needs git, bash, curl, tar, gzip, xz and
+zstd on the machine, and installs mise and its tools as it starts. What a project uses beyond the image must be
+among its tools in `mise.toml`.
 
 To turn it off, take the variable away: the next job runs at GitHub. While the variable names a label that no
 runner has, the jobs of private repositories wait for one and do not start.
@@ -162,8 +165,7 @@ repository, and no secret in the image.
 The job `Verify` of [`verify.yml`](.github/workflows/verify.yml) runs in it: `mise run ci` of every repository,
 on a runner of GitHub and on the runner of an organization alike. The other jobs that run commands follow.
 [`prove-job-image.yml`](.github/workflows/prove-job-image.yml) runs `mise run ci` in an image that a person names,
-here and, called from a private repository, on the runner of its organization: both passed on 2026-12-25, before
-`verify.yml` moved.
+here and, called from a private repository, on the runner of its organization.
 
 What it holds, all of it in [`job-image/`](job-image/Dockerfile):
 
@@ -222,8 +224,8 @@ version: the domain points to another Worker, a cache stands in front of it, or 
 - A test starts a program through [`lib/run-in-test.ts`](lib/run-in-test.ts) and no other way: the program is asked
   for no colours, is not told that it is in a job, and has no terminal, so it writes the same text everywhere.
 - A job that holds a credential runs no code of the project, and a job that runs code of the project holds none. No
-  credential is stored: a job asks a broker for one that ends by itself, and the broker gives it only to a released
-  version of this repository.
+  credential of Cloudflare or of GitHub is stored: a job asks a broker for one that ends by itself, and the broker of
+  Cloudflare gives it only to a released version of this repository.
 - This repository inherits the commands of `inherited/` like the others, from here instead of from a release. Its
   workflows are what it gives to the projects: [`.github/own-workflows`](.github/own-workflows) names each with its reason.
 

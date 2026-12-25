@@ -57,7 +57,7 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   each licence it names in `LICENSES/`, `mise.toml`, and `.github/workflows/lifecycle.yml`, which starts on a pull
   request and on a push and is the only workflow that calls `lifecycle.yml` here, from a job named `lifecycle`: the
   check that a repository requires, `lifecycle / verify / Verify`, takes its first word from it. The release of the platform is
-  written in two places, the include above and that call: each names a commit with its version beside it, and
+  written in two places, the include above and that call: each names the tag of the release, and
   the two agree. Not on the newest release: a repository may follow an older one for a while. `SECURITY.md` and
   `.github/workflows/scorecard.yml` are those of this repository, to the letter, in every repository, public or
   private: the job of Scorecard skips itself where the repository is private. What a repository writes itself is not
@@ -218,8 +218,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
 - **Dependencies** are updated every week, with the rules in `dependency-updates.json`. A project writes a `renovate.json` only
   to add an exception. Each update asks the merge queue for itself, with the comment `/trunk merge` on its pull
   request, as a person would: a repository needs no label and no setting for it. The queue verifies the update and
-  merges it; one that fails there stays open for a person to read. The rules move the include of the commands of the platform to the commit of a newer
-  release, and so the include of the commands of any other repository of ours:
+  merges it; one that fails there stays open for a person to read. The rules move the include of the commands of the platform, and its call, to the tag of a newer
+  release. The include of the commands of any other repository of ours is named by a commit, and moves to the commit of a newer release:
 
       "git::https://github.com/cocreiamo/<repository>.git//<folder>?ref=<commit>", # <version>
 
