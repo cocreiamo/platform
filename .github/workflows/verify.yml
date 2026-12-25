@@ -59,7 +59,7 @@ jobs:
     # organization, which bring a machine with Docker and nothing that a command needs. It holds mise and every
     # tool of the platform.
     container:
-      image: ghcr.io/cocreiamo/job@sha256:0e0aeba906b2fa578fb9a1040eaeed365583af616abc3d9d66d08aa7da71d765
+      image: ghcr.io/cocreiamo/job@sha256:6fcce0db0dd14da5284adddbb99f3bb6dd09bfb48d47734964611538d50bbd63
     timeout-minutes: 30
     permissions:
       contents: read
