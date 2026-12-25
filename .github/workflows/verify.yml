@@ -58,8 +58,8 @@ jobs:
     # The image of a job (README.md, "The image of a job"): the same on a runner of GitHub and on the runner of an
     # organization, which bring a machine with Docker and nothing that a command needs. It holds mise and every
     # tool of the platform. After the digest, the files that built that image (`tagOf` of job-image/job-image.ts): the
-    # run that published it prints the line whole, and `mise run release:platform` refuses a release whose files
-    # are others.
+    # run that published it prints the line whole, and the command that releases the platform refuses a release
+    # whose files are others (release/asked.ts).
     container:
       image: ghcr.io/cocreiamo/job@sha256:6fcce0db0dd14da5284adddbb99f3bb6dd09bfb48d47734964611538d50bbd63 # inputs-b683ac5d61b9cb7f
     timeout-minutes: 30
