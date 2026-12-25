@@ -34,7 +34,7 @@ How it works:
 ## What a node must be
 
 - Ubuntu 26.04 on x86-64, with virtualization on in the firmware (`/dev/kvm` exists).
-- Memory for the job VMs, plus 3 GiB. With the default size that is 15 GiB, which a machine sold with 16 GB has.
+- Memory for the job VMs, plus 3 GiB. With the default size that is 14 GiB, which a machine sold with 16 GB has.
 - A root filesystem with free space. The storage of the jobs becomes one file on it, 95% of what is free at the
   first apply. The machine should do nothing else that fills its disk.
 - An outbound connection to the internet. No inbound port.
@@ -181,7 +181,7 @@ In an organization that uses this platform, no workflow writes that. The organiz
 `RUNNER_OF_PRIVATE_REPOSITORIES` to `linux-x64-ephemeral`, visible to its private repositories, and every job of
 a private repository takes it. Taking the variable away brings every job back to GitHub.
 
-A job waits at GitHub while every slot is busy. A job on this capacity gets 4 processors, 3 GiB of memory and
+A job waits at GitHub while every slot is busy. A job on this capacity gets 4 processors, 2.75 GiB of memory and
 30 GiB of disk.
 
 ## The capacity, and the VMs that wait
@@ -191,13 +191,13 @@ Three numbers, in [`defaults/main.yml`](roles/runner_node/defaults/main.yml):
 | | Default | What it is |
 |---|---|---|
 | `runner_node_slots` | 4 | How many job VMs exist at once, whoever asks. Incus refuses one more |
-| `runner_node_vm_memory_mib` | 3072 | The memory of each, with 4 processors (`runner_node_vm_vcpus`) |
+| `runner_node_vm_memory_mib` | 2816 | The memory of each, with 4 processors (`runner_node_vm_vcpus`) |
 | `runner_node_idle_vms` | 4 | How many VMs stand ready before any job asks |
 
 **The slots are a trade.** The apply refuses a machine where the slots, each with its VM full, do not leave 2 GiB
-to the node and 1 GiB to the cache of ZFS. A machine of 16 GB holds 4 VMs of 3 GiB (15360 of its 15374 MiB) or 3
-of 3.5 GiB. The default is 4 VMs of 3 GiB: one job more at a time, and half a GiB less for each. A job that needs
-more than 3 GiB is killed by the kernel of its VM; a node for such jobs gets fewer slots in its overrides. Nothing
+to the node and 1 GiB to the cache of ZFS. A machine of 16 GB holds 4 VMs of 2.75 GiB (14336 of its 15374 MiB, so a kernel that counts a little less memory is not refused) or 3
+of 3.5 GiB. The default is 4 VMs of 2.75 GiB: one job more at a time, and three quarters of a GiB less for each. A job that needs
+more than 2.75 GiB is killed by the kernel of its VM; a node for such jobs gets fewer slots in its overrides. Nothing
 is left over: a kernel that counts a few MiB less makes the apply refuse the machine, and say so.
 
 **The node is always full.** A VM takes a minute or more to be made, started and joined to GitHub, and a job
@@ -411,7 +411,7 @@ Nothing here removes the node itself. It is a machine that does this alone: inst
 | Whoever takes the node takes the key of the App | The key is in GARM's database, encrypted with a passphrase that is on the same disk. With it, runners can be registered in every organization that installed the App, and their jobs received |
 | One organization starves another | There are no shares, and the VMs that wait for one organization hold their slots from the others. See "Sharing between organizations" |
 | A VM waits for days before its job | It holds the configuration of its runner all that time, and gets no update of Ubuntu while it waits. The weekly build of the image replaces every VM that waits; when that build fails, they grow old with the image, and `host_side.ts` fails on the age of the image |
-| A node that is full of jobs has no room for the node | The defaults leave the node 2 GiB and the cache of ZFS 1 GiB on a machine of 16 GB, and no more. Four jobs that each fill their 3 GiB leave nothing else |
+| A node that is full of jobs has no room for the node | The defaults leave the node 2 GiB and the cache of ZFS 1 GiB on a machine of 16 GB, and 1 GiB more. Four jobs that each fill their 2.75 GiB leave that and nothing else |
 | A job is slow because of another | Processors and memory are limited for each VM. The disk is not: the jobs share its speed |
 | A job sends out what it holds | The internet is open to a job. A job that holds a credential runs no code of the project, and that is a rule of the workflows, not of this node |
 | Whoever takes the node takes what its jobs are given | With the workflows of the platform every job of a private repository runs here, the ones with credentials too: the key of a hosting, what the brokers give, a token that writes. Root on the node reads the memory and the disk of every VM. The node is trusted as GitHub is for its runners: see "What gets wider" in the [README of the platform](../README.md#what-gets-wider) |
@@ -450,7 +450,7 @@ There is no wall between organizations beyond the wall between jobs.
 | An upgrade from the release before, with the storage, the database of GARM and a registration kept | Yes, from v8.1.0 | Yes, from v8.1.0 to v9.1.0 | Not needed |
 | An apply is refused when the pinned agent is too far behind | Yes, by hand | No | Not needed |
 | Renovate proposes a newer pin, the day and checksum of the image base together, a newer package of Docker, a newer digest of the test image | Cannot be | Cannot be | No: only that its patterns find every pin, and that its transform reads the index of Canonical |
-| The default size, 4 VMs of 3 GiB | No: the throwaway VM runs 2 of 2 GiB | No | Not needed |
+| The default size, 4 VMs of 2.75 GiB | No: the throwaway VM runs 2 of 2 GiB | No | Not needed |
 | VMs stand ready before any job, one serves one job and is destroyed, another takes its place: `github_side.ts` as it is now | No | No | No |
 | A scale set that was registered before gets the slots and the VMs that stand ready at the apply | No | No | No |
 | A real job starts on a VM that waited | Cannot be | No | No |

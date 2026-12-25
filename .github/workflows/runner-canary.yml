@@ -31,7 +31,7 @@ on:
       memory-mib:
         description: The memory of a job VM in MiB, as the node declares it (runner_node_vm_memory_mib)
         type: number
-        default: 3072
+        default: 2816
       garm-port:
         description: The port of the node where a job VM fetches the configuration of its runner (runner_node_garm_port)
         type: number

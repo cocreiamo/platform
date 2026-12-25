@@ -116,7 +116,7 @@ GitHub does: GARM v0.2.2 does not ask for it. That a real job runs, on the real 
 
 | | Property | How it is tested |
 |---|---|---|
-| F1 | The default capacity fits a machine of 16 GB with every VM full, by the rule of the apply | `unit.test.ts`: `the default capacity is 4 VMs of 3 GiB, and fits a machine of 16 GB with every VM full` |
+| F1 | The default capacity fits a machine of 16 GB with every VM full, by the rule of the apply | `unit.test.ts`: `the default capacity is 4 VMs of 2.75 GiB, and fits a machine of 16 GB with every VM full` |
 | F2 | As many VMs stand ready as the node has slots, and the apply refuses more | `unit.test.ts`: `as many VMs stand ready as the node has slots, and the apply refuses more`; B20, D2 |
 | F3 | The VMs that stand ready are divided between the scale sets in whole VMs, and each scale set may fill the node | `unit.test.ts`: `one scale set keeps every ready VM, several share them in whole VMs, and each may fill the node` |
 | F4 | The build of the image destroys the VMs that wait before it takes its slot, and the scale sets get their numbers back, built or not | `unit.test.ts`: `while the image is built no scale set keeps a VM ready, and each leaves one slot to the build`, `the scale sets are held last, when the image they make VMs from is there, and the build holds them itself`. On a node: B21 after a build |

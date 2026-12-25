@@ -35,13 +35,13 @@ test("a disk too small for one job is refused, and a share that is not a share",
 });
 
 // The capacity: README.md, "The capacity, and the VMs that wait".
-test("the default capacity is 4 VMs of 3 GiB, and fits a machine of 16 GB with every VM full", () => {
+test("the default capacity is 4 VMs of 2.75 GiB, and fits a machine of 16 GB with every VM full", () => {
     const values = declared("/nowhere");
-    assert.deepEqual([values.slots, values.vm_vcpus, values.vm_memory_mib], [4, 4, 3072]);
+    assert.deepEqual([values.slots, values.vm_vcpus, values.vm_memory_mib], [4, 4, 2816]);
     // What the kernel of a machine sold with 16 GB counts: MemTotal, 15743460 kB. Ansible gives it in whole MiB.
     const machine = Math.floor(15743460 / 1024);
     const needed = memoryNeededMib(values.slots, values.vm_memory_mib, values.zfs_arc_max_mib);
-    assert.equal(needed, 15360);
+    assert.equal(needed, 14336);
     assert.ok(needed <= machine, `${needed} MiB are needed, the machine has ${machine}`);
     // The apply refuses by the same rule.
     assert.ok(read("..", "roles", "runner_node", "tasks", "preflight.yml").includes("(runner_node_slots * runner_node_vm_memory_mib + runner_node_zfs_arc_max_mib + 2048) <= ansible_facts.memtotal_mb"));
