@@ -170,9 +170,10 @@ What it holds, all of it in [`job-image/`](job-image/Dockerfile):
   libraries that the locked tools and a Chrome open.
 - mise, at the version that the jobs install today, checked against its checksum.
 - Every tool of the [`mise.lock`](mise.lock) of this repository, installed in `/opt/mise`: Node, the scanners, Java,
-  Python and the others. An inherited command finds its tool there and downloads nothing.
+  Python, `gh`, the Chrome that measures the pages and the others. An inherited command finds its tool there and
+  downloads nothing.
 
-What it does not hold: a tool of one project, Chrome, an ssh client, `gh`, a compiler, Docker. Its user is root:
+What it does not hold: a tool of one project, an ssh client, a compiler, Docker. Its user is root:
 the runner starts the container and mounts the workspace, which belongs to the user of the runner, and gives the
 job a `HOME` of its own. GitHub says of the images of its Docker actions that another user cannot reach the
 workspace, and says nothing else for a job container.
