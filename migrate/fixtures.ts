@@ -109,8 +109,8 @@ uv = "0.13.15"
         ...movedToV8,
         ".github/workflows/publish-status.yml": calling("publish-status", `${V8} # v8.2.1`),
         ".github/workflows/share-vitals.yml": calling("share-vitals", `${V7} # v7.1.0`),
-        ".github/workflows/promote.yml": calling("promote", `${V2} # the release before the rule`),
-        ".github/own-workflows": "publish-status.yml: the status page is published from here\nshare-vitals.yml: who sees the vitals is said here\npromote.yml: proves that an old release is refused\n",
+        ".github/workflows/restore.yml": calling("restore", `${V2} # the release before the rule`),
+        ".github/own-workflows": "publish-status.yml: the status page is published from here\nshare-vitals.yml: who sees the vitals is said here\nrestore.yml: restores a backup with the release that stored it\n",
     },
     // Two workflows of its own: one declared already with its reason, one not.
     "workflows-of-its-own": {
