@@ -26,6 +26,7 @@ ca-certificates: the certificates that every download is checked against
 libc6: the C library, which every locked tool that is not static opens (libc, libm, libdl, libpthread; libresolv for bazel-remote)
 libstdc++6: libstdc++.so.6, which the locked Node opens
 libgcc-s1: libgcc_s.so.1, which the locked Node, Python, uv and zizmor open
+libatomic1: libatomic.so.1, which the Node of a project opens from version 25 on; without it `mise install` of such a project ends with "cannot open shared object file"
 
 # No program: what a Chrome for Testing opens. `measure-pages` starts a Chrome, and no archive of Chrome brings these.
 # The Chrome itself is a locked tool of the platform, and so in the image with the others.
