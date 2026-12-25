@@ -17,10 +17,10 @@ includes = [
 ]
 
 [tools]
-node = "24"
+node = "26"
 ```
 
-The commands are TypeScript files that Node runs, so Node is a tool of the project: version 24 or newer. It is the
+The commands are TypeScript files that Node runs, so Node is a tool of the project: version 26 or newer. It is the
 only tool that a project names for them.
 
 With this and its `.github/workflows/lifecycle.yml`, whose two forms are shown at the top of
@@ -236,6 +236,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
 
   A repository that offers commands publishes releases for this, `v1.2.3` tags, as every repository here can. An
   include with no version after the commit is not read, and stays where it is.
+  Node comes in one pull request, named Node.js, in every place of a repository that names it: `mise.toml` with its
+  lock, an image of Node, and `@types/node`. No rule holds its major.
   Nothing is proposed in `.github/workflows/scorecard.yml`, which is the file of this repository to the letter: it
   is updated here.
 - **The code of others** is copied whole with [Copybara](https://github.com/google/copybara), pinned to a release in

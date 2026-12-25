@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { type Files, repositories } from "./fixtures.ts";
-import { breakingReleases, migrate } from "./migration.ts";
+import { breakingReleases, migrate, NODE } from "./migration.ts";
 import { runInTest } from "../lib/run-in-test.ts";
 
 const temporary = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `${name}-`)));
@@ -51,11 +51,11 @@ process.env.PATH = `${programs}:${process.env.PATH}`;
 
 const SAME_EVERYWHERE = { "SECURITY.md": "The security policy of this release.\n", ".github/workflows/scorecard.yml": "name: the scorecard of this release\n" };
 
-/** A checkout of the platform at a release: the files that are the same everywhere, and with `command` the migration itself. */
+/** A checkout of the platform at a release: the files that are the same everywhere, and with `command` the migration itself, with the mise.toml that it reads its Node from. */
 function platformAt(version: string, { command = false } = {}): { folder: string; commit: string } {
     const folder = temporary("platform");
     write(folder, SAME_EVERYWHERE);
-    if (command) for (const each of ["migrate/migrate.ts", "migrate/migration.ts", "lib/lock-platforms.ts", "lib/run.ts", "lib/task.ts"]) cpSync(join(import.meta.dirname, "..", each), join(folder, each), { recursive: true });
+    if (command) for (const each of ["migrate/migrate.ts", "migrate/migration.ts", "lib/lock-platforms.ts", "lib/run.ts", "lib/task.ts", "mise.toml"]) cpSync(join(import.meta.dirname, "..", each), join(folder, each), { recursive: true });
     git(folder, "init", "--quiet");
     committed(folder, "a release");
     git(folder, "tag", version);
@@ -129,7 +129,7 @@ for (const name of ["v2", "v4"]) {
         assert.deepEqual(printed, ['mise.toml: took away tasks."check:licences"', "mise.toml: took away uv", LINUX, NOW]);
         assert.deepEqual(files, {
             ...without(afterEvery(name), PLATFORM_LOCK),
-            "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n`,
+            "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n`,
         });
     });
 }
@@ -144,7 +144,7 @@ for (const name of ["v6", "v7"]) {
     test(`a repository on ${name}, which this command moved before, only gets the platforms it is locked for`, () => {
         const { printed, files } = moved(name);
         assert.deepEqual(printed, [LINUX, NOW]);
-        assert.deepEqual(files, { ...afterEvery(name), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n` });
+        assert.deepEqual(files, { ...afterEvery(name), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n` });
     });
 }
 
@@ -158,7 +158,7 @@ test("a repository on v8 gets the platform named by the tag of the release in it
     assert.ok(before[".github/workflows/lifecycle.yml"]!.includes(`${CALL}${V8} # v8.2.1\n`));
     const { printed, files } = moved("v8");
     assert.deepEqual(printed, [NOW]);
-    const expected: Files = { ...afterEvery("v8"), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n` };
+    const expected: Files = { ...afterEvery("v8"), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n` };
     assert.deepEqual(files, expected);
     assert.ok(files["mise.toml"]!.includes(`${INCLUDE}v6.0.0",\n`));
     assert.ok(files[".github/workflows/lifecycle.yml"]!.includes(`${CALL}v6.0.0\n`));
@@ -260,7 +260,7 @@ test("a mise.toml with no [tools] gets the table, with Node in it", () => {
     // The script stopped here, with "no [tools]".
     const { printed, files } = moved("no-tools-table");
     assert.deepEqual(printed, [LINUX, NOW]);
-    assert.equal(files["mise.toml"], `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n`);
+    assert.equal(files["mise.toml"], `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n`);
 });
 
 test("uv and Python stay when the repository's own files use them, and the line says which", () => {
@@ -280,7 +280,7 @@ run = "uv run scripts/convert.py"
 
 [tools]
 # The inherited commands run on it.
-node = "24.24.0"
+node = "${NODE}"
 python = "3.15.3"
 uv = "0.13.15"
 `);
@@ -314,7 +314,7 @@ test("a file with the line ends of Windows is written back with those of Unix, a
     const files = repositories.v4!;
     const folder = repository({ ...files, "mise.toml": files["mise.toml"]!.replaceAll("\n", "\r\n") });
     migrate(folder, release.folder, () => {});
-    assert.equal(filesOf(folder)["mise.toml"], `${START}\n[tools]\n# The inherited commands run on it.\nnode = "24.24.0"\n`);
+    assert.equal(filesOf(folder)["mise.toml"], `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n`);
 });
 
 test("it stops with one line, and writes nothing, when the platform is not named where every repository names it", () => {

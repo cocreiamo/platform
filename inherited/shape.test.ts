@@ -23,7 +23,7 @@ const made: Record<string, string> = {
     ".gitignore": "node_modules/\n",
     "REUSE.toml": `version = 1\n\n[[annotations]]\npath = "**"\nprecedence = "aggregate"\nSPDX-FileCopyrightText = "2026 Somebody"\nSPDX-License-Identifier = "LicenseRef-Ours"\n`,
     "LICENSES/LicenseRef-Ours.txt": "All rights reserved.\n",
-    "mise.toml": `min_version = "2026.12.5"\n\n[settings]\nexperimental = true\nlockfile = true\nlockfile_platforms = ["linux-x64"]\n\n[task_config]\nincludes = [\n  "mise-tasks",\n${include()}\n]\n\n[tools]\nnode = "24"\n`,
+    "mise.toml": `min_version = "2026.12.5"\n\n[settings]\nexperimental = true\nlockfile = true\nlockfile_platforms = ["linux-x64"]\n\n[task_config]\nincludes = [\n  "mise-tasks",\n${include()}\n]\n\n[tools]\nnode = "26"\n`,
     ".github/workflows/lifecycle.yml": `name: lifecycle\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions: {}\n\njobs:\n  lifecycle:\n${call()}\n`,
     "SECURITY.md": security,
     ".github/workflows/scorecard.yml": scorecard,

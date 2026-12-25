@@ -16,11 +16,12 @@ runner_node_garm_cli_sha256: 6410fd6bcb436444bb59322c06b670cc70a9a4e8ea7535f17df
 runner_node_provider_version: v0.1.6
 runner_node_provider_sha256: cffc18c62fe6a909703680671b8a92870c1ee67ee72a5054b9ecee23eadf75f1
 
-# Node, which runs the programs and the tests of the node: node-v<version>-linux-x64.tar.xz.
+# Node, which runs the programs and the tests of the node: node-v<version>-linux-x64.tar.xz. The version of
+# mise.toml, which the commands run on: the two move in one pull request.
 # The checksum: https://nodejs.org/dist/v<version>/SHASUMS256.txt
 # renovate: datasource=node-version depName=node
-runner_node_node_version: 24.24.0
-runner_node_node_sha256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+runner_node_node_version: 26.15.1
+runner_node_node_sha256: 382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
 
 # The cache of the node for the images of ghcr.io: the registry of the Distribution project,
 # registry_<version>_linux_amd64.tar.gz.

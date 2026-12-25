@@ -121,6 +121,35 @@ const ofThePlatform = JSON.parse(readFileSync(join(import.meta.dirname, "../reno
 /** Whether Renovate proposes updates in this file: every rule that names the file, the later over the earlier, and the rules of the repository after the inherited ones. */
 const updated = (file: string, own: Rule[]) => [...rules.packageRules, ...own].filter((rule) => rule.matchFileNames?.includes(file)).reduce((enabled, rule) => rule.enabled ?? enabled, true);
 
+test("Node comes in one pull request, in every place that names it, and no rule holds it at a major", () => {
+    // Renovate's own group: Node where the datasource is `node-version` (the tool in mise.toml, the pin of
+    // runner-node/pins.yml) or `docker`, and @types/node, all named Node.js. Read in its
+    // lib/config/presets/internal/group.preset.ts at 45.36.0, the version that update-dependencies.yml runs.
+    assert.ok(rules.extends.includes("group:nodeJsWithTypes"));
+    const naming = (rule: Rule) => (rule.matchPackageNames ?? []).some((name) => /^(@types\/)?node$/.test(name));
+    assert.deepEqual(rules.packageRules.filter(naming), [], "a rule of ours names Node: the group is enough");
+    assert.deepEqual(ofThePlatform.packageRules.filter(naming), []);
+});
+
+test("this repository names one Node, the same in every place", () => {
+    const file = (path: string) => readFileSync(join(import.meta.dirname, "..", path), "utf8");
+    const version = /^node = "(\d+\.\d+\.\d+)"$/m.exec(file("mise.toml"))?.[1];
+    assert.ok(version, "mise.toml names Node by a whole version, which Renovate moves with the other places");
+    const major = version.split(".")[0]!;
+    // What the commands run on, on a computer and in the image of a job, and what the programs of a runner node run on.
+    assert.match(file("mise.lock"), new RegExp(`\\[\\[tools\\.node\\]\\]\\nversion = "${version.replaceAll(".", "\\.")}"\\n`));
+    assert.equal(/^runner_node_node_version: (\S+)$/m.exec(file("runner-node/pins.yml"))?.[1], version);
+    // The types are of the same major: they are numbered by themselves below it.
+    assert.equal((JSON.parse(file("package.json")) as { devDependencies: Record<string, string> }).devDependencies["@types/node"]!.split(".")[0], major);
+    // What a person reads and copies names the major alone, and moves with it.
+    const said: [string, RegExp][] = [
+        ["README.md", /run on Node (\d+) or newer/g], ["README.md", /exec node@(\d+) /g],
+        ["inherited/README.md", /^node = "(\d+)"$/gm], ["inherited/README.md", /version (\d+) or newer/g],
+        ["migrate/migrate.ts", /exec node@(\d+) /g], ["release/asked.ts", /exec node@(\d+) /g],
+    ];
+    for (const [path, pattern] of said) assert.deepEqual([...file(path).matchAll(pattern)].map((match) => match[1]), [major], `${path}: ${pattern.source}`);
+});
+
 test("no update is proposed in the scorecard.yml of a repository, which must be the one of the platform to the letter", () => {
     assert.equal(updated(scorecard, []), false);
     // check:shape compares this very path with the file of the platform.
