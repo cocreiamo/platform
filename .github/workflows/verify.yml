@@ -49,7 +49,8 @@ permissions: {}
 
 jobs:
   # Every job here is skipped on the pull request of an author: a change is verified once, on the pull request that the
-  # merge queue opens from trunk-merge/*. A skipped job costs nothing and still reports its check.
+  # merge queue opens from trunk-merge/*. A skipped job costs nothing and still reports its check. Each reads whose
+  # pull request it is from the event, not from `run`: lifecycle.yml skips its job Read there, and then gives no word.
   verify:
     name: Verify
     if: inputs.run != 'nothing' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/'))

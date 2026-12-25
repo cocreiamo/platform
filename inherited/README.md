@@ -194,15 +194,26 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   every check, before a push. [`ci.ts`](ci.ts) holds the order.
 - **A change is verified once** before it reaches main: when it is sent to the merge queue, on the pull request that
   the queue opens from `trunk-merge/*`, on top of what is ahead of it. The pull request of the author is not verified:
-  `mise run check` ran before the push, and `mise run ci` is there for the rest. One small job runs there, Read, which
-  runs no code of the project: when the change touches `resources.yaml` or the release of the platform, it starts
-  the plan, shown as a comment on that pull request for a person to read before asking for the merge. It is the same
-  in every repository, public or private. Main does not verify it again: the queue merges the very tree that it verified. On main the job
+  `mise run check` ran before the push, and `mise run ci` is there for the rest. No job starts there, and no
+  machine: every check is reported as skipped. It is the same in every repository, public or private. Main does not
+  verify it again: the queue merges the very tree that it verified. On main the job
   runs `mise run ci build`, which is `update` and `build` alone, and only where `resources.yaml` publishes what
   `build` writes; elsewhere it is skipped, and its check is reported all the same. This rests on one thing: nothing
   reaches main but through the queue. The rules of the organization refuse any other way, and the platform does not
   take their word for it: it asks GitHub who merged, and a push to main that the queue did not make is verified
   there, whole, as before.
+- **A change of `resources.yaml` asks for its plan with the label `plan`** on its pull request:
+
+      gh pr edit <number> --add-label plan
+
+  One small job then runs on that pull request, Read, which runs no code of the project, and when the change touches
+  `resources.yaml` it starts the plan, shown as a comment there for a person to read before asking for the merge.
+  GitHub reads the labels when a pull request is opened, pushed to or opened again, so put the label before the last
+  push; a label put after it is read at the next push, or with `gh pr close <number>` and `gh pr reopen <number>`.
+  A repository that never had the label makes it first, once: `gh label create plan`. The update that moves the
+  release of the platform gets its plan with no label: its branch, `renovate/platform`, asks for it. A change of
+  `resources.yaml` that reached main with no plan is not applied, and the job Provide fails there: main applies the
+  plan that the pull request showed, or nothing. [`provide.yml`](../.github/workflows/provide.yml) says what to do then.
 - **OpenSSF Scorecard** measures a public project every week and on main, and publishes the result on
   [scorecard.dev](https://scorecard.dev) and in the Security tab. Its workflow cannot be called from here, so a project
   keeps a copy of [`.github/workflows/scorecard.yml`](../.github/workflows/scorecard.yml), which cocreiamo/template brings.
