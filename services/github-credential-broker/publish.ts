@@ -4,5 +4,6 @@
 import { withFreshToken } from "../fresh-token.ts";
 import { run } from "../../lib/run.ts";
 import { task } from "../../lib/task.ts";
+import { WRANGLER } from "../../lib/wrangler.ts";
 
-await task(() => withFreshToken(() => void run("node_modules/.bin/wrangler", ["deploy", "--config", "services/github-credential-broker/wrangler.jsonc"])));
+await task(() => withFreshToken(() => void run(WRANGLER, ["deploy", "--config", "services/github-credential-broker/wrangler.jsonc"])));

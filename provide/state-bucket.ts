@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { required } from "../lib/inputs.ts";
 import { run } from "../lib/run.ts";
 import { Failure } from "../lib/task.ts";
+import { WRANGLER } from "../lib/wrangler.ts";
 import { BUCKET, type Storage } from "./state.ts";
 
 /** With the S3 credential of the job, under the names that cloudflare-sts gives them. `folder` holds the state while it travels. */
@@ -51,7 +52,7 @@ const MISSING = "The specified key does not exist";
 export function withTheSignInOfAPerson(options: string[], folder: string): Storage {
     const where = options.includes("--local") ? options : ["--remote", ...options];
     const wrangler = (verb: string, key: string, ...more: string[]): { status: number; output: string } => {
-        const result = spawnSync("node_modules/.bin/wrangler", ["r2", "object", verb, `${BUCKET}/${key}`, ...more, ...where], {
+        const result = spawnSync(WRANGLER, ["r2", "object", verb, `${BUCKET}/${key}`, ...more, ...where], {
             encoding: "utf8",
             env: { ...process.env, WRANGLER_HIDE_BANNER: "true", WRANGLER_SEND_METRICS: "false" },
         });

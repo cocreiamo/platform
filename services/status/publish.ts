@@ -4,6 +4,7 @@ import { required } from "../../lib/inputs.ts";
 import { run } from "../../lib/run.ts";
 import { theStore } from "../secrets-store.ts";
 import { Failure, task } from "../../lib/task.ts";
+import { WRANGLER } from "../../lib/wrangler.ts";
 import { BUILT, ENTRY } from "./built.ts";
 import { checkerSettings } from "./checker.ts";
 
@@ -18,7 +19,7 @@ await task(async () => {
     const WITH_STORE = "services/status/checker.with-store.wrangler.json";
     writeFileSync(WITH_STORE, JSON.stringify(checkerSettings(readFileSync("services/status/checker.wrangler.jsonc", "utf8"), await theStore(CLOUDFLARE_ACCOUNT_ID)), null, 2));
     const config = { checker: WITH_STORE, page: "services/status/page.wrangler.jsonc" };
-    const deploy = (worker: keyof typeof config) => void run("node_modules/.bin/wrangler", ["deploy", "--config", config[worker], "--message", COMMIT]);
+    const deploy = (worker: keyof typeof config) => void run(WRANGLER, ["deploy", "--config", config[worker], "--message", COMMIT]);
     // The checker first: it writes what the page reads.
     await withFreshToken(() => deploy("checker"));
     deploy("page");

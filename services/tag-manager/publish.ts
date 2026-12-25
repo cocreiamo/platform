@@ -9,8 +9,7 @@ import { required } from "../../lib/inputs.ts";
 import { run } from "../../lib/run.ts";
 import { storeHolds, theStore } from "../secrets-store.ts";
 import { Failure, task } from "../../lib/task.ts";
-
-const WRANGLER = "node_modules/.bin/wrangler";
+import { WRANGLER } from "../../lib/wrangler.ts";
 
 await task(async () => {
     const { DOMAIN, CLOUDFLARE_ACCOUNT_ID } = required(["DOMAIN", "CLOUDFLARE_ACCOUNT_ID"]);
