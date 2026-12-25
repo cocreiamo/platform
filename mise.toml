@@ -21,10 +21,9 @@ bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"
 rclone = "1.76.1"
-# The copies to and from the hosting of a website, and the ssh that reaches it.
-"conda:openssh" = "10.6p2"
 # The releases of a project and the number of a repository are asked of GitHub with it.
 gh = "2.108.0"
+# The copies to and from the hosting of a website.
 "conda:rsync" = "3.5.2"
 trivy = "0.77.0"
 # The tools of the commands that every project inherits. A project does not name them: lib/tool.ts finds each one

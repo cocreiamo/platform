@@ -17,7 +17,7 @@ function endOf(path: string): string {
     }
 }
 
-await task(() => withHosting(async ({ name, server, folder, sshSettings, ssh, copy }) => {
+await task(() => withHosting(async ({ name, server, folder, sshSettings, copy }) => {
     const storage = openStorage(process.env);
     const [files, archive, readBack] = [join(folder, "files"), join(folder, "archive"), join(folder, "read-back")];
     mkdirSync(files);
@@ -38,7 +38,7 @@ await task(() => withHosting(async ({ name, server, folder, sshSettings, ssh, co
     await step("Copy the database", () => {
         // restic stores nothing when the export fails.
         restic(["backup", "--host", name, "--tag", "database", "--stdin-filename", "wordpress-database.sql",
-            "--stdin-from-command", "--", ssh, "-F", sshSettings, "wordpress", exportDatabase(server.path)]);
+            "--stdin-from-command", "--", "ssh", "-F", sshSettings, "wordpress", exportDatabase(server.path)]);
         restic(["restore", "latest", "--tag", "database", "--target", readBack]);
         if (!isWhole(endOf(join(readBack, "wordpress-database.sql")))) throw new Failure("The stored database is not complete");
     });

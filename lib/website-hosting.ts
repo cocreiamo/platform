@@ -46,8 +46,6 @@ export interface Hosting {
     /** A folder only this user can read. It always has the same path: restic looks there for the files it already stored. */
     folder: string;
     sshSettings: string;
-    /** The ssh of the platform, by its path, for a program that must start it itself. */
-    ssh: string;
     /** Runs a command in the shell of the server, from the home folder. */
     remote(command: string, options?: RunOptions): ReturnType<typeof run>;
     /** Copies between here and the server, where a path on the server starts with `wordpress:`. */
@@ -59,10 +57,9 @@ export async function withHosting(body: (hosting: Hosting) => Promise<void>): Pr
     const given = required(["WEBSITE_ADDRESS", "WEBSITE_HOST_KEY", "GITHUB_REPOSITORY"]);
     const { WEBSITE_HOSTING_SSH_KEY } = required(["WEBSITE_HOSTING_SSH_KEY"], process.env, "Give the repository access to this secret of the organization");
     const server = readAddress(given.WEBSITE_ADDRESS);
-    // rsync and ssh are tools of the platform, at the version and with the checksums of its mise.lock. The programs
-    // that ssh starts on the server are of the server.
+    // rsync is a tool of the platform, at the version and with the checksums of its mise.lock. ssh is the one of the
+    // machine, and so are the programs that it starts on the server.
     const rsync = tool("rsync", "conda:rsync");
-    const ssh = tool("ssh", "conda:openssh");
     const folder = join(process.env.RUNNER_TEMP ?? tmpdir(), "website-hosting");
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { mode: 0o700 });
@@ -76,9 +73,8 @@ export async function withHosting(body: (hosting: Hosting) => Promise<void>): Pr
             server,
             folder,
             sshSettings: settings,
-            ssh,
-            remote: (command, options) => run(ssh, ["-F", settings, "wordpress", command], options),
-            copy: (args, options) => run(rsync, ["--compress", `--rsh=${ssh} -F ${settings}`, ...args], options),
+            remote: (command, options) => run("ssh", ["-F", settings, "wordpress", command], options),
+            copy: (args, options) => run(rsync, ["--compress", `--rsh=ssh -F ${settings}`, ...args], options),
         });
     } finally {
         rmSync(folder, { recursive: true, force: true });
