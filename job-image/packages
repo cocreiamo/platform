@@ -3,7 +3,7 @@
 # that a mise.lock names: of the platform, already in the image, or of the project, installed when the job runs.
 # To add a program: lock it as a tool if a tool brings it. Write it here only when the machine must bring it.
 #
-# Not here: python3 (a project that needs Python locks it), an ssh client, jq, a compiler, Docker.
+# Not here: an ssh client, jq, a compiler, Docker.
 
 # Programs.
 dash: mise starts every command of a mise.toml with `sh -c`, and npm starts every script of a package.json with it
@@ -13,7 +13,8 @@ sed: in every Ubuntu, which cannot remove it; the shell scripts that come with g
 grep: in every Ubuntu, which cannot remove it; the shell scripts that come with git call it
 findutils: in every Ubuntu, which cannot remove it; a line of shell that works on many files is made of find and xargs
 mawk: Lighthouse starts Chrome with chrome-launcher, which first looks for browsers with `grep … | awk` and fails without awk
-git: the checkout of a job; the checks read the files and the history of the repository with it, mise fetches the commands of the platform with it, and Composer and Copybara fetch the code of others with it
+git: the checkout of a job; the checks read the files and the history of the repository with it, mise fetches the commands of the platform with it, and Composer and Copybara fetch the code of others with it. The Dockerfile takes it from the PPA of its maintainers, as a runner of GitHub does: Copybara starts `git init --ref-format`, which the git of Ubuntu 24.04 (2.43) does not know
+python3: a command written in Python starts with `#!/usr/bin/env python3`, before any locked tool is there: the commands that cocreiamo/compliance offers to other repositories start so, and ask the platform for their locked Python after that (inherited/README.md). A project that runs its own code on Python still locks it
 curl: the installers that mise runs for some tools download with it; no command of the platform starts it, the weakest reason of this list
 tar: `export-packages` unpacks what git exports with it, and the cache of the actions packs with it
 gzip: tar starts it for a `.tar.gz`

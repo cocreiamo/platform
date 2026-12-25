@@ -165,13 +165,20 @@ repository, and no secret in the image.
 The job `Verify` of [`verify.yml`](.github/workflows/verify.yml) runs in it: `mise run ci` of every repository,
 on a runner of GitHub and on the runner of an organization alike. The other jobs that run commands follow.
 [`prove-job-image.yml`](.github/workflows/prove-job-image.yml) runs `mise run ci` in an image that a person names,
-here and, called from a private repository, on the runner of its organization.
+here and, called from a private repository, on the runner of its organization. It first starts `python3` and `git`
+as the commands start them, because the `ci` of a project that uses neither would not tell that they are missing.
 
 What it holds, all of it in [`job-image/`](job-image/Dockerfile):
 
 - Ubuntu 24.04, named by its digest, with the packages that [`job-image/packages`](job-image/packages) lists, each
-  with its reason, at the versions of one dated snapshot of Ubuntu. The shell, git, tar, the certificates, and the
-  libraries that the locked tools and a Chrome open.
+  with its reason, at the versions of one dated snapshot of Ubuntu. The shell, `git`, tar, the certificates, the
+  libraries that the locked tools and a Chrome open, and `python3`: a command written in Python starts with the
+  `python3` of the machine and asks for its locked Python after that, as [`inherited/README.md`](inherited/README.md)
+  says of a repository that offers commands to others.
+- `git` is not the one of Ubuntu 24.04, which stays at 2.43: it comes from the
+  [PPA of its maintainers](https://launchpad.net/~git-core/+archive/ubuntu/ppa), read at the date of the same
+  snapshot and checked against the key in [`job-image/git-core.asc`](job-image/git-core.asc). A runner of GitHub
+  has that git too, and Copybara asks for 2.44 or later.
 - mise, at the version that the jobs install today, checked against its checksum.
 - Every tool of the [`mise.lock`](mise.lock) of this repository, installed in `/opt/mise`: Node, the scanners, Java,
   Python, `gh`, the Chrome that measures the pages and the others. An inherited command finds its tool there and
@@ -199,7 +206,8 @@ To try the Dockerfile on a computer with Docker: `mise run job-image:build`, whi
 Two things stay with a person. The first publish creates the package, and an owner of the organization makes it
 public, once, in its settings. And Renovate proposes a newer digest of Ubuntu, but nothing proposes a newer date
 of the snapshot, nor the checksum of a newer mise: `ARG SNAPSHOT` and `ARG MISE_SHA256` of the Dockerfile are
-changed by hand, the second together with the version in `.github/actions/mise/action.yml`.
+changed by hand, the second together with the version in `.github/actions/mise/action.yml`. A newer date brings
+the git that the PPA had then.
 
 ## Going back after a wrong publish
 

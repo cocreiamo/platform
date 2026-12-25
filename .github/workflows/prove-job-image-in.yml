@@ -1,6 +1,7 @@
 # Proves the image of a job in a real job: it runs in the image, by its digest, checks out the repository that calls
-# it, and runs its `mise run ci` as verify.yml does. It fails when a tool of the platform was downloaded, and tells
-# how long the tools of the project and `ci` took (job-image/prove.ts). The pull of the image is the step
+# it, and runs its `mise run ci` as verify.yml does. It fails when the image lacks the `python3` or the git that a
+# command leans on, or when a tool of the platform was downloaded, and tells how long the tools of the project and
+# `ci` took (job-image/prove.ts). The pull of the image is the step
 # "Initialize containers" on the page of the run.
 #
 # The job takes its runner by the line of the platform, like every other job. So the same file proves both places:
