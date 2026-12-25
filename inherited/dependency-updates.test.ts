@@ -13,6 +13,8 @@ type Rule = {
     skipArtifactsUpdate?: boolean;
     pinDigests?: boolean;
     allowedVersions?: string;
+    matchFileNames?: string[];
+    enabled?: boolean;
 };
 type Rules = { extends: string[]; ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; automerge: boolean; automergeType: string; automergeComment: string; ignoreTests: boolean; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[]; datasourceTemplate: string }[] };
 
@@ -118,6 +120,30 @@ test("no rule merges an update by itself, or changes how it reaches the queue", 
 
 test("Lighthouse CI stays below 0.16", () => {
     assert.equal(rules.packageRules.find((rule) => rule.matchPackageNames?.includes("@lhci/cli"))?.allowedVersions, "<0.16.0");
+});
+
+const scorecard = ".github/workflows/scorecard.yml";
+type OwnRules = { packageRules: Rule[] };
+const ofThePlatform = JSON.parse(readFileSync(join(import.meta.dirname, "../renovate.json"), "utf8")) as OwnRules;
+/** Whether Renovate proposes updates in this file: every rule that names the file, the later over the earlier, and the rules of the repository after the inherited ones. */
+const updated = (file: string, own: Rule[]) => [...rules.packageRules, ...own].filter((rule) => rule.matchFileNames?.includes(file)).reduce((enabled, rule) => rule.enabled ?? enabled, true);
+
+test("no update is proposed in the scorecard.yml of a repository, which must be the one of the platform to the letter", () => {
+    assert.equal(updated(scorecard, []), false);
+    // check:shape compares this very path with the file of the platform.
+    assert.match(readFileSync(join(import.meta.dirname, "shape.ts"), "utf8"), new RegExp(`"${scorecard.replaceAll(".", "\\.")}"`));
+});
+
+test("the scorecard.yml of the platform, the original, is still updated", () => {
+    assert.equal(updated(scorecard, ofThePlatform.packageRules), true);
+});
+
+test("nothing else is turned off: the rule names that one file, and no other rule turns an update off", () => {
+    const off = rules.packageRules.filter((rule) => rule.enabled !== undefined);
+    assert.equal(off.length, 1);
+    assert.deepEqual(Object.keys(off[0]!).toSorted(), ["description", "enabled", "matchFileNames"]);
+    assert.deepEqual(off[0]!.matchFileNames, [scorecard]);
+    for (const file of [".github/workflows/lifecycle.yml", "mise.toml", "package.json"]) assert.equal(updated(file, []), true, file);
 });
 
 const [manager, ...otherManagers] = rules.customManagers;

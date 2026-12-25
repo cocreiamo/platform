@@ -6,6 +6,9 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { Failure } from "./task.ts";
 
+// Renovate proposes the version (renovate.json reads the comment and the two lines after it); a person writes the
+// sha256 of that release's copybara_deploy.jar in the same pull request, so that one never merges by itself.
+// renovate: datasource=github-releases depName=google/copybara versioning=loose
 const VERSION = "v20261214";
 const SHA256 = "422baf6aa14bfe1196e3ba6d66a01c9a0f4f9e9a7a2fd6b2027f46cee9e10b9a";
 

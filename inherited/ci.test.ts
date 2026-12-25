@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -137,6 +138,23 @@ test("in a job of GitHub a step that passed is folded, and the one that failed i
     assert.deepEqual(shown, ["::group::update\nlines of update\n::endgroup::\n", "\n── check: failed ──\nlines of check\n"]);
 });
 
+// No wait below is for a time: each is for something that happens, and a time is only the most it may take. A machine
+// under load is slow by seconds, so the child of the step is given longer than that before it goes on by itself.
+const DEADLINE = 30_000;
+const WENT_ON_AFTER = 10_000;
+
+/** A connection to a program that listens at this path, as soon as it does. */
+async function connected(path: string): Promise<Socket> {
+    for (const end = Date.now() + DEADLINE; ; await wait(20)) {
+        const socket = await new Promise<Socket | undefined>((resolve) => {
+            const trying = connect(path);
+            trying.once("connect", () => resolve(trying)).once("error", () => resolve(undefined));
+        });
+        if (socket !== undefined) return socket;
+        assert.ok(Date.now() < end, `nothing listened at ${path}`);
+    }
+}
+
 // The real thing, with a program in place of mise: what a step writes is kept in the order it wrote it, errors among
 // the rest, and stopping a step stops what it started too.
 test("a kept step gives its lines in order, and a stopped one takes with it what it started", async () => {
@@ -145,16 +163,22 @@ test("a kept step gives its lines in order, and a stopped one takes with it what
     assert.equal(await said.ended, 0);
     assert.equal(said.written(), "one\ntwo\ncheck:a ::: check:b\n", "several commands go to one `mise run`, which decides how many run at once");
 
-    const mark = join(mkdtempSync(join(tmpdir(), "ci-test-")), "the child went on");
-    // It starts a child of its own that would write the file after a while, as `mise run update` starts npm.
-    const parent = `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(`setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(mark)}, ""), 1500)`)}], { stdio: "inherit" }); console.log("started"); setTimeout(() => {}, 60000)`;
+    const folder = mkdtempSync(join(tmpdir(), "ci-test-"));
+    const [mark, socket] = [join(folder, "the child went on"), join(folder, "socket")];
+    // It starts a child of its own, as `mise run update` starts npm. That child listens, so that the test knows when it
+    // runs and when it is gone: the system closes a connection when the program that held it ends. Left alone it would
+    // write the file after a while, and end.
+    const child = `require("node:net").createServer(() => {}).listen(${JSON.stringify(socket)}); setTimeout(() => { require("node:fs").writeFileSync(${JSON.stringify(mark)}, ""); process.exit(); }, ${WENT_ON_AFTER})`;
+    const parent = `console.log("started"); require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(child)}], { stdio: "inherit" }); setTimeout(() => {}, 60000)`;
     const slow = startWithMise("node", ["-e", parent]).start({ name: "slow", tasks: [] }, true);
-    await wait(500);
+    const connection = await connected(socket);
+    const closed = new Promise<void>((resolve) => connection.on("close", () => resolve()));
     slow.stop();
     assert.notEqual(await slow.ended, 0);
     assert.equal(slow.written(), "started\n");
-    await wait(1500);
+    assert.equal(await Promise.race([closed.then(() => "gone"), wait(DEADLINE, "still there", { ref: false })]), "gone", "what the step started was still running long after the step was stopped");
     assert.equal(existsSync(mark), false, "what the step started went on after the step was stopped");
+    rmSync(folder, { recursive: true, force: true });
 });
 
 test("a program that does not start is a step that failed, and says why", async () => {
