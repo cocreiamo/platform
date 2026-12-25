@@ -199,11 +199,14 @@ describe("from a job to no VM", () => {
         // for: a VM that did not ask would leave no line here, and this test would fail.)
         assert.equal(pulls.length, 2, "the test before did not run its two jobs");
         const log = (await run("journalctl", ["--unit", "runner-node-mirror.service", "--output", "cat", "--no-pager", "--since", `@${Math.floor(pulls[0]!.from / 1000)}`])).stdout;
-        const given = (address: string): Map<string, number> => new Map([...log.matchAll(/^(\S+) - - \[[^\]]+\] "GET \/v2\/(\S+)\/blobs\/sha256:([0-9a-f]{64})\S* HTTP\/[\d.]+" 200 (\d+)/gm)]
-            .filter((line) => line[1] === address && line[2] === REPOSITORY).map((line) => [line[3]!, Number(line[4])]));
-        const [first, second] = [given(pulls[0]!.address), given(pulls[1]!.address)];
-        assert.ok(first.size >= 2, `the cache gave the first job ${first.size} layers of ${IMAGE}: Docker in the VM did not ask the node\n${log.slice(-2000)}`);
-        assert.deepEqual([...second.keys()].sort(), [...first.keys()].sort(), "the cache did not give the second job the same layers as the first");
+        // What the cache answered to one VM: the layers it asked for, and of those the ones it was given whole (200).
+        // The first VM is not always given all: on a slow line Docker gives up on a large layer before the cache has
+        // it from the registry (seen on 2026-12-25, at 100 kB a second), and the cache keeps fetching it all the same.
+        const answered = (address: string, status: string): Map<string, number> => new Map([...log.matchAll(/^(\S+) - - \[[^\]]+\] "GET \/v2\/(\S+)\/blobs\/sha256:([0-9a-f]{64})\S* HTTP\/[\d.]+" (\d{3}) (\d+)/gm)]
+            .filter((line) => line[1] === address && line[2] === REPOSITORY && new RegExp(`^${status}$`).test(line[4]!)).map((line) => [line[3]!, Number(line[5])]));
+        const [first, second] = [answered(pulls[0]!.address, "\\d{3}"), answered(pulls[1]!.address, "200")];
+        assert.ok(first.size >= 2, `the first job asked the cache for ${first.size} layers of ${IMAGE}: Docker in the VM did not ask the node\n${log.slice(-2000)}`);
+        assert.deepEqual([...second.keys()].sort(), [...first.keys()].sort(), "the cache did not give the second job every layer that the first asked it for");
         for (const [digest, bytes] of second) {
             const file = statSync(`${STORE}/docker/registry/v2/blobs/sha256/${digest.slice(0, 2)}/${digest}/data`);
             assert.equal(file.size, bytes, `the layer ${digest} of the cache is not the size that the second job was given`);
