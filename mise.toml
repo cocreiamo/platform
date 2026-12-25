@@ -37,6 +37,9 @@ java = "temurin-25.0.5+8.0.LTS"
 # 0.16 and later need a chromium-bidi published without proof of origin, which mise refuses (2026-12-15):
 # dependency-updates.json keeps Renovate below it.
 "npm:@lhci/cli" = "0.15.1"
+# The Chrome that Lighthouse measures the pages with: Chrome for Testing, the build that its authors publish for
+# this, one version at one address. The libraries that it opens are of the machine: job-image/packages.
+"http:chrome-for-testing" = { version = "159.0.8154.112", url = "https://storage.googleapis.com/chrome-for-testing-public/{{ version }}/linux64/chrome-linux64.zip" }
 zizmor = "1.33.1"
 # reuse, which check:licences runs. mise locks it with the hash of every package it is made of, in
 # .mise/locks/pipx-reuse: it asks uv for them, and uv builds its environment on this Python.
