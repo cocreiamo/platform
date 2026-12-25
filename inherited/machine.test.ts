@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { fakeMachine } from "./fake-machine.ts";
 import { forWork, freeMemory, machine, pretended, reserve, undeclared, workers, workersUndeclared, type Cost, type Machine } from "./machine.ts";
-import { Failure } from "./task.ts";
+import { Failure } from "../lib/task.ts";
 
 const cpus = (count: number) => () => count;
 const read = (files: ReturnType<typeof fakeMachine>, count = 4): Machine => machine({}, files, cpus(count));

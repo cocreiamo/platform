@@ -7,7 +7,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { missingConfiguration, secretOf, tagManagerServer, workerSettings } from "./tag-manager.ts";
 import { required } from "../../lib/inputs.ts";
 import { run } from "../../lib/run.ts";
-import { storeHolds, theStore } from "../../lib/secrets-store.ts";
+import { storeHolds, theStore } from "../secrets-store.ts";
 import { Failure, task } from "../../lib/task.ts";
 
 const WRANGLER = "node_modules/.bin/wrangler";

@@ -110,7 +110,7 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
     rewritten, and the rule is corrected here: there is no way to silence it.
 - **Elastic**: the same command runs on a machine with 4 GB and on one with 16 GB. It starts as many workers as the
   machine has room for, and no command has the number written in it. A command says what one worker costs: CPUs,
-  MiB of memory, and the most that are of use. One formula gives the number, in [`lib/machine.ts`](../lib/machine.ts):
+  MiB of memory, and the most that are of use. One formula gives the number, in [`machine.ts`](machine.ts):
 
       workers = max(1, min(cost.max, floor(cpus ÷ cost.cpu), floor((memory − reserve) ÷ cost.memory)))
 
@@ -120,7 +120,7 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
     `reserve` is 512 MiB and a tenth of `memory`.
   - **No room for one worker** ends the command at once, with one line: what the machine has, what one worker needs.
     The other way to learn it is the kernel that kills the job half way.
-  - **The costs** of the kinds that the platform knows are in one table, [`lib/costs.ts`](../lib/costs.ts), each with
+  - **The costs** of the kinds that the platform knows are in one table, [`costs.ts`](costs.ts), each with
     its reason: `check`, `node-test`, `php-test`, `tofu`, `measure-pages`. They are first estimates, not measures. A
     measured number replaces a guess in that file.
   - **A project asks** where it would write a number. The command writes the number and nothing else:
@@ -137,7 +137,7 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   - **What asks already**: `mise run check` runs the checks side by side (mise alone starts 8 on every machine), and
     `measure-pages` asks for room for its one Chrome.
   - **What is left to the tool**, because it reads the machine itself or its number is not about the machine: the
-    CodeQL action, Go, Bazel, `-parallelism` of OpenTofu, `npm ci`, Composer and `mise install`. `lib/costs.ts` gives
+    CodeQL action, Go, Bazel, `-parallelism` of OpenTofu, `npm ci`, Composer and `mise install`. `costs.ts` gives
     the reason for each, and `mise run workers codeql` answers with it.
   - **`check:shape` refuses a fixed number** above 1 in a workflow, an action, `mise.toml` or a command, and says
     what to write: [`elastic.ts`](elastic.ts). It knows `--jobs`, `--test-concurrency`, `--maxWorkers`,

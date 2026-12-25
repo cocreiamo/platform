@@ -1,8 +1,8 @@
 import { readFileSync, statSync, writeFileSync } from "node:fs";
-import { withFreshToken } from "../../lib/fresh-token.ts";
+import { withFreshToken } from "../fresh-token.ts";
 import { required } from "../../lib/inputs.ts";
 import { run } from "../../lib/run.ts";
-import { theStore } from "../../lib/secrets-store.ts";
+import { theStore } from "../secrets-store.ts";
 import { Failure, task } from "../../lib/task.ts";
 import { BUILT, ENTRY } from "./built.ts";
 import { checkerSettings } from "./checker.ts";

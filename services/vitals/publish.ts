@@ -1,4 +1,4 @@
-import { withFreshToken } from "../../lib/fresh-token.ts";
+import { withFreshToken } from "../fresh-token.ts";
 import { run } from "../../lib/run.ts";
 import { task } from "../../lib/task.ts";
 

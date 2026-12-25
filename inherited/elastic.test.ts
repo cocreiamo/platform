@@ -84,7 +84,7 @@ test("one at a time fits every machine, and a number that the machine gives is n
 });
 
 test("what is no number of workers is left alone", () => {
-    // Operations that wait for a service, a number that is not about the machine: lib/costs.ts says why.
+    // Operations that wait for a service, a number that is not about the machine: inherited/costs.ts says why.
     accepts(task("tofu plan -parallelism=2"));
     // The jobs of GitHub, a version, a port, words that only look like a flag.
     accepts({ ".github/workflows/lifecycle.yml": "jobs:\n  one:\n    strategy:\n      max-parallel: 3\n    steps:\n      - run: mise run ci\n" });

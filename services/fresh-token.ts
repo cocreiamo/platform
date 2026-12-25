@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { Failure } from "./task.ts";
+import { Failure } from "../lib/task.ts";
 
 /** Cloudflare takes a few seconds to honor a new token. Runs the first command that uses it, which must be safe to repeat, until it succeeds. */
 export async function withFreshToken(command: () => void, attempts = 5, pause = 3000): Promise<void> {

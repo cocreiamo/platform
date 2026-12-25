@@ -24,7 +24,7 @@ export function ours(repository: string): string[] {
 }
 
 /** What `includes` of mise.toml names in the repository itself, as paths from its root; nothing when it has no `includes`. */
-function included(miseToml: string): string[] | undefined {
+function includedPaths(miseToml: string): string[] | undefined {
     const includes = /^\s*includes\s*=\s*\[([^\]]*)\]/m.exec(miseToml);
     if (includes === null) return undefined;
     return [...includes[1]!.matchAll(/"([^"]*)"/g)].map((found) => found[1]!).filter((path) => !path.includes("::")).map((path) => path.replace(/^\.\//, "").replace(/\/$/, ""));
@@ -32,12 +32,12 @@ function included(miseToml: string): string[] | undefined {
 
 /** The folders of the repository that hold its commands: those that `includes` of mise.toml names, or the usual ones. */
 export function taskFolders(miseToml: string): string[] {
-    return included(miseToml)?.filter((path) => !path.endsWith(".toml")) ?? usualTaskFolders;
+    return includedPaths(miseToml)?.filter((path) => !path.endsWith(".toml")) ?? usualTaskFolders;
 }
 
 /** The files that declare commands in tables: mise.toml, and each TOML file that its `includes` names. */
 export function taskTables(miseToml: string): string[] {
-    return ["mise.toml", ...(included(miseToml)?.filter((path) => path.endsWith(".toml")) ?? [])];
+    return ["mise.toml", ...(includedPaths(miseToml)?.filter((path) => path.endsWith(".toml")) ?? [])];
 }
 
 /** Whether a file of the repository holds commands: a table of them, or a file in one of their folders. */

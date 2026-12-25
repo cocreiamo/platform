@@ -16,6 +16,7 @@ lockfile_platforms = ["linux-x64"]
 includes = [
   "inherited/tasks",
   "back-up/tasks.toml",
+  "boundaries/tasks.toml",
   "cache/tasks.toml",
   "claims/tasks.toml",
   "job-image/tasks.toml",

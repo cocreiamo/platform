@@ -1,8 +1,8 @@
 // The Secrets Store of the account: where a Worker reads a secret that must outlive it, and that no person has to
 // enter again when the Worker is made anew. A person enters a secret there, in the Cloudflare dashboard; a job only
 // finds the store and asks whether a secret is in it, which tells it the names and never what they hold.
-import { run } from "./run.ts";
-import { Failure } from "./task.ts";
+import { run } from "../lib/run.ts";
+import { Failure } from "../lib/task.ts";
 
 /** A job asks with its token, a person with the sign-in of wrangler. */
 async function ask<Result>(path: string): Promise<{ status: number; result: Result | undefined }> {

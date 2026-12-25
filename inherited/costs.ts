@@ -1,4 +1,4 @@
-// What one worker of each kind of work costs: the one table that lib/machine.ts divides a machine by. A command of
+// What one worker of each kind of work costs: the one table that inherited/machine.ts divides a machine by. A command of
 // the platform names a kind here, and a command of a project asks for it by name: `mise run workers node-test`.
 //
 // Every number is a first estimate, from what such a process is known to take and not from a measure of ours. This
