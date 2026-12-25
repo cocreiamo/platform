@@ -22,6 +22,7 @@ export function keyOf(path: string): string | undefined {
     const match = PATH.exec(path);
     if (!match?.groups) return undefined;
     const { id, kind, hash } = match.groups;
+    if (hash === undefined) return undefined;
     return `${id}/bazel/${kind}/${hash.slice(0, 2)}/${hash}`;
 }
 

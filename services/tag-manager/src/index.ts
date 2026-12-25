@@ -37,7 +37,8 @@ abstract class ServerContainer extends DurableObject<Env> {
         if (!container.running) {
             const configuration = await this.env.CONTAINER_CONFIGURATION.get();
             container.start({
-                image: container.images.base,
+                // The one image of the container, under the name that tag-manager.ts gives it.
+                image: container.images.base!,
                 instance: "basic",
                 // It downloads its configuration from Google and forwards the measurements.
                 enableInternet: true,

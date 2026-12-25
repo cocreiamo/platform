@@ -31,7 +31,8 @@ export class OctoSts extends DurableObject<Env> {
         if (!container.running) {
             if (!this.env.GITHUB_APP_ID || !this.env.GITHUB_APP_PRIVATE_KEY) throw new Error("The GitHub App is missing: run `mise run services:github-credential-broker:create-app`");
             container.start({
-                image: container.images.base,
+                // The one image of the container, under the name that wrangler.jsonc gives it.
+                image: container.images.base!,
                 instance: "lite",
                 // It reads the trust policies and asks for the tokens at api.github.com.
                 enableInternet: true,
