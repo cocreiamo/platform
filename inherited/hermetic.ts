@@ -1,6 +1,6 @@
 // Hermetic: what a job or a command installs is named by a lock, with a checksum, so the same commit installs the same
 // files tomorrow. check:shape reads the workflows, the actions and the commands of a repository, line by line, and
-// refuses an install that no lock names. It reads lines, not programs: what it cannot see is said in README.md beside
+// refuses an install that no lock names. It reads lines, not programs: what it cannot see is said in hermetic.md beside
 // this file. It has no way to silence a line: a line refused wrongly is rewritten, and the rule is corrected here.
 // The code of others that `.copied` lists is skipped, as the other checks skip it.
 import { existsSync, readFileSync } from "node:fs";

@@ -1,7 +1,7 @@
-# Every command of this repository: `mise tasks` lists them.
-# Each folder is named after what it does, and holds its command, its logic and its tests; the services that all the
-# projects share are in services/. What two of them share is in lib/, what every project inherits in inherited/.
-# A command is named after its folder: `publish:site`, `services:vitals:publish`. No shell scripts.
+# The tools and the settings of this repository, and the commands that belong to no folder. `mise tasks` lists every
+# command. Each folder is named after what it does, and holds its commands (tasks.toml), its logic and its tests; the
+# services that all the projects share are in services/. What two of them share is in lib/, what every project
+# inherits in inherited/. A command is named after its folder: `publish:site`, `services:vitals:publish`. No shell scripts.
 # This repository inherits the commands of inherited/ like the others, from here instead of from a release.
 
 [settings]

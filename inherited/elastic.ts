@@ -3,7 +3,7 @@
 // reads the workflows, the actions and the commands of a repository, line by line, as hermetic.ts does, and refuses a
 // number of workers above 1, with the line to write instead: the number that `mise run workers` gives (inherited/machine.ts).
 // It knows the flags below and no other: each means workers on this machine and nothing else. What it does not see is
-// said in README.md beside this file. It has no way to silence a line: a line refused wrongly is rewritten, and the
+// said in elastic.md beside this file. It has no way to silence a line: a line refused wrongly is rewritten, and the
 // rule is corrected here.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

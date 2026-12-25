@@ -1,5 +1,5 @@
-# Publishes the image of a job: ghcr.io/cocreiamo/job, which job-image/Dockerfile builds. README.md, "The image of a
-# job", says what it holds.
+# Publishes the image of a job: ghcr.io/cocreiamo/job, which job-image/Dockerfile builds. job-image/README.md says what it
+# holds.
 #
 # It runs when a file that the image is built from changes on main, and when a person asks ("Run workflow", on main).
 # It builds, pushes, signs the provenance of what it pushed, and prints the digest: the name that a job runs the image

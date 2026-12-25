@@ -153,7 +153,7 @@ test("this repository names one Node, the same in every place", () => {
     assert.equal((JSON.parse(file("package.json")) as { devDependencies: Record<string, string> }).devDependencies["@types/node"]!.split(".")[0], major);
     // What a person reads and copies names the major alone, and moves with it.
     const said: [string, RegExp][] = [
-        ["README.md", /run on Node (\d+) or newer/g], ["README.md", /exec node@(\d+) /g],
+        ["README.md", /run on Node (\d+) or newer/g], ["migrate/README.md", /exec node@(\d+) /g],
         ["inherited/README.md", /^node = "(\d+)"$/gm], ["inherited/README.md", /version (\d+) or newer/g],
         ["migrate/migrate.ts", /exec node@(\d+) /g], ["release/asked.ts", /exec node@(\d+) /g],
     ];
