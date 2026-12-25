@@ -3,12 +3,14 @@
 // check:shape reads it. What a repository writes itself is not compared: the words of its README, its resources.yaml,
 // its tools and its own commands, what it gives to lifecycle.yml, its other jobs, the licences of the code it holds.
 // mise.lock is part of the shape too, and check:tools keeps it: it holds the tools of the repository only.
-// Four things must stay equal everywhere, and are checked here instead of being remembered: a repository has no
+// Five things must stay equal everywhere, and are checked here instead of being remembered: a repository has no
 // workflow of its own that it did not declare, defines no command that it inherits, installs nothing without a
-// lock (hermetic.ts), and fixes no number of workers (elastic.ts).
+// lock (hermetic.ts), fixes no number of workers (elastic.ts), and keeps `.claude/` out of git.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { devNull } from "node:os";
 import { join, relative } from "node:path";
 import { lockPlatformsSetting } from "../lib/lock-platforms.ts";
+import { run } from "../lib/run.ts";
 import { notElastic } from "./elastic.ts";
 import { isAction, isWorkflow, notHermetic, ours, taskFolders } from "./hermetic.ts";
 
@@ -289,10 +291,41 @@ function copiedCommands(repository: string, platform: string, miseToml: string):
 
 /**
  * What must stay equal in every repository and in the platform itself: the platforms that the tools are locked for,
- * no workflow that is not declared, no install without a lock, and no fixed number of workers.
+ * no workflow that is not declared, no install without a lock, no fixed number of workers, and `.claude/` out of git.
  */
 export function lostEverywhere(repository: string): string[] {
-    return [...otherPlatforms(repository), ...strayWorkflows(repository), ...notHermetic(repository), ...notElastic(repository)];
+    return [...otherPlatforms(repository), ...strayWorkflows(repository), ...notHermetic(repository), ...notElastic(repository), ...claudeFolderInGit(repository)];
+}
+
+/** The folder that Claude Code keeps in a clone: settings and permissions of one person, what a session left. */
+const claudeFolder = ".claude";
+
+/**
+ * `.claude/` is in no repository: git ignores it, and tracks nothing under it. The folder appears by itself in the
+ * clone of whoever works with Claude Code, so a repository that does not ignore it shows it as new in every
+ * `git status`, and one `git add` of a folder publishes what a person allowed on a machine.
+ *
+ * Git is asked, and the words of `.gitignore` are not read: any pattern that covers the folder passes, and a line that
+ * a later one undoes does not. The person's own list of ignored files (`core.excludesFile`) is left out, or the check
+ * would pass on the one machine and fail in the job. `.git/info/exclude` of a clone cannot be left out: a clone that
+ * has the line there passes here and fails in the job, with the same message.
+ *
+ * It proves that a file placed in `.claude/` is ignored, not that every file is: `.claude/*` with an exception after it
+ * passes until the excepted file is added, and then that file is named as tracked.
+ */
+function claudeFolderInGit(repository: string): string[] {
+    const git = (args: string[], accept: number[]) => run("git", ["-c", `core.excludesFile=${devNull}`, ...args], { capture: true, cwd: repository, accept });
+    const whose = "the folder that Claude Code keeps for one person on one machine";
+    const losses: string[] = [];
+    // --no-index: a tracked file is never said to be ignored, and what is tracked is the second question. 1: not ignored.
+    if (git(["check-ignore", "--quiet", "--no-index", `${claudeFolder}/any-file`], [0, 1]).status === 1) {
+        losses.push(`.gitignore does not make git ignore ${claudeFolder}/, ${whose}: add the line \`${claudeFolder}/\` to .gitignore`);
+    }
+    const tracked = git(["ls-files", "-z", "--", claudeFolder], [0]).output.split("\0").filter((path) => path !== "");
+    if (tracked.length > 0) {
+        losses.push(`${tracked[0]}${tracked.length > 1 ? ` (and ${tracked.length - 1} more)` : ""} is tracked by git, and ${claudeFolder}/ is ${whose}: run \`git rm -r --cached ${claudeFolder}\`, which keeps the files here and takes them out of the repository`);
+    }
+    return losses;
 }
 
 /**
