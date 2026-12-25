@@ -86,7 +86,10 @@ for (const { where, job, steps, publicAlone } of all) {
         assert.equal(job["runs-on"], THE_LINE, `${where}: \`runs-on\` is ${JSON.stringify(job["runs-on"])}. Every job that a private repository can start runs on the runner of its organization, so that no minute of GitHub is paid for. Write \`runs-on: ${THE_LINE}\`. A job for public repositories alone says so in its \`if:\`, with \`!github.event.repository.private\``);
         // The one container a job may run in is the image of a job, by its digest: job-image/job-image.test.ts says
         // which jobs do.
-        if (job.container !== undefined) assert.deepEqual(job.container, { image: `${IMAGE}@\${{ inputs.digest }}` }, `${where}: \`container:\` names another image than the image of a job by its digest. Bring the program as a tool of mise.toml`);
+        if (job.container !== undefined) {
+            assert.deepEqual(Object.keys(job.container ?? {}), ["image"], `${where}: \`container:\` says more than its image`);
+            assert.match((job.container as { image: string }).image, new RegExp(`^${IMAGE}@(sha256:[0-9a-f]{64}|\\$\\{\\{ inputs\\.digest \\}\\})$`), `${where}: \`container:\` names another image than the image of a job by its digest. Bring the program as a tool of mise.toml`);
+        }
         assert.equal(job.services, undefined, `${where}: \`services:\` needs Docker, which the runner of an organization does not have. Start the service in a step`);
         for (const step of job.steps ?? []) assert.ok(!step.uses?.startsWith("docker://"), `${where}: \`uses: ${step.uses}\` needs Docker, which the runner of an organization does not have`);
     });

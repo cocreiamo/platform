@@ -16,6 +16,8 @@ outputs:
 runs:
   using: composite
   steps:
+    # The folders are read from the variables of the runner when a step runs, not from `github.action_path` and
+    # `github.workspace`: in a job that runs in a container those two hold the paths outside it.
     # The broker decides, not this step: a job that asks to write without the right is refused.
     - uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
       with:
@@ -24,19 +26,11 @@ runs:
         ttl: 1h
     - if: hashFiles(format('{0}/MODULE.bazel', inputs.project)) != ''
       shell: bash
-      env:
-        PLATFORM: ${{ github.action_path }}/..
-        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
-      run: mise install --cd "$PLATFORM" github:buchgr/bazel-remote
+      run: MISE_TRUSTED_CONFIG_PATHS="$GITHUB_ACTION_PATH/.." mise install --cd "$GITHUB_ACTION_PATH/.." github:buchgr/bazel-remote
+    - shell: bash
+      run: MISE_TRUSTED_CONFIG_PATHS="$GITHUB_ACTION_PATH/.." mise install --cd "$GITHUB_ACTION_PATH/.." node
     - shell: bash
       env:
-        PLATFORM: ${{ github.action_path }}/..
-        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
-      run: mise install --cd "$PLATFORM" node
-    - shell: bash
-      env:
-        PLATFORM: ${{ github.action_path }}/..
-        PROJECT: ${{ github.workspace }}/${{ inputs.project }}
-        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/..
+        FOLDER: ${{ inputs.project }}
         MISE_TASK_RUN_AUTO_INSTALL: "false"
-      run: mise run --cd "$PLATFORM" cache
+      run: PROJECT="$GITHUB_WORKSPACE/$FOLDER" MISE_TRUSTED_CONFIG_PATHS="$GITHUB_ACTION_PATH/.." mise run --cd "$GITHUB_ACTION_PATH/.." cache
