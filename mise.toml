@@ -182,10 +182,6 @@ run = "node job-image/publish.ts"
 description = "Prove that `mise run ci` of a project runs in the image of a job with no tool of the platform downloaded"
 run = "node job-image/prove.ts"
 
-[tasks."update:forks"]
-description = "Open a pull request in each fork that is behind its upstream"
-run = "node update/update-forks.ts"
-
 [tasks."update:copies"]
 description = "Open a pull request for each copy that Copybara keeps when it has a newer version"
 run = "node update/update-copies.ts"

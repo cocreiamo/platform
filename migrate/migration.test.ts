@@ -190,7 +190,7 @@ test("every other workflow of the platform that the repository calls by a commit
     assert.equal(at("publish-status"), "v6.0.0");
     assert.equal(at("share-vitals"), "v6.0.0");
     // Somebody wrote that commit for a reason that a version does not say: check:shape accepts a commit there.
-    assert.equal(files[".github/workflows/promote.yml"], repositories[name]![".github/workflows/promote.yml"]);
+    assert.equal(files[".github/workflows/restore.yml"], repositories[name]![".github/workflows/restore.yml"]);
 });
 
 test("a tag that is not a release of three numbers moves no repository: check:shape would refuse what it writes", () => {
@@ -201,7 +201,7 @@ test("a tag that is not a release of three numbers moves no repository: check:sh
 });
 
 test("each breaking release that the migration names has the repository of the release before, which the tests here move", () => {
-    // release/breaking.ts asks the same of a tag, when it is too late to add one. Every test below that reads
+    // release/breaking.ts asks the same when a release is asked for. Every test below that reads
     // `repositories` moves each of them: twice, and with a mise that fails.
     const majors = Object.keys(breakingReleases).map(Number);
     assert.ok(majors.length > 0, "`breakingReleases` names no release");
