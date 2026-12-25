@@ -1,6 +1,8 @@
 // For the tests of the migration: repositories as they were on the releases that are still supported, each a list of
 // files with their text. They are text here, not folders, so that no tool reads a mise.toml or a workflow among them.
 
+import { NODE } from "./migration.ts";
+
 /** A repository before it is moved: each file with its text. */
 export type Files = Record<string, string>;
 
@@ -71,7 +73,7 @@ const movedTo = (commit: string, version: string): Files => ({
     "mise.toml": `${START}${settingsAndCommands(commit, version)}
 [tools]
 # The inherited commands run on it.
-node = "24.24.0"
+node = "${NODE}"
 `,
     "mise.lock": "the tools of the repository\n",
 });

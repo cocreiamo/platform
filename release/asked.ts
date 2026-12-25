@@ -112,6 +112,6 @@ function ofTheVersion({ version, tags, since }: Asked, named: Record<number, str
 /** The words for `gh` that make the release. For a major, what a repository must do comes first in the notes. */
 export function releaseCommand(version: string, commit: string, named: Record<number, string>, last: string | undefined): string[] {
     const [major, minor, patch] = versionOf(version)!;
-    const migration = minor === 0 && patch === 0 && named[major] !== undefined ? ["--notes", `What a repository that follows the platform must do: ${named[major]}\n\n    git clone --depth 1 --branch ${version} https://github.com/cocreiamo/platform.git <folder>\n    mise --no-config exec node@24 -- node <folder>/migrate/migrate.ts\n`] : [];
+    const migration = minor === 0 && patch === 0 && named[major] !== undefined ? ["--notes", `What a repository that follows the platform must do: ${named[major]}\n\n    git clone --depth 1 --branch ${version} https://github.com/cocreiamo/platform.git <folder>\n    mise --no-config exec node@26 -- node <folder>/migrate/migrate.ts\n`] : [];
     return ["release", "create", version, "--target", commit, "--title", version, "--generate-notes", ...(last === undefined ? [] : ["--notes-start-tag", last]), ...migration];
 }

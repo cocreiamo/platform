@@ -73,7 +73,7 @@ The include and the call name a release by its tag, `v1.2.3`, with exactly three
 
 The first line is in `.github/workflows/lifecycle.yml`, the second in `includes` of `mise.toml`. `check:shape` fails
 when they name different releases, or when one names a commit or a branch, and gives the line to write. The commands
-run on Node 24 or newer, which a repository names among its own tools; they bring every other tool they need, from
+run on Node 26 or newer, which a repository names among its own tools; they bring every other tool they need, from
 the `mise.lock` of this repository at that release.
 
 A tag, and not a commit, because GitHub signs what the caller wrote: a job of a workflow called by a tag carries the
@@ -95,7 +95,7 @@ it, because what it inherits is of the release it follows now. So fetch the rele
 the repository, with a Node that mise brings without reading the `mise.toml` there, which a fresh clone does not trust yet:
 
     git clone --depth 1 --branch <version> https://github.com/cocreiamo/platform.git <folder>
-    mise --no-config exec node@24 -- node <folder>/migrate/migrate.ts
+    mise --no-config exec node@26 -- node <folder>/migrate/migrate.ts
 
 It writes the tag of that release in the two places, and in every other call of a workflow of this repository that
 named a commit with its version. It takes away what the release made inherited, copies the files that are the same

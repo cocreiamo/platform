@@ -5,7 +5,7 @@
 // for it (--no-config): in a fresh clone nobody trusted that file yet, and the migration itself asks mise to trust it.
 //
 //   git clone --depth 1 --branch <version> https://github.com/cocreiamo/platform.git <folder>
-//   mise --no-config exec node@24 -- node <folder>/migrate/migrate.ts
+//   mise --no-config exec node@26 -- node <folder>/migrate/migrate.ts
 //
 // Then read what it printed: README.md says the rest, under "Moving a repository to a breaking release".
 import { join } from "node:path";
