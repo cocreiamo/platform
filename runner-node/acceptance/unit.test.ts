@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runInTest } from "../../lib/run-in-test.ts";
 import { declared, flatYaml } from "./declared.ts";
+import { untilEmpty } from "./emptied.ts";
 import { waits, wanted } from "../roles/runner_node/files/scale-sets.ts";
 import { type AgentRelease, agentDaysBehind, agentTooOld, freeBytesOfDf, memoryNeededMib, poolBytes } from "./rules.ts";
 
@@ -290,4 +291,40 @@ test("a flat file is read, and a file of another shape is refused", () => {
     assert.deepEqual(flatYaml('# a comment\nrunner_node_slots: 3\nrunner_node_serial: "20261213"\nrunner_node_list:\n  - a\n  - 10.0.0.0/8\n\nrunner_node_name: jobs0\n', "a file"),
         { runner_node_slots: 3, runner_node_serial: "20261213", runner_node_list: ["a", "10.0.0.0/8"], runner_node_name: "jobs0" });
     for (const wrong of ["a:\n  b: 1\n", "a: [1, 2]\n", "a: {b: 1}\n", "a: 1 # why\n", "a: 1\na: 2\n", "  - alone\n", "a: |\n  text\n", "a: 1.5\n", "a: yes\n"]) assert.throws(() => flatYaml(wrong, "a file"), JSON.stringify(wrong));
+});
+
+// Before its first job, github_side.ts holds the scale sets so that they keep no VM ready, and needs the project
+// empty. GARM destroys the VMs that stood ready after `hold` comes back: on 2026-12-25 the test looked at once, found
+// them, and failed in 6 seconds on a healthy node, twice.
+test("the acceptance test waits for the VMs that stood ready to be destroyed, and looks no more once they are gone", async () => {
+    const lists = [["job-a", "job-b", "job-c"], ["job-b"], [], ["job-late"]];
+    let asked = 0;
+    await untilEmpty("jobs", async () => lists[asked++] ?? [], 5, 1);
+    assert.equal(asked, 3);
+});
+
+test("a VM that stays, as one that runs a job does, fails the acceptance test after a time that is said, and is named", async () => {
+    let asked = 0;
+    await assert.rejects(untilEmpty("jobs", async () => (asked++ === 0 ? ["job-a", "job-busy"] : ["job-busy"]), 0.05, 5),
+        /^Error: after 0\.05 seconds the project jobs still holds 1 VM \(job-busy\): the VMs that waited for a job are destroyed in a minute or two, so this one runs a job\. Run the test when no job is running$/);
+    assert.ok(asked >= 2, "it looked once and gave up");
+});
+
+test("github_side.ts gives the scale sets their ready VMs back when its preparation fails: the hook that runs after a failed one", () => {
+    // What the file leans on, proved on the Node of this repository: `after` runs when `before` threw. Node did not
+    // always do so, and the node runs the Node that pins.yml names, which is this one.
+    const folder = mkdtempSync(join(tmpdir(), "runner-node-hooks-"));
+    try {
+        writeFileSync(join(folder, "hooks.test.ts"), `import { after, before, describe, test } from "node:test";\ndescribe("from a job to no VM", () => {\n    before(async () => { console.log("held"); throw new Error("the project must be empty"); });\n    after(async () => { console.log("given back"); });\n    test("a job", () => { console.log("a job ran"); });\n});\n`);
+        const done = runInTest(process.execPath, [join(folder, "hooks.test.ts")], { env: { ...process.env, NODE_TEST_CONTEXT: undefined } });
+        assert.match(done.stdout, /held\n(.*\n)*given back\n/);
+        assert.doesNotMatch(done.stdout, /a job ran/);
+        assert.notEqual(done.status, 0, "a preparation that failed must fail the run");
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
+    // And the file itself: what it holds in `before`, it gives back in `after`, whatever `unregister` did.
+    const side = read("github_side.ts");
+    assert.match(side, /held = garmRuns\(\);\n\s+if \(held\) await hold\(false\);\n\s+await untilEmpty\(/, "the scale sets are held, and then the project is waited for");
+    assert.match(side, /after\(async \(\) => \{\n\s+try \{\n\s+await unregister\(\);\n\s+\} finally \{\n[^}]*if \(held\) declare\(\);/, "the ready VMs are given back in a finally");
 });
