@@ -60,9 +60,11 @@ jobs:
   read:
     name: Read
     # A change is verified once before it reaches main: by the merge queue, on its own pull request from trunk-merge/*,
-    # on top of what is ahead of it. The pull request of the author starts nothing: its author ran `mise run check`
-    # before the push, and the same run twice would tell nothing more. Every job below needs this one.
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/')
+    # on top of what is ahead of it. The pull request of the author is not verified: its author ran `mise run check`
+    # before the push, and the same run twice would tell nothing more. This job runs there all the same, and it is
+    # the only one that does every time: it checks out resources.yaml and no other file of the project, runs no code
+    # of the project, and says whether the change touches what is provided. If it does, the plan is made there, where
+    # a person reads it before asking for the merge. Every job below needs this one.
     runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
@@ -110,6 +112,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           ACTOR: ${{ github.actor }}
+          HEAD_REF: ${{ github.head_ref }}
           DO: ${{ inputs.do }}
           DAY: ${{ inputs.day }}
           OLD: ${{ inputs.old }}
@@ -118,9 +121,9 @@ jobs:
 
   verify:
     needs: read
-    # It is called also where Read was skipped, on the pull request of an author: there verify.yml skips its own jobs,
-    # and the check that the rules of the repository ask for is reported as skipped, not left missing. The same on
-    # main, where Read answers `nothing`: the merge queue verified that tree, the job is skipped and still reported.
+    # It is called also where nothing is to verify: on the pull request of an author, and on main, where the merge
+    # queue verified that very tree. There Read answers `nothing`, verify.yml skips its job, and the check that the
+    # rules of the repository ask for is reported as skipped, not left missing.
     if: always() && (needs.read.result == 'skipped' || needs.read.outputs.verify != '')
     permissions:
       contents: read
@@ -141,9 +144,12 @@ jobs:
       attestations: write
     uses: $/.github/workflows/release.yml
 
+  # Called whenever Read ended well, also with nothing to provide: provide.yml then skips its job, and the check
+  # `lifecycle / provide / Provide` is reported as skipped. The rules of a repository can so ask for it on every pull
+  # request: a plan that failed, or that was never made because Read failed, keeps the change out of main.
   provide:
     needs: read
-    if: needs.read.outputs.provide == 'true' || needs.read.outputs.move-state-old != ''
+    if: always() && needs.read.result == 'success'
     permissions:
       contents: read
       id-token: write
@@ -151,6 +157,7 @@ jobs:
       actions: read
     uses: $/.github/workflows/provide.yml
     with:
+      provide: ${{ needs.read.outputs.provide == 'true' }}
       move-state-old: ${{ needs.read.outputs.move-state-old }}
       move-state-new: ${{ needs.read.outputs.move-state-new }}
 

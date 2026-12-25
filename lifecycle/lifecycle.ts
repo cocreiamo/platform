@@ -11,6 +11,8 @@ export interface Event {
     ref: string;
     /** Who made the event happen, as GitHub names it: for a push, who pushed or merged. */
     actor: string;
+    /** For a pull request, the branch that it comes from; empty for any other event. */
+    headRef: string;
     /** What a person asked for by hand: publish, provide, move-state, back-up or restore. */
     do: string;
     /** The day of the backup to restore, or nothing for the latest. */
@@ -39,6 +41,8 @@ const MAIN = "refs/heads/main";
  * person for a merge by hand.
  */
 const QUEUE = "trunk-io[bot]";
+/** Where the merge queue builds what it tests: the pull request from such a branch is the queue's, not a person's. */
+const BRANCHES_OF_THE_QUEUE = "trunk-merge/";
 const ASKED = ["publish", "provide", "move-state", "back-up", "restore"];
 /** A change to one of these may change what is provided: the declaration, and the pin of the platform. */
 const DECLARES = ["resources.yaml", ".github/workflows/lifecycle.yml"];
@@ -67,7 +71,10 @@ export function jobsFor(event: Event, resources: string): Jobs {
     // way was verified by nobody, and is verified here, whole.
     const verifiedByTheQueue = main && ((by.push && event.actor === QUEUE) || asked("publish"));
     const verifies = by.pullRequest || (by.push && !tag) || asked("publish");
-    const verify = !verifies ? "" : !verifiedByTheQueue ? "all" : Object.keys(built).length > 0 ? "build" : "nothing";
+    // The pull request of an author is not verified: the queue will. It is the one that a person reads, so it is the
+    // one that shows the plan; the pull request of the queue, which nobody opens, plans nothing.
+    const ofAnAuthor = by.pullRequest && !event.headRef.startsWith(BRANCHES_OF_THE_QUEUE);
+    const verify = !verifies ? "" : ofAnAuthor ? "nothing" : !verifiedByTheQueue ? "all" : Object.keys(built).length > 0 ? "build" : "nothing";
     const redeclared = event.changed.some((file) => DECLARES.includes(file));
     const tagManager = declared["tag-manager"] !== undefined && publish && (by.hand || redeclared);
     const reachesHosting = (publish && declared.publish?.["wordpress-theme"] !== undefined) || ((by.night || asked("back-up") || asked("restore")) && backUp);
@@ -78,8 +85,9 @@ export function jobsFor(event: Event, resources: string): Jobs {
         "built-files": JSON.stringify(verify === "all" || verify === "build" ? built : {}),
         "also-allow-licenses": verify === "all" ? (declared.verify?.["also-allow-licenses"] ?? []).join(", ") : "",
         release: yes(tag),
-        // A plan is made and applied only for a change of the declaration: main applies the plan that the pull request showed.
-        provide: yes(declared.domain !== undefined && (((by.pullRequest || (by.push && main)) && redeclared) || by.night || asked("provide"))),
+        // A plan is made and applied only for a change of the declaration: main applies the plan that the pull request
+        // of the author showed, and refuses one that is no longer the same.
+        provide: yes(declared.domain !== undefined && (((ofAnAuthor || (by.push && main)) && redeclared) || by.night || asked("provide"))),
         "publish-site": publish ? (declared.publish?.site?.worker ?? "") : "",
         // The site of a repository answers at its domain: the publish asks that address which commit it serves.
         "publish-site-address": publish && declared.publish?.site !== undefined ? `https://${declared.domain!.name}` : "",

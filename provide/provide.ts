@@ -1,14 +1,16 @@
 // Plans or applies what the resources.yaml of a project asks for, one component after the other.
 // With neither a pull request nor a change to apply, it only looks whether somebody changed something by hand: look.ts.
 // On main it applies the plan that the pull request showed; run again after that, it says so and changes nothing.
+// A plan that would destroy something needs a word in resources.yaml, on the pull request and again on main: destroys.ts.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { required } from "../lib/inputs.ts";
 import { run, runAndRead } from "../lib/run.ts";
 import { Failure, task } from "../lib/task.ts";
-import { look } from "./look.ts";
-import { stackOf, type Held } from "./request.ts";
+import { refusals } from "./destroys.ts";
+import { look, type Planned } from "./look.ts";
+import { declarationOf, stackOf, type Held } from "./request.ts";
 import { outcomeOf } from "./reviewed-plan.ts";
 import { heldIn } from "./state.ts";
 
@@ -47,10 +49,17 @@ await task(async () => {
     }
     const asked = write(held);
     const looks = ACCESS !== "write" && GITHUB_EVENT_NAME !== "pull_request";
+    const words = declarationOf(text).destroys ?? [];
+    const refuse = (found: string[]) => {
+        if (found.length > 0) throw new Failure(found.join("\n"));
+    };
     const changed: string[] = [];
+    const shown: Record<string, Planned[]> = {};
     for (const component of readdirSync(join(import.meta.dirname, "components")).filter((each) => asked.includes(each))) {
         const args = ([verb = "", ...options]: string[]) => ["terraform", verb, component, "--stack", "production", ...options];
         if (ACCESS === "write") {
+            // Before anything changes: the file on main must itself allow what this apply would destroy.
+            refuse(refusals({ [component]: look(component, where) }, words, false));
             const deploy = await runAndRead("atmos", args(["deploy", "--ci"]), where);
             const outcome = outcomeOf(deploy, () => look(component, where));
             if (outcome === "failed") throw new Failure(`atmos terraform ended with ${deploy.status}`);
@@ -58,8 +67,11 @@ await task(async () => {
         } else if (looks) {
             if (look(component, where).length > 0) changed.push(component);
         } else {
+            // The plan that a person reads and main applies is shown and kept first; then it is read for what it destroys.
             run("atmos", args(["plan", "--ci"]), where);
+            shown[component] = look(component, where);
         }
     }
+    refuse(refusals(shown, words, true));
     if (changed.length > 0) throw new Failure(`Not as resources.yaml says: ${changed.join(", ")}. Somebody changed it by hand, or the last change was not applied.`);
 });

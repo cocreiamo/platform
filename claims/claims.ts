@@ -78,7 +78,7 @@ export interface Newest { tag: string; holds: string[] }
 
 /** The job to add to ask-claims.yml once a release holds the workflow that the job names, as text. */
 export const byTagJob = (repository: string, tag: string, through?: string) =>
-    `  ${through ? "nested-by-tag" : "by-tag"}:\n    permissions:\n      id-token: write\n    uses: ${repository}/.github/workflows/${through ?? TOLD_BY}@${tag} # zizmor: ignore[unpinned-uses] the call by a tag is what is asked\n`;
+    `  ${through ? "nested-by-tag" : "by-tag"}:\n    permissions:\n      id-token: write\n    uses: ${repository}/.github/workflows/${through ?? TOLD_BY}@${tag}\n`;
 
 export interface Verdict {
     /** What must stop the run, one line each. */

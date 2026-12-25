@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { lockPlatformsSetting } from "../lib/lock-platforms.ts";
 import { notElastic } from "./elastic.ts";
-import { notHermetic, ours, taskFolders } from "./hermetic.ts";
+import { isAction, isWorkflow, notHermetic, ours, taskFolders } from "./hermetic.ts";
 
 const template = "https://github.com/cocreiamo/template";
 const entryWorkflow = ".github/workflows/lifecycle.yml";
@@ -47,11 +47,29 @@ const entryJob = "lifecycle";
 /** What the entry workflow starts on, at least: without them nothing verifies a change or publishes it. */
 const entryEvents = ["pull_request", "push"];
 
-/** One place that names the release of the platform that the repository follows. */
-interface Pin {
-    where: string;
-    commit: string;
-    version: string;
+/**
+ * One of the two places that name the release of the platform that the repository follows: the include of the
+ * commands in mise.toml, and the call of the entry workflow.
+ *
+ * Each names the release by its tag, `v1.2.3`, and not by its commit. GitHub signs, in the claims of a job, the words
+ * that the caller wrote after the `@`: a call by tag gives `job_workflow_ref` as `...@refs/tags/v1.2.3`, a call by
+ * commit gives the commit alone (claims/recorded.ts, asked again every week). The credential brokers admit a job by
+ * that claim, so with a tag they can ask for "a release" instead of keeping a list of commits. A tag of the platform
+ * can be trusted to stay where it is: only an administrator creates `v*`, nobody moves or deletes one, a release
+ * cannot be changed, and those walls are checked every week. This holds for the platform alone: the actions of others
+ * stay named by a commit, and check:workflows refuses them otherwise.
+ */
+interface Place {
+    /** The file, as the message names it. */
+    file: string;
+    /** What the place says of what it names, before the ref in quotes. */
+    follows: string;
+    /** What is written after `ref=` or `@`. */
+    ref: string;
+    /** The first word of the comment after it, where a repository wrote the version until v9. */
+    noted: string;
+    /** The line to write for a release. */
+    line: (version: string) => string;
 }
 
 /** The lines of a file that say something: no comment, no empty line. */
@@ -61,27 +79,33 @@ function said(text: string): string[] {
 
 const isCommit = (ref: string) => /^[0-9a-f]{40}$/.test(ref);
 
-/**
- * The include of the commands of the platform in mise.toml, as a pin; a loss when it is not there or is not a commit
- * with its version. It is the only include of the platform: the commands bring their tools with them (lib/tool.ts).
- */
-function included(miseToml: string, losses: string[]): Pin | undefined {
-    const line = '"git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=';
-    const found = said(miseToml).find((each) => each.includes(line));
-    if (found === undefined) {
-        losses.push(`mise.toml does not include inherited/tasks of the platform: add this line to \`includes\` of [task_config]: ${line}<commit>", # <version>`);
-        return undefined;
-    }
-    const [, ref = "", version = ""] = /\?ref=([^"]*)"\s*,?\s*(?:#\s*(\S+))?/.exec(found) ?? [];
-    return pin("mise.toml, inherited/tasks", ref, version, "mise.toml follows inherited/tasks at", '?ref=<commit>", # v1.2.3', losses);
+/** The tag of a release: exactly three numbers. `v1` is a tag that moves, `v1.2.3-rc.1` is no release. */
+const isRelease = (ref: string) => /^v\d+\.\d+\.\d+$/.test(ref);
+
+/** The later of two releases, by their numbers. */
+function newer(one: string, other: string): string {
+    const numbers = (release: string) => release.slice(1).split(".").map(Number);
+    const [a, b] = [numbers(one), numbers(other)];
+    const differs = a.findIndex((number, index) => number !== b[index]);
+    return differs !== -1 && a[differs]! < b[differs]! ? other : one;
 }
 
-function pin(where: string, ref: string, version: string, follows: string, example: string, losses: string[]): Pin | undefined {
-    const how = `write the commit of a release, 40 characters, and its version after it, as in \`${example}\``;
-    if (!isCommit(ref)) losses.push(`${follows} "${ref}": ${how}`);
-    else if (version === "") losses.push(`${follows} "${ref}" with no version: ${how}`);
-    else return { where, commit: ref, version };
-    return undefined;
+const includeLine = '"git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=';
+const callLine = "uses: cocreiamo/platform/.github/workflows/lifecycle.yml@";
+const anyRelease = "where `<version>` is the tag of a release, as `v1.2.3`";
+
+/**
+ * The include of the commands of the platform in mise.toml; a loss when it is not there. It is the only include of
+ * the platform: the commands bring their tools with them (lib/tool.ts).
+ */
+function included(miseToml: string, losses: string[]): Place | undefined {
+    const found = said(miseToml).find((each) => each.includes(includeLine));
+    if (found === undefined) {
+        losses.push(`mise.toml does not include inherited/tasks of the platform: add this line to \`includes\` of [task_config]: ${includeLine}<version>", ${anyRelease}`);
+        return undefined;
+    }
+    const [, ref = "", noted = ""] = /\?ref=([^"]*)"\s*,?\s*(?:#\s*(\S+))?/.exec(found) ?? [];
+    return { file: "mise.toml", follows: "mise.toml follows inherited/tasks at", ref, noted, line: (version) => `${includeLine}${version}",` };
 }
 
 /** Every call of lifecycle.yml of the platform in a workflow, as the text after the `@`. */
@@ -111,10 +135,10 @@ function callingJob(lines: string[]): string {
 }
 
 /**
- * The entry workflow: one call of lifecycle.yml of the platform, by commit, on a pull request and on a push, from the
- * job that the required check is named after.
+ * The entry workflow: one call of lifecycle.yml of the platform, on a pull request and on a push, from the job that
+ * the required check is named after.
  */
-function entry(workflow: string, losses: string[]): Pin | undefined {
+function entry(workflow: string, losses: string[]): Place | undefined {
     const lines = said(workflow);
     const start = lines.findIndex((line) => /^["']?on["']?:/.test(line));
     const end = lines.findIndex((line, index) => index > start && /^\S/.test(line));
@@ -124,7 +148,7 @@ function entry(workflow: string, losses: string[]): Pin | undefined {
     }
     const found = calls(workflow);
     if (found.length === 0) {
-        losses.push(`${entryWorkflow} does not call the platform: give its job \`uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<commit> # <version>\`, as in ${template}`);
+        losses.push(`${entryWorkflow} does not call the platform: give its job \`${callLine}<version>\`, ${anyRelease}, as in ${template}`);
         return undefined;
     }
     if (found.length > 1) {
@@ -135,8 +159,48 @@ function entry(workflow: string, losses: string[]): Pin | undefined {
     if (named !== entryJob) {
         losses.push(`${entryWorkflow} names the job that calls the platform \`${named}\`: write \`  ${entryJob}:\` on the line above its \`uses:\`, and no \`name:\` in the job. The rules of the repository wait for the check \`${entryJob} / verify / Verify\`: a job with another name never reports it, and no pull request is merged`);
     }
-    const [, ref = "", version = ""] = /^(\S*)\s*(?:#\s*(\S+))?/.exec(found[0]!) ?? [];
-    return pin(entryWorkflow, ref, version, `${entryWorkflow} calls the platform at`, "@<commit> # v1.2.3", losses);
+    const [, ref = "", noted = ""] = /^(\S*)\s*(?:#\s*(\S+))?/.exec(found[0]!) ?? [];
+    return { file: entryWorkflow, follows: `${entryWorkflow} calls the platform at`, ref, noted, line: (version) => `${callLine}${version}` };
+}
+
+/**
+ * What the two places lose: one that names no release, with the line to write, and two that name different releases.
+ * The version for the line is the one of the other place when that is a release, or else the one that this place
+ * had in its comment, as every repository wrote it until v9.
+ */
+function sameRelease(places: Place[]): string[] {
+    const losses: string[] = [];
+    const releases = places.filter((place) => isRelease(place.ref));
+    for (const place of places.filter((each) => !isRelease(each.ref))) {
+        const version = releases[0]?.ref ?? (isRelease(place.noted) ? place.noted : undefined);
+        losses.push(`${place.follows} "${place.ref}": name the release by its tag, three numbers, and not by a commit or a branch: write \`${place.line(version ?? "<version>")}\`${version === undefined ? ", where `<version>` is that tag, as `v1.2.3`" : ""}`);
+    }
+    // Not the newest release: a repository may follow an older one for days. The same one, in the two places.
+    if (releases.length === 2 && releases[0]!.ref !== releases[1]!.ref) {
+        const version = newer(releases[0]!.ref, releases[1]!.ref);
+        losses.push(["The two places that name the platform disagree: write the same release in both, the newer of the two.", ...releases.map((each) => `  ${each.file} names ${each.ref}: write \`${each.line(version)}\``)].join("\n"));
+    }
+    return losses;
+}
+
+/**
+ * Every other workflow or action of the platform that the repository names, in a workflow or an action of its own,
+ * at something that is neither a release nor a commit: a branch, a tag that moves. check:workflows lets zizmor accept
+ * a tag for the platform, and zizmor cannot tell a tag from a branch, or a release from another tag. A commit passes:
+ * nobody can move it.
+ */
+function movingRefs(repository: string): string[] {
+    const losses: string[] = [];
+    for (const path of ours(repository).filter((each) => isWorkflow(each) || isAction(each))) {
+        readFileSync(join(repository, path), "utf8").split("\n").forEach((line, index) => {
+            const [, what, ref] = /^\s*(?:-\s*)?uses:\s*["']?(cocreiamo\/platform(?:\/[^@\s"']*)?)@([^\s"'#]*)/.exec(line) ?? [];
+            if (what === undefined || ref === undefined || isRelease(ref) || isCommit(ref)) return;
+            // The entry call has its own line above, with the release to write.
+            if (path === entryWorkflow && `uses: ${what}@` === callLine) return;
+            losses.push(`${path}:${index + 1}: \`${what}\` of the platform is named at "${ref}", which is not a release: write \`uses: ${what}@<version>\`, ${anyRelease}`);
+        });
+    }
+    return losses;
 }
 
 /** The licences that REUSE.toml names, each once. */
@@ -270,10 +334,7 @@ export function lostShape(repository: string, platform: string): string[] {
     const commands = miseToml === undefined ? undefined : included(miseToml, losses);
     const workflow = read(entryWorkflow);
     const called = workflow === undefined ? undefined : entry(workflow, losses);
-    // Not the newest release: a repository may follow an older one for days. The same one, in the two places.
-    if (commands !== undefined && called !== undefined && (commands.commit !== called.commit || commands.version !== called.version)) {
-        losses.push(["The two pins of the platform disagree: write the same commit and version in both.", ...[commands, called].map((each) => `  ${each.where}: ${each.commit} # ${each.version}`)].join("\n"));
-    }
+    losses.push(...sameRelease([commands, called].filter((each) => each !== undefined)), ...movingRefs(repository));
 
     const workflows = join(repository, ".github/workflows");
     for (const name of existsSync(workflows) ? readdirSync(workflows).sort() : []) {

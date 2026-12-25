@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changesIn } from "./look.ts";
+import { changesIn, plannedIn } from "./look.ts";
 
 // As OpenTofu 1.13.11 writes them with `show -json <plan>`, cut to what is read. test-look.ts asks the real one.
 const plan = (more: object): string => JSON.stringify({ format_version: "1.2", terraform_version: "1.13.11", planned_values: { root_module: {} }, timestamp: "2026-12-24T15:52:47Z", errored: false, ...more });
@@ -30,6 +30,15 @@ test("every resource that the plan would touch is named, with what would be done
         'cloudflare_dns_record.this["renamed"]: move',
         'cloudflare_dns_record.this["shop"]: update',
         "output zone: create",
+    ]);
+});
+
+test("each thing is given with what would be done to it, and a resource is told from an output", () => {
+    const shown = plan({ resource_changes: [record("old", ["delete"]), record("moved", ["delete", "create"]), record("mail", ["no-op"])], output_changes: { zone: { actions: ["delete"] } } });
+    assert.deepEqual(plannedIn(shown), [
+        { what: 'cloudflare_dns_record.this["moved"]', done: ["delete", "create"], resource: true },
+        { what: 'cloudflare_dns_record.this["old"]', done: ["delete"], resource: true },
+        { what: "output zone", done: ["delete"], resource: false },
     ]);
 });
 

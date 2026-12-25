@@ -9,7 +9,7 @@ const STALE = "stored plan differs from current state";
 export interface Deploy { status: number; output: string }
 
 /** What a plan made now would change, as `look` of look.ts reads it from the plan: empty when nothing. It throws when it cannot plan. */
-export type PlanAgain = () => readonly string[];
+export type PlanAgain = () => readonly unknown[];
 
 /**
  * What a deploy did. The reviewed plan was applied before only when Atmos refused it as stale and a plan made now

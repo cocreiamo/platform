@@ -20,7 +20,7 @@ permissions: {}
 jobs:
   claims:
     name: Claims
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       id-token: write # the token whose claims are told

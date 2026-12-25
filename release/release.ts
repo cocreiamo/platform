@@ -30,7 +30,7 @@ export function provenanceLine(bundle: string): string {
 
 /**
  * The object of a tag that carries a message, from `GET git/ref/tags/<tag>`; nothing for a tag that is only a name.
- * platform-release.yml writes the notes of a release as the message of its tag.
+ * A project may write the notes of a release as the message of its tag.
  */
 export function messageObject(ref: { object?: { type?: string; sha?: string } }): string | undefined {
     if (ref.object?.sha === undefined) throw new Failure("GitHub did not say what the tag names");

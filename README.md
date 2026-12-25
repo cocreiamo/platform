@@ -16,14 +16,14 @@ our own projects: nothing here is promised to others.
 | runs on a small machine and on a large one, and uses what each has | `mise run workers <kind>` in place of a number: [`inherited/README.md`](inherited/README.md), "Elastic" |
 | wants every file to have a licence | nothing more: `check:licences` is inherited, with its `reuse` |
 | is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml`. A site is then asked which commit it serves |
-| needs a domain and its DNS records | `domain:` in its `resources.yaml` |
+| needs a domain and its DNS records | `domain:` in its `resources.yaml`. The pull request shows the plan, and main applies that plan or nothing |
+| takes a record away, or changes one so that it must be made again | `destroys: [domain.<record>]` in its `resources.yaml`, for that change alone: the plan that is refused says the word to write |
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
 | serves its Tag Manager from its own domain | `tag-manager: {}` in its `resources.yaml` |
 | releases by pushing a `v1.2.3` tag | nothing more: `lifecycle.yml` sees the tag |
 | needs its dependencies updated every week | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` |
 | builds with Bazel | the shared build cache: `cache/` in CI, `services/build-cache/` for people |
 | copies the code of others, or is a fork | `update-copies.yml`, `update-forks.yml`, which run here |
-| releases only what was tested | `promote.yml` |
 
 `lifecycle.yml` reads the event and `resources.yaml`, and starts the workflow of each verb that they ask for:
 `verify.yml`, `release.yml`, `provide.yml`, `publish.yml`, `publish-tag-manager.yml`, `back-up.yml`, `restore.yml`.
@@ -47,7 +47,7 @@ Each folder is named after what it does for a project, and holds its command, it
 
 | Folder | What it does |
 |---|---|
-| `verify/`, `release/`, `update/`, `promote/` | Verify a change, release a version, propose newer versions of what a project uses or copies, move `main-green` to a tested commit |
+| `verify/`, `release/`, `update/` | Verify a change, release a version, propose newer versions of what a project uses or copies |
 | `provide/`, `publish/`, `back-up/`, `cache/` | Make what `resources.yaml` asks for, put a site or a theme online, store and restore a backup, share the build cache |
 | `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
 | `services/status/upstream/` | [UptimeFlare](https://github.com/lyc8503/UptimeFlare) as its authors wrote it, copied at the commit that [`copy.bara.sky`](copy.bara.sky) pins: all of it but their check proxy, which nothing here installs. Never edited here: what we need different goes in `services/status/uptime.config.ts`, or to them as a pull request |
@@ -63,13 +63,23 @@ Each folder is named after what it does for a project, and holds its command, it
 ## Using it
 
 A new repository starts from `cocreiamo/template`, which already includes `inherited/` and calls `lifecycle.yml`.
-Both are named by the commit of a release, with the version beside it:
+Both name a release by its tag, `v1.2.3`, with exactly three numbers:
 
-    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<commit> # <version>
+    uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<version>
 
-The commit is written in two places, the include of `mise.toml` and this line, and `check:shape` fails when
-they disagree. The commands run on Node 24 or newer, which a repository names among its own tools; they bring every
-other tool they need, from the `mise.lock` of this repository at that commit.
+    "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=<version>",
+
+The first line is in `.github/workflows/lifecycle.yml`, the second in `includes` of `mise.toml`. `check:shape` fails
+when they name different releases, or when one names a commit or a branch, and gives the line to write. The commands
+run on Node 24 or newer, which a repository names among its own tools; they bring every other tool they need, from
+the `mise.lock` of this repository at that release.
+
+A tag, and not a commit, because GitHub signs what the caller wrote: a job of a workflow called by a tag carries the
+tag in its claims, and the credential brokers give a credential to a job that a release called. A tag of this
+repository stays where it is: only an administrator creates one, nobody moves or deletes one, and a release cannot be
+changed. mise relies on that too: it fetches a release once on a machine, keeps it under the name of the tag, and
+does not ask again. This holds for this repository alone. Every action and workflow of others is named by a commit:
+`check:workflows` refuses it otherwise, and a repository cannot loosen that check with a `zizmor.yml` of its own.
 
 The weekly update of the dependencies proposes the next release.
 
@@ -82,7 +92,8 @@ the repository, with a Node that mise brings without reading the `mise.toml` the
     git clone --depth 1 --branch <version> https://github.com/cocreiamo/platform.git <folder>
     mise --no-config exec node@24 -- node <folder>/migrate/migrate.ts
 
-It moves the two pins to that release, takes away what the release made inherited, copies the files that are the same
+It writes the tag of that release in the two places, and in every other call of a workflow of this repository that
+named a commit with its version. It takes away what the release made inherited, copies the files that are the same
 everywhere, writes the platforms that the tools are locked for, and asks mise to lock for them over the `mise.lock`
 that is there. It prints what it took away, what it kept and why, and what is left for a person. It does not commit:
 read `git diff`, commit, and run `mise run ci`. It can be run again, and it moves a repository from any release that
@@ -104,10 +115,33 @@ To turn it on, an organization such as `example-org` does two things in its sett
    private repositories. For a node of [`runner-node/`](runner-node/README.md) the label is the name of the scale
    set, `linux-x64-ephemeral`.
 
-From then on, in a private repository, the jobs that hold at most the build cache run there: Read, Verify, and the
-build of the status page. A job that holds any other credential stays on a runner of GitHub: one that asks a broker
-for more than the cache, reads a stored secret, or has a token that writes. So does every job of a public
-repository. [`lifecycle/runner.test.ts`](lifecycle/runner.test.ts) reads the side of each job from the job itself.
+From then on every job of a private repository runs there, the jobs that hold a credential too: the organization
+pays GitHub for no minute of a private repository. Every job of a public repository runs on a runner of GitHub, as
+before. Two jobs never run in a private repository and name a runner of GitHub: Scorecard and CodeQL.
+[`lifecycle/runner.test.ts`](lifecycle/runner.test.ts) holds every other job to the one line.
+
+### What gets wider
+
+Before, the runner of an organization was given what the code of a project may hold: the build cache. Now it is
+given what a job is given.
+
+- A credential goes to a job on a machine that the organization operates: the key of a hosting, the password of
+  the backups, the credentials that the brokers give for Cloudflare and for GitHub, the token that writes a release.
+- Whoever controls that machine controls those jobs: what they run, what they publish, and every credential they
+  are given while they run.
+- Each job has a virtual machine of its own, new, and destroyed after the job. So a job does not reach the
+  credentials of another job. This holds as long as the host holds: the host is what is trusted, as GitHub is
+  trusted for its runners. [`runner-node/README.md`](runner-node/README.md#what-is-not-protected) says what is
+  not protected.
+- The identity of such a job says `runner_environment: self-hosted`, signed by GitHub. A broker whose rule asks
+  for `github-hosted` refuses the job. The organization changes its rules to accept `self-hosted` for
+  `repository_visibility: private`, and for no public repository: do it before the variable is set, or every job
+  with a credential fails until then.
+- The rule of the job stays: a job that holds a credential runs no code of the project, and asks for the credential
+  last ([`lifecycle/credentials.test.ts`](lifecycle/credentials.test.ts)).
+
+What does not get wider: a public repository. Its jobs, its releases and their signed provenance stay on runners
+of GitHub. A private repository is not signed, on either runner.
 
 The machine of such a job must bring git, bash, curl, tar, gzip, xz and zstd, and no Docker is needed. Each job
 installs mise and its tools again, since the machine is new: correct, and slower than a machine that has them.
@@ -151,34 +185,21 @@ version: the domain points to another Worker, a cache stands in front of it, or 
     mise run ci       # everything a pull request must pass
     mise tasks        # every command
 
-A release is asked for, and the pipeline makes it. On `main`, run the workflow
-[`platform-release`](.github/workflows/platform-release.yml) with the version and the notes, in the browser or with
-`gh workflow run platform-release.yml --ref main -f version=v1.2.3 -F notes=@notes.md`. It refuses, with the reason,
-unless `main` and `main-green` hold the same commit, the version is the next patch, minor or major after the newest
-release, its kind is at least what the commits since then need (`feat` a minor; `!` or `BREAKING CHANGE` a major), a
-major has its migration, and the notes say something. Then an administrator approves the run, the tag is created with
-the notes as its message, and the push of the tag makes the release: the source, its SBOM and a signed provenance
-attestation, which nobody can change afterwards. The brokers must then learn the new version before a project can
-use it.
+A release names a commit that the merge queue has verified. An administrator runs one command, on `main`:
 
-A breaking release, `v9.0.0`, carries its migration. Before asking for it, write its line in `breakingReleases` of
+    mise run release:platform v1.2.3
+
+It refuses, with the reason, unless the commit is the one that `main` holds, the version is the next patch, minor or
+major after the newest release, its kind is at least what the commits since then say (`feat` a minor; `!` or
+`BREAKING CHANGE` a major), and a major has its migration. Then GitHub makes the tag and the release on that commit,
+and nobody can change either afterwards. No workflow runs: the gate was the merge queue, and whether a change breaks is
+for a person to know. A repository takes the platform by that tag, from git, so there is no archive to sign; Renovate
+proposes the new version in every repository that follows, and for a major it runs the migration in the same pull
+request.
+
+A breaking release, `v9.0.0`, carries its migration. Before releasing it, write its line in `breakingReleases` of
 [`migrate/migration.ts`](migrate/migration.ts), which says what the command does for it or why nothing, and add to
 [`migrate/fixtures.ts`](migrate/fixtures.ts) a repository as the release before left it.
-
-Three things that this repository cannot hold are declared in `cocreiamo/organization`, and the workflow ends with
-one line that names the missing one until they are there:
-
-- the environment `release` of this repository, with an administrator as its required reviewer and `main` as the only
-  branch that may enter;
-- the identity `release` of the GitHub credential broker: a token that writes contents here, for the job of
-  `platform-release.yml` on `main` that is in that environment, and for no other;
-- the App of the broker in the bypass list of the ruleset that lets only an administrator create a tag `v*`.
-
-When the workflow cannot run, an administrator makes the tag from a computer, on the commit of `main-green`:
-`git tag -a v1.2.3 -m "<the notes>" <commit>`, then `git push origin v1.2.3`. The push makes the same release.
-Nothing is checked first, and a tag cannot be taken back: a major without its migration then gets no release, and
-`v9.0.1` carries what was missing. Do not make the release itself by hand with `gh release create`: the pipeline then
-finds it made, and it has no files and no attestation.
 
 ## Security
 

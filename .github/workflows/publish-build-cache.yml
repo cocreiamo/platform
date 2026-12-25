@@ -6,7 +6,7 @@
 #   jobs:
 #     publish:
 #       permissions: { id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/publish-build-cache.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/publish-build-cache.yml@<version>
 name: Publish build cache
 
 on:
@@ -17,7 +17,7 @@ permissions: {}
 jobs:
   publish:
     name: Publish
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       id-token: write

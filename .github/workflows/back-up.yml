@@ -33,7 +33,7 @@ permissions: {}
 jobs:
   back-up:
     name: Back up WordPress database and files
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 55 # the credentials of the storage last one hour
     outputs:
       new-archive: ${{ steps.store.outputs.new-archive }}
@@ -74,7 +74,7 @@ jobs:
     name: Bring the copy to life
     needs: back-up
     if: github.event_name == 'workflow_dispatch' || needs.back-up.outputs.new-archive == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 45
     permissions:
       id-token: write

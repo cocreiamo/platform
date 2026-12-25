@@ -11,14 +11,15 @@ type Rule = {
     groupName?: string;
     prPriority?: number;
     skipArtifactsUpdate?: boolean;
+    pinDigests?: boolean;
     allowedVersions?: string;
 };
-type Rules = { ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; automerge: boolean; automergeType: string; automergeComment: string; ignoreTests: boolean; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[]; datasourceTemplate: string }[] };
+type Rules = { extends: string[]; ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; automerge: boolean; automergeType: string; automergeComment: string; ignoreTests: boolean; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[]; datasourceTemplate: string }[] };
 
 const rules = JSON.parse(readFileSync(join(import.meta.dirname, "dependency-updates.json"), "utf8")) as Rules;
 
-// The three names Renovate gives a pin of platform: the workflow and the shared commands, the shared tools that a
-// repository included until version 5, and the URL.
+// The three names Renovate gives the platform where a repository names it: the workflow and the shared commands,
+// the shared tools that a repository included until version 5, and the URL.
 const platform = ["cocreiamo/platform", "https://github.com/cocreiamo/platform.git", "https://github.com/cocreiamo/platform"];
 const ours = ["platform", "template", "skills", "rogita", "anima", "cocreiamo", "iambilotta"].map((name) => `cocreiamo/${name}`);
 
@@ -41,6 +42,22 @@ test("a release of platform does not make Renovate write mise.lock again", () =>
     // The commands are included in mise.toml, so Renovate would run `mise lock` with the name of the repository as if
     // it were a tool; mise refuses, and Renovate then gives up the whole repository. The lock has nothing of the platform.
     for (const repository of [...ours, "cocreiamo/any-other"]) assert.equal(forPlatformIn(repository).skipArtifactsUpdate, true, repository);
+});
+
+test("a release of platform keeps its tag in the two places that name it: Renovate writes no commit in its place", () => {
+    // A repository names the platform by the tag of a release (shape.ts, at `Place`). Renovate would write the commit
+    // of the tag over it, with the tag in a comment: the preset below asks that of every action.
+    for (const repository of [...ours, "cocreiamo/any-other"]) assert.equal(forPlatformIn(repository).pinDigests, false, repository);
+});
+
+test("every other action is still written by its commit: only the rule of the platform says otherwise", () => {
+    assert.ok(rules.extends.includes("helpers:pinGitHubActionDigests"));
+    assert.equal((rules as { pinDigests?: boolean }).pinDigests, undefined);
+    for (const rule of rules.packageRules.filter((rule) => rule.pinDigests !== undefined)) {
+        assert.deepEqual(rule.matchPackageNames, platform);
+        assert.equal(rule.matchManagers, undefined);
+        assert.equal(rule.matchRepositories, undefined);
+    }
 });
 
 // The commands of another repository of ours, as the manager below names them: by owner and repository.
@@ -104,21 +121,44 @@ test("Lighthouse CI stays below 0.16", () => {
 });
 
 const [manager, ...otherManagers] = rules.customManagers;
-/** What the manager reads in a line of mise.toml: nothing when it is not a pin that it moves. */
+/**
+ * What the manager reads in a line of mise.toml: nothing when it is not an include that it moves. Renovate tries each
+ * of `matchStrings` by itself, and takes every match.
+ */
 const read = (line: string) => {
-    const groups = new RegExp(manager!.matchStrings[0]!).exec(line)?.groups;
-    return groups && { ...groups };
+    const found = manager!.matchStrings.flatMap((each) => {
+        const groups = new RegExp(each).exec(line)?.groups;
+        return groups ? [{ ...groups }] : [];
+    });
+    assert.ok(found.length <= 1, `two of \`matchStrings\` read the same line: ${line}`);
+    return found[0];
 };
+const platformInclude = (at: string) => `  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${at}`;
 
-test("the include of the shared commands is read, with its commit and its version", () => {
-    const line = `  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${"1".repeat(40)}", # v9.9.9`;
+test("the include of the shared commands is read by the tag of its release, and by nothing else", () => {
     assert.equal(otherManagers.length, 0);
     assert.equal(manager!.datasourceTemplate, "github-tags");
     assert.ok(new RegExp(manager!.managerFilePatterns[0]!.slice(1, -1)).test("mise.toml"));
-    assert.deepEqual(read(line), { depName: "cocreiamo/platform", currentDigest: "1".repeat(40), currentValue: "v9.9.9" });
+    // The last line of a list may have no comma, and a person may write a comment after it.
+    for (const end of ['",', '"', '", # the commands of the platform']) {
+        assert.deepEqual(read(platformInclude(`v9.9.9${end}`)), { depName: "cocreiamo/platform", currentValue: "v9.9.9" }, end);
+    }
+    assert.deepEqual(read(platformInclude('v10.20.30",')), { depName: "cocreiamo/platform", currentValue: "v10.20.30" });
 });
 
-test("the include of the commands of another repository of ours is read the same way, whatever its folder", () => {
+test("Renovate has one thing to write in that line, the tag: no commit is read beside it", () => {
+    // With no `currentDigest` Renovate replaces the version where it stands, and the line stays a tag.
+    const groups = read(platformInclude('v9.9.9",'));
+    assert.deepEqual(Object.keys(groups!).toSorted(), ["currentValue", "depName"]);
+    assert.equal(platformInclude('v9.9.9",').split(groups!.currentValue!).length, 2, "the tag is written once in the line");
+});
+
+test("the platform named by a commit, as every repository did until v9, is still read: Renovate then proposes the release that asks for the tag", () => {
+    // check:shape of that release refuses the commit and gives the two lines to write; the migration writes them.
+    assert.deepEqual(read(platformInclude(`${"1".repeat(40)}", # v8.1.0`)), { depName: "cocreiamo/platform", currentDigest: "1".repeat(40), currentValue: "v8.1.0" });
+});
+
+test("the include of the commands of another repository of ours is read by its commit and its version, whatever its folder", () => {
     for (const [repository, folder] of [["compliance", "mise-tasks"], ["any-other", "a/folder/of-commands"], ["with.a-dot", "tasks"]]) {
         // The last line of a list may have no comma.
         for (const comma of [",", ""]) {
@@ -129,10 +169,10 @@ test("the include of the commands of another repository of ours is read the same
 });
 
 test("each include of a mise.toml is read by itself", () => {
-    const miseToml = `[task_config]\nincludes = [\n  "mise-tasks",\n  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=${"1".repeat(40)}", # v9.9.9\n  "git::https://github.com/cocreiamo/compliance.git//mise-tasks?ref=${"2".repeat(40)}", # v1.2.3\n]\n`;
-    // Renovate looks for every match of the string in the file.
-    const found = [...miseToml.matchAll(new RegExp(manager!.matchStrings[0]!, "g"))].map((match) => `${match.groups!.depName} ${match.groups!.currentDigest![0]} ${match.groups!.currentValue}`);
-    assert.deepEqual(found, ["cocreiamo/platform 1 v9.9.9", "cocreiamo/compliance 2 v1.2.3"]);
+    const miseToml = `[task_config]\nincludes = [\n  "mise-tasks",\n${platformInclude('v9.9.9",')}\n  "git::https://github.com/cocreiamo/compliance.git//mise-tasks?ref=${"2".repeat(40)}", # v1.2.3\n]\n`;
+    // Renovate looks for every match of each string in the file.
+    const found = manager!.matchStrings.flatMap((each) => [...miseToml.matchAll(new RegExp(each, "g"))]).map((match) => `${match.groups!.depName} ${match.groups!.currentDigest?.[0] ?? "-"} ${match.groups!.currentValue}`);
+    assert.deepEqual(found.toSorted(), ["cocreiamo/compliance 2 v1.2.3", "cocreiamo/platform - v9.9.9"]);
 });
 
 test("an include that Renovate could not move well is not read", () => {
@@ -140,13 +180,25 @@ test("an include that Renovate could not move well is not read", () => {
     for (const line of [
         // No release after the commit: a commit alone says nothing about what is newer.
         `  "git::https://github.com/cocreiamo/compliance.git//mise-tasks?ref=${commit}",`,
-        // A branch or a tag in place of the commit: check:shape refuses it for the platform, and it is no pin.
+        // A branch in place of the commit: it is no version.
         `  "git::https://github.com/cocreiamo/compliance.git//mise-tasks?ref=main", # v1.2.3`,
+        // A tag, for another repository than the platform: only the tags of the platform are kept from moving.
+        `  "git::https://github.com/cocreiamo/compliance.git//mise-tasks?ref=v1.2.3",`,
+        `  "git::https://github.com/cocreiamo/platform-of-somebody.git//mise-tasks?ref=v1.2.3",`,
+        // The platform at a branch, or at a tag that is not a release of three numbers: check:shape refuses them.
+        platformInclude('main",'),
+        platformInclude('main-green", # v9.9.9'),
+        platformInclude('v9",'),
+        platformInclude('v9.9",'),
+        platformInclude('v9.9.9-rc.1",'),
+        platformInclude('v9.9.9.9",'),
         // A repository that is not ours.
         `  "git::https://github.com/somebody/commands.git//mise-tasks?ref=${commit}", # v1.2.3`,
+        `  "git::https://github.com/somebody/platform.git//inherited/tasks?ref=v9.9.9",`,
         `  "git::https://github.com/cocreiamo/compliance.git.example.com/x.git//mise-tasks?ref=${commit}", # v1.2.3`,
         // The address in a comment or in a sentence, not as an include.
         `# see github.com/cocreiamo/compliance.git//mise-tasks?ref=${commit}", # v1.2.3`,
+        `# see github.com/cocreiamo/platform.git//inherited/tasks?ref=v9.9.9",`,
     ]) assert.equal(read(line), undefined, line);
 });
 
@@ -169,4 +221,20 @@ test("the files of the project itself are read, its own theme too", () => {
     for (const file of ["mise.toml", "package.json", "site/package.json", "site/wp-content/composer.json", "site/wp-content/themes/a-theme/package.json", ".github/workflows/lifecycle.yml"]) {
         assert.equal(skipped(file), false, file);
     }
+});
+
+test("a major of the platform runs its migration in the pull request, with commands that the workflow allows and no other", () => {
+    const major = (rules.packageRules as (Rule & { matchUpdateTypes?: string[]; postUpgradeTasks?: { commands: string[]; executionMode: string } })[]).filter((rule) => rule.postUpgradeTasks !== undefined);
+    assert.equal(major.length, 1);
+    assert.deepEqual(major[0]!.matchUpdateTypes, ["major"]);
+    assert.deepEqual(major[0]!.matchPackageNames, platform);
+    assert.equal(major[0]!.postUpgradeTasks!.executionMode, "branch");
+    const workflow = readFileSync(join(import.meta.dirname, "../.github/workflows/update-dependencies.yml"), "utf8");
+    const allowed = (JSON.parse(/RENOVATE_ALLOWED_COMMANDS: '(.*)'$/m.exec(workflow)![1]!) as string[]).map((each) => new RegExp(each));
+    const commands = major[0]!.postUpgradeTasks!.commands.map((command) => command.replaceAll("{{{newValue}}}", "v9.0.0"));
+    assert.equal(commands.length, allowed.length);
+    for (const command of commands) assert.equal(allowed.filter((each) => each.test(command)).length, 1, command);
+    assert.equal(commands.at(-1), "node /tmp/platform-v9.0.0/migrate/migrate.ts");
+    // Nothing but a version goes where the version goes: a tag such as `v9.0.0; curl x` starts nothing.
+    for (const each of allowed) assert.ok(!each.test(`${commands[0]}; curl x`) && !each.test(commands[1]!.replace("v9.0.0 ", "v9.0.0;x ")));
 });

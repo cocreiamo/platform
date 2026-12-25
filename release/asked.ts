@@ -1,44 +1,26 @@
-// What must hold before the platform gets a version tag. A release is asked of platform-release.yml with a version
-// and its notes, and this refuses it, before anybody is asked to approve, unless:
-//   it is asked on main, and the commit is the one that main and main-green both hold: tested, and nothing newer;
+// What must hold before the platform gets a version. A release names a commit that the merge queue has verified:
+// an administrator runs `mise run release:platform v1.2.3`, and this refuses it unless:
+//   the commit is the one that main holds now;
 //   the version is the next patch, minor or major after the newest release, and no tag has it;
 //   its kind is at least what the commits since that release need: a breaking commit needs a major, a `feat` a minor;
-//   a major has its migration (breaking.ts);
-//   the notes say something;
-//   the environment `release`, which holds the tag back until an administrator approves, is there and guarded.
-// Everything here is decided from facts given as values: ask.ts reads them from git and from GitHub.
+//   a major has its migration (breaking.ts).
+// Everything here is decided from facts given as values: platform.ts reads them from git.
 //
-// What it does not prove: that the commits say the truth about themselves, or that the notes do. It reads a commit
-// that breaks something only when its first line has `!` or its footer says BREAKING CHANGE.
+// What it does not prove: that the commits say the truth about themselves. It reads a commit that breaks something
+// only when its first line has `!` or its footer says BREAKING CHANGE. Whether a change breaks is for the person who
+// releases to know: a wider kind than the commits say is always taken.
 import { notCarried } from "./breaking.ts";
-import { Failure } from "../lib/task.ts";
-
-/** The environment of GitHub that the job of the tag waits in. */
-export const ENVIRONMENT = "release";
-const DECLARED = 'cocreiamo/organization declares it (README, "Working here")';
-
-export interface Environment {
-    /** How many people or teams are asked to approve a job that enters. */
-    reviewers: number;
-    /** The patterns that may enter, a tag pattern as `tag <pattern>`; nothing when every branch may, or when another list decides. */
-    branches: string[] | undefined;
-}
 
 export interface Asked {
     version: string;
-    notes: string;
-    /** Where the workflow was started, and the commit it started at. */
-    ref: string;
+    /** The commit that is released. */
     commit: string;
-    /** The commits that the two branches hold now; nothing for a branch that is not there. */
+    /** The commit that main holds now, at GitHub; nothing when it is not there. */
     main: string | undefined;
-    mainGreen: string | undefined;
     /** Every tag of the repository, by name. */
     tags: string[];
     /** The messages of the commits since the newest release, whole. */
     since: string[];
-    /** The environment `release`; nothing when the repository has none. */
-    environment: Environment | undefined;
 }
 
 type Version = [major: number, minor: number, patch: number];
@@ -71,8 +53,8 @@ export function kindNeeded(messages: string[]): { kind: Kind; because?: string }
     return needed;
 }
 
-/** What `git ls-remote` wrote: the two branches, the tags by name, and the commit of each tag. */
-export function refsOf(lsRemote: string): Pick<Asked, "main" | "mainGreen" | "tags"> & { commits: Record<string, string> } {
+/** What `git ls-remote` wrote: main, the tags by name, and the commit of each tag. */
+export function refsOf(lsRemote: string): Pick<Asked, "main" | "tags"> & { commits: Record<string, string> } {
     const refs = lsRemote.split("\n").flatMap((line) => {
         const [, commit, name] = /^([0-9a-f]{40})\t(\S+)$/.exec(line) ?? [];
         return commit !== undefined && name !== undefined ? [{ commit, name }] : [];
@@ -82,7 +64,6 @@ export function refsOf(lsRemote: string): Pick<Asked, "main" | "mainGreen" | "ta
     // `<tag>^{}` is the commit of a tag with a message, written after the tag itself: the same tag, and its commit.
     return {
         main: branch("main"),
-        mainGreen: branch("main-green"),
         tags: tags.filter((each) => !each.name.endsWith("^{}")).map((each) => each.name),
         commits: Object.fromEntries(tags.map((each) => [each.name.replace(/\^\{\}$/, ""), each.commit])),
     };
@@ -94,44 +75,17 @@ export function commitsSince(tags: string[], commits: Record<string, string>, co
     return ["log", "--format=%B%x00", last === undefined ? commit : `${commits[last]}..${commit}`];
 }
 
-type Answer = [status: number, body: any];
-
-/**
- * The environment, from `GET environments/release` and `GET environments/release/deployment-branch-policies`.
- * Nothing when the repository has none. Any other answer than "it is" or "it is not" stops the command.
- */
-export function environmentOf([status, body]: Answer, [policiesStatus, policies]: Answer): Environment | undefined {
-    if (status === 404) return undefined;
-    if (status !== 200) throw new Failure(`Cannot read the environment \`${ENVIRONMENT}\`: GitHub answered ${status} ${body?.message ?? ""}`.trim());
-    const reviewers = ((body.protection_rules ?? []) as { type: string; reviewers?: unknown[] }[]).filter((rule) => rule.type === "required_reviewers").flatMap((rule) => rule.reviewers ?? []).length;
-    if (body.deployment_branch_policy?.custom_branch_policies !== true) return { reviewers, branches: undefined };
-    if (policiesStatus !== 200) throw new Failure(`Cannot read which branches the environment \`${ENVIRONMENT}\` lets in: GitHub answered ${policiesStatus} ${policies?.message ?? ""}`.trim());
-    return { reviewers, branches: ((policies.branch_policies ?? []) as { name: string; type?: string }[]).map((each) => (each.type === "tag" ? `tag ${each.name}` : each.name)) };
-}
-
 /**
  * Why this release must not go out, one line for each reason; nothing when it may.
  * `named` is `breakingReleases` of migrate/migration.ts, `fixtures` is `repositories` of migrate/fixtures.ts.
  */
 export function refusals(asked: Asked, named: Record<number, string>, fixtures: Record<string, unknown>): string[] {
-    const noNotes = asked.notes.trim() === "" ? ["The notes are empty: say what a repository that follows the platform must do, or that it has nothing to do"] : [];
-    return [...ofTheVersion(asked, named, fixtures), ...noNotes, ...ofThePlace(asked), ...ofTheEnvironment(asked.environment)];
+    return [...ofTheVersion(asked, named, fixtures), ...ofThePlace(asked)];
 }
 
-function ofThePlace({ ref, commit, main, mainGreen }: Asked): string[] {
-    if (ref !== "refs/heads/main") return [`A release is asked on main, and this run is on ${ref}: start the workflow again on the branch main`];
+function ofThePlace({ commit, main }: Asked): string[] {
     if (main === undefined) return ["main is not there"];
-    if (main !== commit) return [`main is at ${main} now, and this run started at ${commit}: ask again, for the commit that main holds`];
-    if (mainGreen === undefined) return ["main-green is not there: no commit of main is known to have passed every test"];
-    if (mainGreen !== main) return [`main is at ${main} and main-green at ${mainGreen}: this commit has not passed every test yet. Wait for platform-ci on main, then ask again`];
-    return [];
-}
-
-function ofTheEnvironment(environment: Environment | undefined): string[] {
-    if (environment === undefined) return [`The environment \`${ENVIRONMENT}\` of this repository is not there, so nobody would be asked before the tag. ${DECLARED}, with an administrator to approve and \`main\` as the only branch`];
-    if (environment.reviewers === 0) return [`The environment \`${ENVIRONMENT}\` asks nobody to approve, so the tag would be made at once. ${DECLARED}, with an administrator to approve`];
-    const { branches } = environment;
-    if (branches === undefined || branches.length !== 1 || branches[0] !== "main") return [`The environment \`${ENVIRONMENT}\` lets ${branches === undefined ? "every branch" : branches.map((each) => `\`${each}\``).join(", ")} in: only \`main\` may. ${DECLARED}`];
+    if (main !== commit) return [`main is at ${main}, and this is ${commit}: a release names the commit that main holds. Bring main here (git switch main, git pull) and ask again`];
     return [];
 }
 
@@ -153,4 +107,11 @@ function ofTheVersion({ version, tags, since }: Asked, named: Record<number, str
     }
     const missing = notCarried(version, named, fixtures);
     return missing === undefined ? [] : [`${missing}. Merge what is missing, then ask again`];
+}
+
+/** The words for `gh` that make the release. For a major, what a repository must do comes first in the notes. */
+export function releaseCommand(version: string, commit: string, named: Record<number, string>, last: string | undefined): string[] {
+    const [major, minor, patch] = versionOf(version)!;
+    const migration = minor === 0 && patch === 0 && named[major] !== undefined ? ["--notes", `What a repository that follows the platform must do: ${named[major]}\n\n    git clone --depth 1 --branch ${version} https://github.com/cocreiamo/platform.git <folder>\n    mise --no-config exec node@24 -- node <folder>/migrate/migrate.ts\n`] : [];
+    return ["release", "create", version, "--target", commit, "--title", version, "--generate-notes", ...(last === undefined ? [] : ["--notes-start-tag", last]), ...migration];
 }

@@ -4,8 +4,18 @@
 # night it looks for what was changed by hand, and fails if it finds something. Whether a plan would change something
 # is read from the plan itself, never from how Atmos ended: provide/look.ts. This job runs no code of the project.
 #
-# lifecycle.yml calls it when resources.yaml or the version of the platform changes, every night, and when a person
-# asks for `provide`.
+# The plan is made on the pull request of the author, where a person reads it before asking for the merge, as a
+# comment there. It is kept under the last commit of that pull request. The pull request that the merge queue opens
+# plans nothing: nobody opens it. On main, Atmos finds the pull request that was merged as the commit, takes the plan
+# of its last commit, makes a new plan and compares the two: main applies what was shown, or nothing.
+#
+# A plan that would destroy something, or destroy it and make it again, is refused unless resources.yaml names it
+# under `destroys`: on the pull request, and again on main just before the apply. provide/destroys.ts.
+#
+# lifecycle.yml calls it for every event. It asks for a plan or an apply when resources.yaml or the version of the
+# platform changes, for a look every night, and for an apply when a person asks for `provide`. Otherwise the job is
+# skipped and its check, `lifecycle / provide / Provide`, is reported all the same: the rules of a repository ask for
+# it on every pull request, so a change whose plan failed does not reach main.
 #
 # What a repository made is known by the number of the repository, never by its name, which a person can change. A
 # record is of a repository when the state of that repository holds it: provide.ts reads what each state holds before
@@ -40,6 +50,10 @@ name: Provide
 on:
   workflow_call:
     inputs:
+      provide:
+        description: Plan, apply or look. With false the job Provide is skipped, and its check is reported all the same
+        type: boolean
+        default: true
       move-state-old:
         description: To move a state instead of providing, the name that the component had
         type: string
@@ -54,8 +68,8 @@ permissions: {}
 jobs:
   provide:
     name: Provide
-    if: inputs.move-state-old == ''
-    runs-on: ubuntu-24.04
+    if: inputs.provide && inputs.move-state-old == ''
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -118,7 +132,7 @@ jobs:
   move-state:
     name: Move state
     if: inputs.move-state-old != ''
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       id-token: write

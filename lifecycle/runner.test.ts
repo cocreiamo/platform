@@ -1,5 +1,6 @@
-// Where a job runs. A job of a private repository runs on the runner of its organization, when the organization has
-// one and the job holds nothing that the code of a project may not hold. Every other job runs on a runner of GitHub.
+// Where a job runs. Every job of a private repository runs on the runner of its organization, when the organization
+// has one: the jobs that hold a credential too. An organization pays GitHub for no minute of a private repository.
+// A job of a public repository runs on a runner of GitHub, as before.
 //
 // The one line is THE_LINE below. `runs-on` cannot call a function, and a job cannot take it from the job before:
 // Verify must need no other job (reported-checks.test.ts), and verify.yml, release.yml and publish-status.yml are
@@ -10,18 +11,22 @@
 // label of its runner. A public repository gets a runner of GitHub whatever the variable says. An organization that
 // never set the variable gets a runner of GitHub too: an empty variable is false.
 //
-// Which side a job is on is read from the job, with the words of credentials.test.ts: no list of jobs is kept here.
-// The runner of an organization is a machine that the organization keeps itself. It is trusted as much as the code
-// of a project: it gets the build cache, which that code may hold already, and no other credential.
+// One kind of job does not take the line: a job that a private repository never starts, because its `if:` refuses
+// one (Scorecard, CodeQL). No list of jobs is kept here: the kind is read from the job.
+//
+// What gets wider. The runner of an organization is a machine that the organization keeps itself, and it is now given
+// what a job is given: the keys of a hosting, the credentials of the brokers, a token that writes. Whoever controls
+// that machine controls those jobs. README.md, "Where a job runs", says it to whoever turns the runner on.
 //
 // What it does not prove: that a job really runs there. No test here starts a job. runner-canary.yml does, in a
 // private repository. It does not prove what the brokers answer to a job on that runner either: its identity says
-// `runner_environment: self-hosted`, and the rules of the brokers are not in this repository.
+// `runner_environment: self-hosted`, and the rules of the brokers are not in this repository. A broker that asks
+// for `github-hosted` refuses every such job until its rule accepts the other value for a private repository.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { brokerSteps, CACHE_SCOPE, jobs, mentionsStored, readsIdentity, type Job, type Step } from "./workflow-jobs.ts";
+import { held, jobs } from "./workflow-jobs.ts";
 
 const root = join(import.meta.dirname, "..");
 
@@ -33,26 +38,15 @@ const OF_GITHUB = "ubuntu-24.04";
 const THE_LINE = `\${{ github.event.repository.private && vars.${VARIABLE} || '${OF_GITHUB}' }}`;
 
 /**
- * Why the job must stay on a runner of GitHub, in words; nothing when it holds at most the build cache. The identity
- * of a job counts only by what asks with it: the step of cache/action.yml asks for the cache of the repository alone.
+ * Whether a private repository never starts the job: its `if:` asks, before anything else or together with everything
+ * else, that the repository is not private. An `||` could let a private repository in, so it is not read as a refusal.
  */
-function mustStayAtGitHub(job: Job, steps: Step[]): string[] {
-    const asked = steps.flatMap(brokerSteps);
-    const more = asked.map((step) => String(step.with?.scopes ?? step.with?.identity ?? "")).filter((scope) => !CACHE_SCOPE.test(scope));
-    const writes = Object.entries(job.permissions ?? {}).filter(([permission, access]) => access === "write" && permission !== "id-token").map(([permission]) => `${permission}: write`);
-    const identity = job.permissions?.["id-token"] === "write";
-    return [
-        ...writes.map((permission) => `the token of the job has \`${permission}\``),
-        ...more.map((scope) => `it asks a broker for \`${scope}\``),
-        ...(mentionsStored(job) ? ["it reads a stored secret or the token of the job"] : []),
-        ...(steps.some(readsIdentity) ? ["a step asks GitHub for the identity token itself"] : []),
-        ...(identity && asked.length === 0 ? ["it has an identity (`id-token: write`) that no step of the build cache uses"] : []),
-    ];
+function refusesPrivate(condition: string | undefined): boolean {
+    const text = (condition ?? "").replace(/^\$\{\{|\}\}$/g, "");
+    return !text.includes("||") && text.split("&&").some((part) => part.trim() === "!github.event.repository.private");
 }
 
-const all = jobs().map((each) => ({ ...each, stays: mustStayAtGitHub(each.job, each.steps) }));
-const moved = all.filter(({ stays }) => stays.length === 0);
-const kept = all.filter(({ stays }) => stays.length > 0);
+const all = jobs().map((each) => ({ ...each, publicAlone: refusesPrivate(each.job.if) }));
 
 test("the line gives the runner of the organization to a private repository alone, and a runner of GitHub when no variable names one", () => {
     assert.equal(THE_LINE, "${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}");
@@ -60,21 +54,35 @@ test("the line gives the runner of the organization to a private repository alon
     assert.match(THE_LINE, /^\$\{\{ github\.event\.repository\.private && vars\.\w+ \|\| '[\w.-]+' \}\}$/);
 });
 
-test("both sides have jobs, and the ones we know are on their side: reading nothing would pass every test below", () => {
-    const names = (of: typeof all) => of.map(({ where }) => where);
-    for (const known of ["lifecycle.yml, job read", "verify.yml, job verify", "publish-status.yml, job build"]) assert.ok(names(moved).includes(`.github/workflows/${known}`), `${known} holds at most the build cache`);
-    for (const known of ["provide.yml, job provide", "publish.yml, job site", "publish.yml, job wordpress-theme", "back-up.yml, job back-up", "release.yml, job release", "tell-claims.yml, job claims", "scorecard.yml, job analysis"]) assert.ok(names(kept).includes(`.github/workflows/${known}`), `${known} holds more than the build cache`);
+test("a job is of public repositories alone only when its `if:` cannot let a private one in", () => {
+    assert.equal(refusesPrivate("${{ !github.event.repository.private && github.ref_name == github.event.repository.default_branch }}"), true);
+    assert.equal(refusesPrivate("${{ github.event_name == 'pull_request' && !github.event.repository.private }}"), true);
+    assert.equal(refusesPrivate("!github.event.repository.private"), true);
+    assert.equal(refusesPrivate(undefined), false);
+    assert.equal(refusesPrivate("${{ github.event.repository.private }}"), false);
+    assert.equal(refusesPrivate("${{ !github.event.repository.private || inputs.all }}"), false);
+    assert.equal(refusesPrivate("${{ !github.event.repository.private && a || b }}"), false);
 });
 
-for (const { where, job, stays } of all) {
-    if (stays.length > 0) {
-        test(`${where} stays on a runner of GitHub: ${stays.join("; ")}`, () => {
-            assert.equal(job["runs-on"], OF_GITHUB, `${where}: \`runs-on\` is ${JSON.stringify(job["runs-on"])}. The job holds more than the build cache (${stays.join("; ")}), and the runner of an organization gets no such job. Write \`runs-on: ${OF_GITHUB}\``);
+test("the jobs we know are read as what they are: reading nothing would pass every test below", () => {
+    const names = (of: typeof all) => of.map(({ where }) => where);
+    const everywhere = all.filter(({ publicAlone }) => !publicAlone);
+    for (const known of ["lifecycle.yml, job read", "verify.yml, job verify", "provide.yml, job provide", "publish.yml, job site", "publish.yml, job wordpress-theme", "back-up.yml, job back-up", "restore.yml, job restore", "release.yml, job release"]) assert.ok(names(everywhere).includes(`.github/workflows/${known}`), `${known} runs in a private repository too`);
+    for (const known of ["scorecard.yml, job analysis", "verify.yml, job codeql"]) assert.ok(names(all.filter(({ publicAlone }) => publicAlone)).includes(`.github/workflows/${known}`), `${known} never runs in a private repository`);
+    // The jobs that hold a credential are among them: the rule below is not only for the jobs that hold nothing.
+    assert.ok(everywhere.filter(({ job, steps }) => held(job, steps).length > 0).length >= 10);
+});
+
+for (const { where, job, steps, publicAlone } of all) {
+    if (publicAlone) {
+        test(`${where} never runs in a private repository, and may name a runner of GitHub`, () => {
+            assert.ok(job["runs-on"] === OF_GITHUB || job["runs-on"] === THE_LINE, `${where}: \`runs-on\` is ${JSON.stringify(job["runs-on"])}. Write \`runs-on: ${OF_GITHUB}\``);
         });
         continue;
     }
-    test(`${where} holds at most the build cache, and takes the line: the runner of the organization in a private repository`, () => {
-        assert.equal(job["runs-on"], THE_LINE, `${where}: \`runs-on\` is ${JSON.stringify(job["runs-on"])}. The job holds at most the build cache, so in a private repository it runs on the runner of the organization. Write \`runs-on: ${THE_LINE}\``);
+    const holds = held(job, steps);
+    test(`${where} takes the line: in a private repository it runs on the runner of the organization${holds.length > 0 ? `, with what it holds (${holds.join("; ")})` : ""}`, () => {
+        assert.equal(job["runs-on"], THE_LINE, `${where}: \`runs-on\` is ${JSON.stringify(job["runs-on"])}. Every job that a private repository can start runs on the runner of its organization, so that no minute of GitHub is paid for. Write \`runs-on: ${THE_LINE}\`. A job for public repositories alone says so in its \`if:\`, with \`!github.event.repository.private\``);
         // The machine of a job there has no Docker.
         assert.equal(job.container, undefined, `${where}: \`container:\` needs Docker, which the runner of an organization does not have. Bring the program as a tool of mise.toml`);
         assert.equal(job.services, undefined, `${where}: \`services:\` needs Docker, which the runner of an organization does not have. Start the service in a step`);
@@ -84,4 +92,10 @@ for (const { where, job, stays } of all) {
 
 test("the two places that tell an organization how to turn it on name the variable that the line reads", () => {
     for (const file of ["README.md", "runner-node/README.md"]) assert.ok(readFileSync(join(root, file), "utf8").includes(`\`${VARIABLE}\``), `${file} does not name ${VARIABLE}`);
+});
+
+test("the README says what the runner of an organization is given, under the words that a reader looks for", () => {
+    const readme = readFileSync(join(root, "README.md"), "utf8");
+    assert.match(readme, /^### What gets wider$/m);
+    assert.match(readme, /runner_environment: self-hosted/);
 });
