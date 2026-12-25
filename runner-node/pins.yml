@@ -44,7 +44,7 @@ runner_node_image_base_serial: "20261213"
 runner_node_image_base_sha256: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
 
 # Docker Engine in the image of a job, from the packages that Docker publishes for Ubuntu 24.04: docker-ce and
-# docker-ce-cli of one version, and the containerd.io that they run on.
+# docker-ce-cli of one version, the containerd.io that they run on, and the plugin that builds an image.
 # The checksums: the field SHA256 of each package in
 # https://download.docker.com/linux/ubuntu/dists/noble/stable/binary-amd64/Packages, which Docker signs.
 # renovate: datasource=deb depName=docker-ce registryUrl=https://download.docker.com/linux/ubuntu?suite=noble&components=stable&binaryArch=amd64
@@ -55,6 +55,11 @@ runner_node_docker_cli_sha256: 343ce3454629bf143d9a5f7adf0ada035e0cedfd77fd27c84
 # renovate: datasource=deb depName=containerd.io registryUrl=https://download.docker.com/linux/ubuntu?suite=noble&components=stable&binaryArch=amd64
 runner_node_containerd_version: "2.4.3-1~ubuntu.24.04~noble"
 runner_node_containerd_sha256: ae3acbe649ceb2bb957d4267a6bc685e40f601370d7aff06d82af340b57ab044
+
+# The plugin that `docker build` needs to build with BuildKit: without it a job cannot build an image with `--load`.
+# renovate: datasource=deb depName=docker-buildx-plugin registryUrl=https://download.docker.com/linux/ubuntu?suite=noble&components=stable&binaryArch=amd64
+runner_node_buildx_version: "0.39.1-1~ubuntu.24.04~noble"
+runner_node_buildx_sha256: a9ecd4ab59dbd52f395d07712a840bc7d145c5f8bec4880d5531e0443aeceba5
 
 # The image that the acceptance tests pull inside a job VM, as a job pulls the image of its `container:`. Public, on
 # ghcr.io, small, with the C library that the Node of the runner agent needs. The node itself never downloads it.

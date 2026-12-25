@@ -71,7 +71,7 @@ const inside = `
     # The cloud image of Ubuntu brings snapd, which nothing here uses: out, to keep the image small.
     apt-get purge --yes --quiet snapd
 
-    # Docker Engine, from the three pinned packages. What they need beside themselves comes from Ubuntu.
+    # Docker Engine, from the four pinned packages. What they need beside themselves comes from Ubuntu.
     apt-get install --yes --quiet --no-install-recommends /tmp/docker/*.deb
     install -D --mode 0644 /tmp/docker/hosts.toml "/etc/docker/certs.d/$MIRRORED/hosts.toml"
 
