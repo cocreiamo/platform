@@ -1,7 +1,7 @@
 // Builds the status page and its checker from the copy of UptimeFlare in upstream/, with our uptime.config.ts in the
 // place of theirs and the sites that the file SITES lists. Their code is never changed: the build works on a copy,
 // outside this repository, so that their tools see a project of its own.
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { required } from "../../lib/inputs.ts";
@@ -9,6 +9,11 @@ import { run } from "../../lib/run.ts";
 import { Failure, task } from "../../lib/task.ts";
 import { BUILT, ENTRY, INSTALLED, UPSTREAM } from "./built.ts";
 import { sitesOf } from "./sites.ts";
+
+/** Fails when a step left no file, or an empty one, where the Worker starts from: the failure names the step. */
+function written(folder: string, file: string, step: string): void {
+    if (!statSync(join(folder, file), { throwIfNoEntry: false })?.size) throw new Failure(`The build wrote no ${file}: \`${step}\` ended well and left none`);
+}
 
 await task(() => {
     const { SITES } = required(["SITES"]);
@@ -24,11 +29,22 @@ await task(() => {
     // What their lock files name, and nothing newer. No package runs a program of its own while it is installed.
     for (const folder of INSTALLED) run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: join(copy, folder), env });
     run("npx", ["--no-install", "next-on-pages"], { cwd: copy, env });
-    rmSync(BUILT, { recursive: true, force: true });
-    run("npx", ["--no-install", "wrangler", "deploy", "--dry-run", "--outdir", resolve(BUILT, "checker")], { cwd: worker, env });
-    cpSync(join(copy, ".vercel/output/static"), join(BUILT, "page"), { recursive: true });
-    rmSync(copy, { recursive: true });
-    for (const file of Object.values(ENTRY)) if (!statSync(join(BUILT, file), { throwIfNoEntry: false })?.size) throw new Failure(`The build wrote no ${file}`);
+    // Written in a folder of this run alone, beside BUILT and so on the same disk, and given its name only when it is
+    // whole: a second run in the same clone cannot remove what this one is writing, and nobody reads a half of it.
+    const fresh = mkdtempSync(`${BUILT}-`);
+    try {
+        run("npx", ["--no-install", "wrangler", "deploy", "--dry-run", "--outdir", resolve(fresh, "checker")], { cwd: worker, env });
+        written(fresh, ENTRY.checker, "wrangler deploy --dry-run");
+        cpSync(join(copy, ".vercel/output/static"), join(fresh, "page"), { recursive: true });
+        written(fresh, ENTRY.page, "next-on-pages");
+        // A folder of mkdtemp is for its owner alone: this one is read as any built folder is.
+        chmodSync(fresh, 0o755);
+        rmSync(BUILT, { recursive: true, force: true });
+        renameSync(fresh, BUILT);
+    } finally {
+        rmSync(fresh, { recursive: true, force: true });
+        rmSync(copy, { recursive: true, force: true });
+    }
     // A number only: which sites they are does not belong in a log.
     console.log(`The page and its checker are in ${BUILT}, for ${sites.length} ${sites.length === 1 ? "site" : "sites"}`);
 });

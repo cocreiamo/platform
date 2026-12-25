@@ -80,6 +80,11 @@
       "description": "Lighthouse CI, a tool of the platform, which measure-pages runs: 0.16 and later need a chromium-bidi published without proof of origin, which mise refuses to install or lock",
       "matchPackageNames": ["@lhci/cli"],
       "allowedVersions": "<0.16.0"
+    },
+    {
+      "description": "The scorecard.yml of a repository is the one of the platform, to the letter (check:shape refuses any other), so an update of what it names can never pass there. It is updated in the platform, whose renovate.json turns its updates on again, and a repository takes it from there",
+      "matchFileNames": [".github/workflows/scorecard.yml"],
+      "enabled": false
     }
   ],
   "postUpdateOptions": [
