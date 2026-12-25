@@ -34,16 +34,23 @@ runner_node_project: jobs
 runner_node_profile: job
 runner_node_image: job
 
-# The image of a job: the base and the runner agent that pins.yml names, and these packages, the newest that Ubuntu
-# has on the day of the build. Built on the node at the apply, and again every week for the packages.
+# The one more port of the node that a job reaches: the cache of the images of ghcr.io.
+runner_node_mirror_port: 5000
+# The most that the cache may hold. It lives in the storage of the jobs, not on the root filesystem.
+runner_node_mirror_quota_gib: 20
+# The cache deletes what it fetched this long ago, and fetches it again when a job asks.
+runner_node_mirror_keep_hours: 168
+
+# The image of a job: the base, the runner agent and Docker Engine that pins.yml names, and what the agent itself
+# needs to start, the newest that Ubuntu has on the day of the build. Nothing for the jobs: a job chooses its own
+# environment, a container image that its workflow names.
 runner_node_image_packages:
-  - bash
   - ca-certificates
   - curl
-  - git
   - gzip
-  - python3
   - tar
+  # Until every job runs in a container: what a job of today calls on the machine itself.
+  - git
   - unzip
   - xz-utils
   - zstd

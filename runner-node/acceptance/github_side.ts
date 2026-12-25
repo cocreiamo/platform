@@ -6,14 +6,16 @@
 // node, as an organization is registered by hand: endpoint, credentials of a GitHub App, organization, scale set.
 // Then, twice: the fake assigns a job; GARM asks the provider for a VM; the VM appears; job_side.ts runs inside it;
 // the fake says the job is over; the VM and its disk disappear. The first VM leaves a marker that the second must
-// not find. A third VM runs beside the second, to prove that two jobs do not see each other.
+// not find. A third VM runs beside the second, to prove that two jobs do not see each other. Each of the two pulls a
+// container image of ghcr.io; the log and the files of the cache of the node then prove that the second got every
+// layer from the node.
 //
 // At the end it takes away everything it registered. It needs no GitHub and touches none.
 //
 // What it does not prove is written at the top of github_fake.ts: the runner agent in the VM never gets a job.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -34,6 +36,10 @@ const GROUP = "private-repositories";
 const PROJECT = D.project as string;
 // The Node that the image of a job already holds: the one of the runner agent. job_side.ts says more.
 const NODE_OF_THE_JOB = "/home/runner/actions-runner/externals/node24/bin/node";
+// The image that the tests pull inside a job VM, as a job pulls the image of its container: pins.yml.
+const REPOSITORY = "astral-sh/uv";
+const IMAGE = `ghcr.io/${REPOSITORY}:${D.test_image_tag}@${D.test_image_digest}`;
+const STORE = "/var/lib/runner-node/mirror";
 
 type Done = { code: number; stdout: string; stderr: string };
 
@@ -78,6 +84,8 @@ describe("from a job to no VM", () => {
     let fake: GitHubFake;
     let folder: string;
     const requests = new Map<string, number>();
+    // What the proof about the cache of images needs from the test before it.
+    const pulls: { address: string; from: number }[] = [];
 
     async function unregister(): Promise<void> {
         for (const scaleSet of (await garm(["scaleset", "list"], false)) ?? []) {
@@ -135,9 +143,19 @@ describe("from a job to no VM", () => {
     async function runJobSide(name: string, ...words: string[]): Promise<void> {
         for (const file of ["job_side.ts", "nested_guest.py"]) await run("incus", ["file", "push", "--project", PROJECT, join(import.meta.dirname, file), `${name}/tmp/${file}`, "--mode", "0644"]);
         const done = await run("incus", ["exec", "--project", PROJECT, name, "--", "sudo", "--login", "--user", "runner", "env", "NO_COLOR=1", NODE_OF_THE_JOB, "/tmp/job_side.ts",
-            "--vcpus", String(D.vm_vcpus), "--memory-mib", String(D.vm_memory_mib), "--garm-port", String(D.garm_port), "--agent-version", D.agent_version, ...words], false);
+            "--vcpus", String(D.vm_vcpus), "--memory-mib", String(D.vm_memory_mib), "--garm-port", String(D.garm_port), "--mirror-port", String(D.mirror_port), "--image", IMAGE,
+            "--agent-version", D.agent_version, "--docker-version", D.docker_version, ...words], false);
         console.log(`\n--- job side, in ${name} ---\n${done.stderr}${done.stdout}`);
         assert.equal(done.code, 0, `the tests of the job side failed in ${name}`);
+    }
+
+    function addressOf(name: string): Promise<string> {
+        return wait(`${name} has an address`, async () => {
+            const vm = (await vms()).find((each) => each.name === name);
+            // The address on the bridge of the node. Docker inside the VM has a bridge of its own, which is not it.
+            const interfaces = Object.entries((vm?.state?.network ?? {}) as Record<string, { addresses: { family: string; scope: string; address: string }[] }>).filter(([device]) => device !== "lo" && !device.startsWith("docker"));
+            return interfaces.flatMap(([, each]) => each.addresses).find((address) => address.family === "inet" && address.scope === "global")?.address;
+        }, 120);
     }
 
     async function finish(name: string): Promise<void> {
@@ -158,6 +176,7 @@ describe("from a job to no VM", () => {
 
         const first = await jobVm([]);
         assert.equal((await vms()).find((each) => each.name === first).type, "virtual-machine");
+        pulls.push({ address: await addressOf(first), from: Date.now() });
         await runJobSide(first, "--marker", "write", ...hosts);
         await finish(first);
         assert.deepEqual(await vms(), []);
@@ -165,16 +184,35 @@ describe("from a job to no VM", () => {
         const second = await jobVm([first]);
         assert.notEqual(second, first);
         const third = await jobVm([first, second]);
-        const addressOfThird = await wait(`${third} has an address`, async () => {
-            const vm = (await vms()).find((each) => each.name === third);
-            const interfaces = Object.entries((vm?.state?.network ?? {}) as Record<string, { addresses: { family: string; scope: string; address: string }[] }>).filter(([name]) => name !== "lo");
-            return interfaces.flatMap(([, each]) => each.addresses).find((address) => address.family === "inet" && address.scope === "global")?.address;
-        }, 120);
-        await runJobSide(second, "--marker", "absent", "--other-job", addressOfThird, ...hosts);
+        pulls.push({ address: await addressOf(second), from: Date.now() });
+        await runJobSide(second, "--marker", "absent", "--other-job", await addressOf(third), ...hosts);
         await finish(second);
         await finish(third);
         assert.deepEqual(await vms(), [], "a VM is left after the jobs");
         assert.deepEqual(await volumes(), [], "a disk is left after the jobs");
+    });
+
+    test("the second job got every layer of its image from the node", async () => {
+        // The proof is the log of the cache and its files. The cache answered both VMs for the same layers; each of
+        // those layers is a file of the cache, whole, that was written before the second VM asked. So the second VM
+        // was given the copy of the node. (That Docker asks the cache at all is not a setting we could only hope
+        // for: a VM that did not ask would leave no line here, and this test would fail.)
+        assert.equal(pulls.length, 2, "the test before did not run its two jobs");
+        const log = (await run("journalctl", ["--unit", "runner-node-mirror.service", "--output", "cat", "--no-pager", "--since", `@${Math.floor(pulls[0]!.from / 1000)}`])).stdout;
+        // What the cache answered to one VM: the layers it asked for, and of those the ones it was given whole (200).
+        // The first VM is not always given all: on a slow line Docker gives up on a large layer before the cache has
+        // it from the registry (seen on 2026-12-25, at 100 kB a second), and the cache keeps fetching it all the same.
+        const answered = (address: string, status: string): Map<string, number> => new Map([...log.matchAll(/^(\S+) - - \[[^\]]+\] "GET \/v2\/(\S+)\/blobs\/sha256:([0-9a-f]{64})\S* HTTP\/[\d.]+" (\d{3}) (\d+)/gm)]
+            .filter((line) => line[1] === address && line[2] === REPOSITORY && new RegExp(`^${status}$`).test(line[4]!)).map((line) => [line[3]!, Number(line[5])]));
+        const [first, second] = [answered(pulls[0]!.address, "\\d{3}"), answered(pulls[1]!.address, "200")];
+        assert.ok(first.size >= 2, `the first job asked the cache for ${first.size} layers of ${IMAGE}: Docker in the VM did not ask the node\n${log.slice(-2000)}`);
+        assert.deepEqual([...second.keys()].sort(), [...first.keys()].sort(), "the cache did not give the second job every layer that the first asked it for");
+        for (const [digest, bytes] of second) {
+            const file = statSync(`${STORE}/docker/registry/v2/blobs/sha256/${digest.slice(0, 2)}/${digest}/data`);
+            assert.equal(file.size, bytes, `the layer ${digest} of the cache is not the size that the second job was given`);
+            assert.ok(file.mtimeMs < pulls[1]!.from, `the layer ${digest} was fetched again for the second job`);
+        }
+        console.log(`the cache of the node gave ${second.size} layers, ${[...second.values()].reduce((sum, each) => sum + each, 0)} bytes, to each of the two jobs; the second got files that the first had left there`);
     });
 
     test("GARM made no call outside the contract", () => {

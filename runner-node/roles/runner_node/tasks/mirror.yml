@@ -1,0 +1,121 @@
+# A new job VM holds no image, and would fetch the image of its job from the internet every time. The node keeps
+# what was fetched: the registry of the Distribution project as a pull-through cache, as its documentation
+# describes it (https://distribution.github.io/distribution/recipes/mirror/), for ghcr.io. One registry mirrors
+# one upstream, and the images of the jobs are public images of ghcr.io: so there is one, and Docker Hub has none.
+# It answers on the bridge of the jobs alone, and holds no credential: it gives a job only what anybody can fetch.
+#
+# Its files live in the storage of the jobs, with a quota, not on the root filesystem: the root filesystem keeps
+# only the small share that the storage left it.
+- name: Make the user of the cache of images
+  ansible.builtin.user:
+    name: runner-node-mirror
+    system: true
+    shell: /usr/bin/false
+    create_home: false
+
+- name: Look for the place of the cache in the storage of the jobs
+  ansible.builtin.command:
+    cmd: zfs get -Hp -o value quota {{ runner_node_pool }}/mirror
+  register: runner_node_mirror_dataset
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Make the place of the cache in the storage of the jobs
+  ansible.builtin.command:
+    cmd: >-
+      zfs create -o mountpoint=/var/lib/runner-node/mirror -o quota={{ runner_node_mirror_quota_gib }}G
+      {{ runner_node_pool }}/mirror
+  when: runner_node_mirror_dataset.rc != 0
+  changed_when: true
+
+- name: Give the cache the declared quota
+  ansible.builtin.command:
+    cmd: zfs set quota={{ runner_node_mirror_quota_gib }}G {{ runner_node_pool }}/mirror
+  when:
+    - runner_node_mirror_dataset.rc == 0
+    - runner_node_mirror_dataset.stdout | trim != (runner_node_mirror_quota_gib * 1024 * 1024 * 1024) | string
+  changed_when: true
+
+- name: Give the place of the cache to its user
+  ansible.builtin.file:
+    path: /var/lib/runner-node/mirror
+    state: directory
+    owner: runner-node-mirror
+    group: runner-node-mirror
+    mode: "0750"
+
+# Skipped in a dry run on a new machine, where the archive was not downloaded: tasks/node.yml.
+- name: Install the registry from its archive
+  ansible.builtin.unarchive:
+    src: /var/cache/runner-node/registry-{{ runner_node_registry_version }}.tar.gz
+    dest: /usr/local/bin
+    remote_src: true
+    include: [registry]
+    owner: root
+    group: root
+    mode: "0755"
+  when: not (ansible_check_mode and (runner_node_downloaded is changed or runner_node_downloaded is skipped))
+  notify: Restart the cache of images
+
+- name: Write the configuration of the cache of images
+  ansible.builtin.copy:
+    dest: /etc/runner-node/mirror.yml
+    content: |
+      # The cache of the images of ghcr.io, for the job VMs. Written by the role runner_node.
+      version: 0.1
+      log:
+        level: info
+      storage:
+        filesystem:
+          rootdirectory: /var/lib/runner-node/mirror
+        # Without this the registry could not delete what is old.
+        delete:
+          enabled: true
+      http:
+        # The address of the bridge of the jobs and no other.
+        addr: {{ runner_node_bridge_address }}:{{ runner_node_mirror_port }}
+      proxy:
+        remoteurl: https://ghcr.io
+        # The registry deletes each thing this long after it fetched it.
+        ttl: {{ runner_node_mirror_keep_hours }}h
+    mode: "0644"
+  notify: Restart the cache of images
+
+- name: Write the unit of the cache of images
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/runner-node-mirror.service
+    content: |
+      [Unit]
+      Description=The cache of the images of ghcr.io, for the job VMs
+      # After Incus: it listens on the bridge of the jobs, and its files are in the storage that Incus opens.
+      After=incus.service network-online.target
+      Wants=incus.service network-online.target
+
+      [Service]
+      Type=simple
+      # Never on the root filesystem: it waits until its place in the storage of the jobs is there.
+      ExecStartPre=/usr/bin/mountpoint --quiet /var/lib/runner-node/mirror
+      ExecStart=/usr/local/bin/registry serve /etc/runner-node/mirror.yml
+      Restart=always
+      RestartSec=5s
+      User=runner-node-mirror
+      # The registry sends traces to a collector on this machine unless it is told that there is none.
+      Environment=OTEL_TRACES_EXPORTER=none
+
+      [Install]
+      WantedBy=multi-user.target
+    mode: "0644"
+  register: runner_node_mirror_unit
+  notify: Restart the cache of images
+
+- name: Start the cache of images now and at every start
+  ansible.builtin.systemd_service:
+    name: runner-node-mirror.service
+    state: started
+    enabled: true
+    daemon_reload: true
+  when: not (ansible_check_mode and runner_node_mirror_unit is changed)
+
+- name: Restart the cache of images now if anything of it changed
+  ansible.builtin.meta: flush_handlers

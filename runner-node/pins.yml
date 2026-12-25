@@ -3,8 +3,8 @@
 # repository); the checksums beside it are then changed by a person, in the same pull request, from the place that
 # each comment names. README.md, "Upgrade".
 #
-# Not here, and why: Incus, QEMU and ZFS on the node, and the packages of the image, come from the archive of
-# Ubuntu, which signs them and gives no way to hold one version of each.
+# Not here, and why: Incus, QEMU and ZFS on the node, and the packages of Ubuntu in the image, come from the
+# archive of Ubuntu, which signs them and gives no way to hold one version of each.
 
 # The checksums: the `.sha256` file beside each archive of the release.
 # renovate: datasource=github-releases depName=cloudbase/garm
@@ -22,6 +22,13 @@ runner_node_provider_sha256: cffc18c62fe6a909703680671b8a92870c1ee67ee72a5054b9e
 runner_node_node_version: 24.24.0
 runner_node_node_sha256: e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 
+# The cache of the node for the images of ghcr.io: the registry of the Distribution project,
+# registry_<version>_linux_amd64.tar.gz.
+# The checksum: the `.sha256` file beside the archive of the release.
+# renovate: datasource=github-releases depName=distribution/distribution
+runner_node_registry_version: v3.1.5
+runner_node_registry_sha256: 7f3a513972b879e16d3dda6f95699b71504c953f27516894c76c025472c1808b
+
 # The runner agent of GitHub in the image of a job: actions-runner-linux-x64-<version>.tar.gz.
 # The checksum: the notes of the release, under "SHA-256 Checksums".
 # GitHub gives no job to an agent 63 days after a newer one: this pin must move. README.md, "The agent grows old".
@@ -35,3 +42,23 @@ runner_node_agent_sha256: 54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57f
 # renovate: datasource=custom.ubuntu-noble-cloud-image depName=com.ubuntu.cloud:server:24.04:amd64 versioning=loose
 runner_node_image_base_serial: "20261213"
 runner_node_image_base_sha256: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+
+# Docker Engine in the image of a job, from the packages that Docker publishes for Ubuntu 24.04: docker-ce and
+# docker-ce-cli of one version, and the containerd.io that they run on.
+# The checksums: the field SHA256 of each package in
+# https://download.docker.com/linux/ubuntu/dists/noble/stable/binary-amd64/Packages, which Docker signs.
+# renovate: datasource=deb depName=docker-ce registryUrl=https://download.docker.com/linux/ubuntu?suite=noble&components=stable&binaryArch=amd64
+runner_node_docker_version: "5:29.10.2-1~ubuntu.24.04~noble"
+runner_node_docker_sha256: bb6a19b365f9ee2dd41f1498ae097c89b81bbaab32c0823567b9bd4e7ea15ace
+runner_node_docker_cli_sha256: 343ce3454629bf143d9a5f7adf0ada035e0cedfd77fd27c84fa0365fcfac4ff8
+
+# renovate: datasource=deb depName=containerd.io registryUrl=https://download.docker.com/linux/ubuntu?suite=noble&components=stable&binaryArch=amd64
+runner_node_containerd_version: "2.4.3-1~ubuntu.24.04~noble"
+runner_node_containerd_sha256: ae3acbe649ceb2bb957d4267a6bc685e40f601370d7aff06d82af340b57ab044
+
+# The image that the acceptance tests pull inside a job VM, as a job pulls the image of its `container:`. Public, on
+# ghcr.io, small, with the C library that the Node of the runner agent needs. The node itself never downloads it.
+# The digest: `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<tag>`, the first line named Digest.
+# renovate: datasource=docker depName=ghcr.io/astral-sh/uv
+runner_node_test_image_tag: trixie-slim
+runner_node_test_image_digest: sha256:0b87012c8205662b20c0bd21ac93d06455e7b1d44a2c9a07ff41c02c397ce7c8

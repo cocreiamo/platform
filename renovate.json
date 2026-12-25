@@ -25,12 +25,13 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "What a runner node downloads: a comment names where the releases are, the line after it holds the version. The base of the image of a job is an Ubuntu 24.04 cloud image of one day: its comment also names how its days are compared, and the line after the day holds the checksum of the image, which the index of Canonical gives for each day",
+      "description": "What a runner node downloads: a comment names where the releases are, the line after it holds the version. A package of Docker is found in the repository that its comment names. The image that the tests pull has a tag and, on the line after it, the digest that the tag had. The base of the image of a job is an Ubuntu 24.04 cloud image of one day: its comment also names how its days are compared, and the line after the day holds the checksum of the image, which the index of Canonical gives for each day",
       "managerFilePatterns": [
         "/^runner-node/pins\\.yml$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n\\w+_version: (?<currentValue>\\S+)",
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?\\n\\w+_version: \"?(?<currentValue>[^\"\\s]+)\"?",
+        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\n\\w+_tag: (?<currentValue>\\S+)\\n\\w+_digest: (?<currentDigest>sha256:[0-9a-f]{64})",
         "# renovate: datasource=(?<datasource>custom\\.[a-z-]+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\n\\w+_serial: \"(?<currentValue>[^\"]+)\"\\n\\w+_sha256: (?<currentDigest>[0-9a-f]{64})"
       ]
     }

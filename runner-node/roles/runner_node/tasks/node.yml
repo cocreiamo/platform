@@ -18,10 +18,15 @@
     dest: /var/cache/runner-node/{{ item.name }}
     checksum: "sha256:{{ item.sha256 }}"
     mode: "0644"
+    # A slow line is no failure: the largest file is 800 MB. Seen on 2026-12-25, when a read timed out after 10 s.
+    timeout: 120
   loop: "{{ runner_node_downloads }}"
   loop_control:
     label: "{{ item.name }}"
   register: runner_node_downloaded
+  retries: 3
+  delay: 10
+  until: runner_node_downloaded is succeeded
   when: not (ansible_check_mode and runner_node_folders is changed)
 
 - name: Look for downloads that no pin names any more

@@ -1,7 +1,7 @@
 # What a job VM may reach. Written by the role runner_node: change the values in /etc/runner-node/overrides.yml.
 #
-# A job reaches the internet. It does not reach this node, but for the port of GARM and the name and address
-# service of its bridge. It does not reach private networks, the tailnet or link-local addresses. Nothing outside
+# A job reaches the internet. It does not reach this node, but for the port of GARM, the port of the cache of
+# images, and the name and address service of its bridge. It does not reach private networks, the tailnet or link-local addresses. Nothing outside
 # starts a connection to a job. Two jobs do not see each other: that is the port isolation of each VM, in Incus.
 #
 # A refusal is an answer, not silence: a job that tries fails at once, and the acceptance test can tell the rule
@@ -27,7 +27,8 @@ table inet runner_node {
         meta nfproto ipv6 drop
         udp dport 67 accept comment "DHCP of the bridge"
         ip daddr {{ runner_node_bridge_address }} meta l4proto { tcp, udp } th dport 53 accept comment "DNS of the bridge"
-        ip daddr {{ runner_node_bridge_address }} tcp dport {{ runner_node_garm_port }} accept comment "GARM: the one service of the node that a job reaches"
+        ip daddr {{ runner_node_bridge_address }} tcp dport {{ runner_node_garm_port }} accept comment "GARM, where the VM fetches the configuration of its runner"
+        ip daddr {{ runner_node_bridge_address }} tcp dport {{ runner_node_mirror_port }} accept comment "the cache of the images of ghcr.io"
         meta l4proto tcp reject with tcp reset
         reject with icmpx admin-prohibited
     }
