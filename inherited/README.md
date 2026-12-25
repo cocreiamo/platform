@@ -230,7 +230,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   to add an exception. Each update asks the merge queue for itself, with the comment `/trunk merge` on its pull
   request, as a person would: a repository needs no label and no setting for it. The queue verifies the update and
   merges it; one that fails there stays open for a person to read. The rules move the include of the commands of the platform, and its call, to the tag of a newer
-  release. The include of the commands of any other repository of ours is named by a commit, and moves to the commit of a newer release:
+  release. That update comes to a repository in its turn: one repository of each kind takes a release first, and the
+  others, five at a time, when it is green there (the README of the platform, "Working here", says how). The include of the commands of any other repository of ours is named by a commit, and moves to the commit of a newer release:
 
       "git::https://github.com/cocreiamo/<repository>.git//<folder>?ref=<commit>", # <version>
 

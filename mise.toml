@@ -187,6 +187,11 @@ run = "node job-image/prove.ts"
 description = "Open a pull request for each copy that Copybara keeps when it has a newer version"
 run = "node update/update-copies.ts"
 
+# update-dependencies.yml calls this one, before Renovate.
+[tasks."update:roll-out"]
+description = "Say which repositories take the newest release of the platform now: one of each kind, then five at a time"
+run = "node update/stage-roll-out.ts"
+
 # publish-vitals.yml calls this one. A person can too, signed in with `wrangler login`.
 [tasks."services:vitals:publish"]
 description = "Deploy the service that receives the speed and the errors of our sites and shows them behind Access"
