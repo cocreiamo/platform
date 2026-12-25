@@ -34,8 +34,8 @@ runner_node_project: jobs
 runner_node_profile: job
 runner_node_image: job
 
-# The image of a job: this base, these packages, and the runner agent of GitHub. Built on the node, every week.
-runner_node_image_base: images:ubuntu/24.04/cloud
+# The image of a job: the base and the runner agent that pins.yml names, and these packages, the newest that Ubuntu
+# has on the day of the build. Built on the node at the apply, and again every week for the packages.
 runner_node_image_packages:
   - bash
   - ca-certificates
@@ -49,6 +49,9 @@ runner_node_image_packages:
   - zstd
 # The acceptance test fails when the image is older than this: the weekly build has then failed twice.
 runner_node_image_max_age_days: 14
+# GitHub gives no job to a runner agent 63 days after a newer one came out. The apply and the acceptance test fail
+# when the pinned agent has had a newer one for more days than this: three weeks are left to apply a newer release.
+runner_node_agent_max_days_behind: 42
 
 # The secrets, which the admin writes on the node and git never sees: README.md, "The secrets".
 runner_node_secrets_dir: /etc/runner-node/secrets

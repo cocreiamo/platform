@@ -28,6 +28,11 @@ if ! command -v ansible-pull >/dev/null || ! command -v git >/dev/null; then
     apt-get install --yes --quiet --no-install-recommends ansible-core git
 fi
 
+# A checkout that was made at a release tag follows tags alone: a commit is fetched by its name first.
+if [[ "$version" =~ ^[0-9a-f]{40}$ ]] && [ -d "$checkout/.git" ]; then
+    git -C "$checkout" fetch --quiet --depth 1 "$repository" "$version"
+fi
+
 arguments=(--url "$repository" --checkout "$version" --directory "$checkout" --inventory "localhost," --limit localhost)
 [ "$mode" != "--check" ] || arguments+=(--check --diff)
 

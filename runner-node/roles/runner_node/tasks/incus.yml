@@ -1,0 +1,52 @@
+- name: Ask Incus what it can run
+  ansible.builtin.command:
+    cmd: incus query /1.0
+  register: runner_node_incus
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Not asked in a dry run on a new machine, where Incus is not installed and cannot answer.
+- name: Refuse to go on when Incus cannot run virtual machines
+  ansible.builtin.assert:
+    that: "'qemu' in (runner_node_incus.stdout | from_json).environment.driver"
+    fail_msg: >-
+      Incus on this machine cannot run virtual machines: its drivers are
+      "{{ (runner_node_incus.stdout | default('{}', true) | from_json).environment.driver | default('unknown') }}".
+      The reason is in /var/log/incus/incus.log. After correcting it: sudo systemctl restart incus
+    quiet: true
+  when: runner_node_incus.rc == 0
+
+# Incus is declared, in its own way: one file that says the storage, the bridge, the project and the size of a
+# job, and `incus admin init --preseed`, which makes what is missing and changes the settings that differ. It
+# deletes nothing, and leaves alone every setting that the file does not name. A dry run shows the file.
+- name: Write what Incus must hold
+  ansible.builtin.template:
+    src: incus.yaml.j2
+    dest: /etc/runner-node/incus.yaml
+    mode: "0644"
+  register: runner_node_incus_declared
+
+# Given at every apply, so that a setting changed by hand comes back and an apply that stopped half way is
+# finished. Incus changes only what differs; the task says "changed" when the file did.
+- name: Give Incus what it must hold
+  ansible.builtin.command:
+    cmd: incus admin init --preseed
+    stdin: "{{ lookup('ansible.builtin.template', 'incus.yaml.j2') }}"
+  changed_when: runner_node_incus_declared is changed
+
+- name: Read the identity of the pool
+  ansible.builtin.command:
+    cmd: zpool get -Hp -o value guid {{ runner_node_pool }}
+  register: runner_node_pool_guid
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Write the identity of the pool, once
+  ansible.builtin.copy:
+    dest: /var/lib/runner-node/pool-guid
+    content: "{{ runner_node_pool_guid.stdout | trim }}\n"
+    mode: "0644"
+    force: false
+  when: runner_node_pool_guid.rc == 0
