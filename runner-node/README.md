@@ -376,8 +376,12 @@ There is no wall between organizations beyond the wall between jobs.
 | The default size, 3 VMs of 3.5 GiB | No: the throwaway VM ran 2 of 2 GiB | No | Not needed |
 | What GARM does when Incus refuses a VM over the limit | No | No | No |
 
-"Yes" is two whole runs of [`throwaway/prove.sh`](throwaway/prove.sh), each from a new guest, at the commit before the one that wrote this line: one on a clean machine, and one with `FROM=v8.1.0`, on a machine
-first prepared with that release. Only this page changed after them. Ubuntu 26.04 under QEMU on a laptop with an AMD
+"Yes" is two runs of [`throwaway/prove.sh`](throwaway/prove.sh), each from a new guest. One with `FROM=v8.1.0`, on a
+machine first prepared with that release: whole, at the commit before the one that wrote this line. One on a clean
+machine, at the commit before that: whole but for the check of the cache, which compared what each job was given
+whole, and failed because on a slow line Docker gave up on two layers that the cache went on to fetch; the check
+was corrected, and the tests of GitHub's side ran again in that guest and passed. Only this page and that check
+changed after them. Ubuntu 26.04 under QEMU on a laptop with an AMD
 processor, with the same Incus, QEMU and ZFS packages as a node. It is not the node: other hardware, an Intel
 processor there, a rotational disk there. The fake GitHub is [`acceptance/github_fake.ts`](acceptance/github_fake.ts);
 each call it answers stands with the belief behind it and where the belief was read, and its first lines say where
