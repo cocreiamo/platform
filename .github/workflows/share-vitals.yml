@@ -7,7 +7,7 @@
 #   jobs:
 #     share:
 #       permissions: { contents: read, id-token: write }
-#       uses: cocreiamo/platform/.github/workflows/share-vitals.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/share-vitals.yml@<version>
 #
 # The credential reaches the groups of Access, not its applications nor its policies: a mistake here locks nobody out
 # of Cloudflare. One policy of the dashboard lets the group vitals-readers in: a person made it once.
@@ -21,7 +21,7 @@ permissions: {}
 jobs:
   share:
     name: Share
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read

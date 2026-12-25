@@ -10,7 +10,7 @@
 #   jobs:
 #     canary:
 #       permissions: { contents: read }
-#       uses: cocreiamo/platform/.github/workflows/runner-canary.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/runner-canary.yml@<version>
 #
 # The two jobs take the runner by the line of the platform, like every other job. In a public repository, or when
 # the organization names no runner, that line gives a runner of GitHub: the first step then fails, and says so,

@@ -21,12 +21,27 @@ interface Shown {
 
 const UNKNOWN = "what would change is not known";
 
+/** One thing that a plan would touch: a resource by its address, or an output, and what would be done to it. */
+export interface Planned {
+    what: string;
+    /** As OpenTofu names them: create, update, delete, and import and move for what is taken over as it is. */
+    done: string[];
+    /** A resource, which exists online; not an output, which is a value in the state. */
+    resource: boolean;
+}
+
+/** One line for each thing that a plan would touch, with what would be done to it. */
+export const lines = (planned: readonly Planned[]): string[] => planned.map(({ what, done }) => `${what}: ${done.join(", ")}`);
+
+/** As `plannedIn`, one line each. */
+export const changesIn = (shown: string): string[] => lines(plannedIn(shown));
+
 /**
- * What a plan would change, from what `atmos terraform show -json <plan>` writes for it: one line for each resource
- * or output, with what would be done to it. Empty when the plan changes nothing. An answer that is not a whole plan
+ * What a plan would change, from what `atmos terraform show -json <plan>` writes for it: each resource or output,
+ * with what would be done to it, sorted. Empty when the plan changes nothing. An answer that is not a whole plan
  * throws, and is never read as "nothing would change".
  */
-export function changesIn(shown: string): string[] {
+export function plannedIn(shown: string): Planned[] {
     let answer: Shown;
     try {
         // In a job of GitHub, Atmos puts `::group::` and `::endgroup::` around what tofu writes: those lines are for GitHub.
@@ -39,33 +54,33 @@ export function changesIn(shown: string): string[] {
     // The same command shows the state when it is given no plan, and a state has no `planned_values`.
     if (typeof answer.planned_values !== "object" || answer.planned_values === null) throw new Failure(`\`tofu show -json\` did not answer with a plan: ${UNKNOWN}`);
     if (answer.errored !== false) throw new Failure(`The plan did not end well: ${UNKNOWN}`);
-    const changes: string[] = [];
-    const add = (what: string, change: Change | undefined, moved = false): void => {
+    const changes: Planned[] = [];
+    const add = (what: string, resource: boolean, change: Change | undefined, moved = false): void => {
         const actions = change?.actions;
         if (!Array.isArray(actions) || actions.length === 0 || !actions.every((each) => typeof each === "string")) throw new Failure(`The plan does not say what it would do to ${what}: ${UNKNOWN}`);
         // What OpenTofu itself counts as a change: anything but "no-op", and a record taken over or moved as it is.
         const done = [...actions.filter((each) => each !== "no-op"), ...(change?.importing ? ["import"] : []), ...(moved ? ["move"] : [])];
-        if (done.length > 0) changes.push(`${what}: ${done.join(", ")}`);
+        if (done.length > 0) changes.push({ what, done, resource });
     };
     // A plan with no resource at all has no `resource_changes`.
-    for (const each of answer.resource_changes ?? []) add(typeof each.address === "string" ? each.address : "a resource without an address", each.change, each.previous_address !== undefined);
-    for (const [name, change] of Object.entries(answer.output_changes ?? {})) add(`output ${name}`, change);
-    return changes.sort();
+    for (const each of answer.resource_changes ?? []) add(typeof each.address === "string" ? each.address : "a resource without an address", true, each.change, each.previous_address !== undefined);
+    for (const [name, change] of Object.entries(answer.output_changes ?? {})) add(`output ${name}`, false, change);
+    return changes.sort((a, b) => (lines([a])[0]! < lines([b])[0]! ? -1 : 1));
 }
 
 /**
- * Plans one component now and gives what the plan would change, as `changesIn` reads it. The plan is written outside
+ * Plans one component now and gives what the plan would change, as `plannedIn` reads it. The plan is written outside
  * the component, where Atmos does not look for a reviewed plan, and deleted before this returns: a plan that nobody
  * reviews must not be kept, or the next change on main could take it for a reviewed one. A plan that cannot be made
  * throws.
  */
-export function look(component: string, where: Pick<RunOptions, "cwd" | "env">): string[] {
+export function look(component: string, where: Pick<RunOptions, "cwd" | "env">): Planned[] {
     const folder = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), "look-"));
     try {
         const plan = join(folder, "plan");
         const atmos = (verb: string, options: string[], more: RunOptions = {}) => run("atmos", ["terraform", verb, component, "--stack", "production", ...options], { ...where, ...more });
         atmos("plan", ["--skip-planfile", "--", `-out=${plan}`]);
-        return changesIn(atmos("show", ["--", "-json", plan], { capture: true }).output);
+        return plannedIn(atmos("show", ["--", "-json", plan], { capture: true }).output);
     } finally {
         rmSync(folder, { recursive: true, force: true });
     }

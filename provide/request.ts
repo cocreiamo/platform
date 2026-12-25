@@ -36,6 +36,8 @@ export interface Declaration {
     hosting?: { address: string; "host-key": string };
     "back-up"?: { wordpress?: object };
     "tag-manager"?: object;
+    /** What a plan may destroy: destroys.ts. */
+    destroys?: string[];
 }
 
 /** Checks a resources.yaml and gives what it declares. Only values go through, never instructions. */

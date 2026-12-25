@@ -16,7 +16,7 @@ jobs:
   update:
     name: Open the pull requests
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 55
     permissions:
       id-token: write
@@ -39,3 +39,6 @@ jobs:
           RENOVATE_INHERIT_CONFIG_STRICT: "true"
           RENOVATE_INHERIT_CONFIG_REPO_NAME: "{{parentOrg}}/platform"
           RENOVATE_INHERIT_CONFIG_FILE_NAME: inherited/dependency-updates.json
+          # The migration of a breaking release of the platform, and nothing else: inherited/dependency-updates.json
+          # asks for these three commands, and a repository cannot ask for another.
+          RENOVATE_ALLOWED_COMMANDS: '["^rm -rf /tmp/platform-v\\d+\\.\\d+\\.\\d+$", "^git clone --quiet --depth 1 --branch v\\d+\\.\\d+\\.\\d+ https://github\\.com/cocreiamo/platform\\.git /tmp/platform-v\\d+\\.\\d+\\.\\d+$", "^node /tmp/platform-v\\d+\\.\\d+\\.\\d+/migrate/migrate\\.ts$"]'

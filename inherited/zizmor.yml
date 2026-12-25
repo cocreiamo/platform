@@ -1,0 +1,13 @@
+# What check:workflows tells zizmor, in every repository: the file is given to zizmor by name, so zizmor reads no
+# configuration of the repository itself, and a repository cannot loosen the check with one.
+#
+# Every action and every called workflow is named by a commit: zizmor asks that by itself, of every owner. The
+# platform alone may be named by the tag of a release, since nobody can move one (shape.ts says why, at `Place`).
+# zizmor cannot tell a tag from a branch: check:shape refuses the platform at a branch.
+#
+# One line more here is one rule less for every repository: check-workflows.test.ts holds the lines below.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "cocreiamo/platform/*": ref-pin

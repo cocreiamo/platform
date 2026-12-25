@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../lib/run.ts";
 import { Failure, task } from "../lib/task.ts";
+import { tool } from "../lib/tool.ts";
 import { withTheCredentialOfTheJob, withTheSignInOfAPerson } from "./state-bucket.ts";
 import { moveState } from "./state.ts";
 
@@ -21,7 +22,7 @@ await task(() => {
     const [repository, from, to, ...options] = process.argv.slice(2);
     if (!repository || !from || !to) throw new Failure("Name the repository, the old name of the component and the new one: mise run provide:move-state cocreiamo/rossi telemetry vitals");
     // The states are kept under the number of the repository: a name can be taken by others, a number cannot.
-    const id = /^\d+$/.test(repository) ? repository : run("gh", ["api", `repos/${repository}`, "--jq", ".id"], { capture: true }).output.trim();
+    const id = /^\d+$/.test(repository) ? repository : run(tool("gh"), ["api", `repos/${repository}`, "--jq", ".id"], { capture: true }).output.trim();
     const folder = mkdtempSync(join(tmpdir(), "state-"));
     try {
         // The broker gave the job this credential; a person has none, and wrangler knows who they are.
