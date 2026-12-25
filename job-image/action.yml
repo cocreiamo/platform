@@ -1,7 +1,7 @@
 name: Prove the image of a job
 description: >-
-  In a job that runs in the image of a job, installs the tools of the project, runs `mise run ci`, and fails when a
-  tool of the platform had to be downloaded. A project does not call it: prove-job-image-in.yml does.
+  In a job that runs in the image of a job, starts the python3 and the git of the image as a command does, installs
+  the tools of the project, runs `mise run ci`, and fails when a tool of the platform had to be downloaded. A project does not call it: prove-job-image-in.yml does.
 runs:
   using: composite
   steps:

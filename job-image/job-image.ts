@@ -9,7 +9,21 @@ import { Failure } from "../lib/task.ts";
 export const IMAGE = "ghcr.io/cocreiamo/job";
 
 /** What the image is built from, and nothing else: the Dockerfile, and what it reads. A folder stands for its files. */
-export const INPUTS = ["job-image/Dockerfile", "job-image/packages", "mise.toml", "mise.lock", ".mise/locks"] as const;
+export const INPUTS = ["job-image/Dockerfile", "job-image/packages", "job-image/git-core.asc", "mise.toml", "mise.lock", ".mise/locks"] as const;
+
+/**
+ * What a command leans on of the machine, where no locked tool stands in for it, each as the command starts it: a job in the image
+ * proves that both answer (prove.ts). The image had neither on 2026-12-25, and both commands ended there:
+ * - a command written in Python starts with `#!/usr/bin/env python3` and asks for its real Python after that
+ *   (inherited/README.md, "A repository that offers commands to others"): it reads its answer with these modules;
+ * - Copybara starts `git init --ref-format=files --bare` for the repository it copies from. A git before 2.44 does
+ *   not know `--ref-format` and ends with 129, which Copybara tells as "Process terminated by signal 1".
+ * Each is started in a new, empty folder.
+ */
+export const OF_THE_MACHINE = [
+    { program: "python3", args: ["-c", "import json, subprocess"] },
+    { program: "git", args: ["init", "--quiet", "--ref-format=files", "--bare", "repository"] },
+] as const;
 
 /** How the Dockerfile reads the names of the packages from the list: the same lines that `packages` below accepts. */
 export const READ_THE_LIST = "sed -n 's/^\\([a-z0-9][a-z0-9.+-]*\\): .*/\\1/p'";

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { added, IMAGE, inputFiles, INPUTS, installed, packages, READ_THE_LIST, tagOf } from "./job-image.ts";
+import { added, IMAGE, inputFiles, INPUTS, installed, OF_THE_MACHINE, packages, READ_THE_LIST, tagOf } from "./job-image.ts";
 
 const root = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -37,6 +37,29 @@ test("the Dockerfile installs the packages of the list, read from the file, and 
     assert.ok(install.includes("--mount=type=bind,source=job-image/packages,target=/tmp/packages"), "the RUN that installs does not read job-image/packages");
     assert.ok(install.includes(`apt-get install --yes --no-install-recommends $(${READ_THE_LIST} /tmp/packages)`), `the packages are not the ones of the list: write \`apt-get install --yes --no-install-recommends $(${READ_THE_LIST} /tmp/packages)\``);
     assert.equal([...install.matchAll(/apt-get install/g)].length, 1, "a second `apt-get install` names packages that the list does not");
+});
+
+test("the image brings the python3 that a command written in Python starts with, and the git that Copybara asks for", () => {
+    // Both were of the machine of a runner, and commands lean on them: inherited/README.md promises the first to a
+    // repository that offers commands, and the Copybara of lib/copybara.ts starts `git init --ref-format=files`,
+    // which the git of Ubuntu 24.04 (2.43) refuses. So git comes from the PPA of its maintainers, as on a runner of GitHub.
+    const listed = packages(read("job-image/packages"));
+    for (const { program, args } of OF_THE_MACHINE) {
+        assert.ok(listed.some(({ name }) => name === program), `job-image/prove.ts starts ${program}, which job-image/packages does not name`);
+        assert.ok(args.length > 0, `${program} is started with nothing to do`);
+    }
+    assert.deepEqual(OF_THE_MACHINE.map(({ program, args }) => [program, ...args.slice(0, 3)]), [["python3", "-c", "import json, subprocess"], ["git", "init", "--quiet", "--ref-format=files"]]);
+    assert.doesNotMatch(read("job-image/packages"), /^# Not here:.*python3/m, "job-image/packages says that python3 is not in the image");
+
+    const [install] = instructions.filter((line) => /\bapt(-get)? /.test(line)) as [string];
+    assert.ok(install.includes("--mount=type=bind,source=job-image/git-core.asc,target=/tmp/git-core.asc"), "the RUN that installs does not read the key of the PPA of git");
+    const source = /printf '([^']*)' > \/etc\/apt\/sources\.list\.d\/git-core\.sources/.exec(install)?.[1];
+    assert.equal(source, "Types: deb\\nURIs: https://ppa.launchpadcontent.net/git-core/ppa/ubuntu\\nSuites: noble\\nComponents: main\\nSigned-By: /tmp/git-core.asc\\n", "apt is not told where the git of its maintainers is, nor which key signs it");
+    assert.ok(install.indexOf("git-core.sources") < install.indexOf("apt-get update"), "apt reads its sources before the PPA is one of them");
+    // Like the snapshot: the image keeps no source that a later `apt-get` in a job would read without its date.
+    assert.match(install, /rm -rf [^&]*\/etc\/apt\/sources\.list\.d\/git-core\.sources/, "the source of the PPA stays in the image");
+    assert.equal([...dockerfile.matchAll(/ppa\.launchpadcontent\.net\/(\S+?)\/ubuntu/g)].map((found) => found[1]).join(), "git-core/ppa", "another PPA than the one of git");
+    assert.match(read("job-image/git-core.asc"), /^-----BEGIN PGP PUBLIC KEY BLOCK-----\n[\s\S]+\n-----END PGP PUBLIC KEY BLOCK-----\n$/);
 });
 
 test("the base is named by its digest, and the packages come from a snapshot of one date", () => {
@@ -85,7 +108,7 @@ test("what the Dockerfile reads, what starts the workflow and what the tag is ma
 test("the tag is the content of the inputs: another content, another tag", () => {
     const repository = mkdtempSync(join(tmpdir(), "job-image-"));
     for (const folder of ["job-image", ".mise/locks"]) mkdirSync(join(repository, folder), { recursive: true });
-    for (const file of ["job-image/Dockerfile", "job-image/packages", "mise.toml", "mise.lock", ".mise/locks/npm-x"]) writeFileSync(join(repository, file), file);
+    for (const file of ["job-image/Dockerfile", "job-image/packages", "job-image/git-core.asc", "mise.toml", "mise.lock", ".mise/locks/npm-x"]) writeFileSync(join(repository, file), file);
     const first = tagOf(repository);
     assert.match(first, /^inputs-[a-f0-9]{16}$/);
     assert.equal(tagOf(repository), first);
@@ -160,4 +183,5 @@ test("the README says what the image is, and names it", () => {
     const readme = read("README.md");
     assert.ok(readme.includes("\n## The image of a job\n"));
     assert.ok(readme.includes(`\`${IMAGE}\``));
+    for (const { program } of OF_THE_MACHINE) assert.ok(readme.includes(`\`${program}\``), `the README does not say that the image brings ${program}`);
 });
