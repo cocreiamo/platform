@@ -264,6 +264,14 @@ describe("the container of a job", { skip: inside ? "inside a container" : false
         assert.equal(said("docker", "run", "--rm", image, "echo", "a container runs"), "a container runs");
     });
 
+    test("a job builds an image and finds it in its Docker", () => {
+        // wrangler, and any tool that builds with BuildKit, runs `docker build --load`: without the buildx plugin that flag is unknown.
+        assert.match(said("docker", "buildx", "version"), /buildx/);
+        const built = spawnSync("docker", ["build", "--load", "--quiet", "--tag", "built-by-the-job", "-"], { input: `FROM ${image}\nLABEL built-by=the-job\n`, encoding: "utf8" });
+        assert.equal(built.status, 0, `docker build --load failed:\n${built.stdout}${built.stderr}`);
+        assert.equal(said("docker", "image", "inspect", "--format", "{{index .Config.Labels \"built-by\"}}", "built-by-the-job"), "the-job");
+    });
+
     test("a container is refused wherever the job is refused", () => {
         // The same tests of the network, by the same file, from inside a container of the job. A container leaves
         // the VM by the address of the VM, so the rules of the node hold for it: this proves it.

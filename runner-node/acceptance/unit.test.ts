@@ -72,8 +72,8 @@ function found(): Record<string, string>[] {
 
 test("Renovate finds every pin, with where its releases are", () => {
     const byName = Object.fromEntries(found().map((each) => [each.depName, each]));
-    assert.deepEqual(Object.keys(byName).sort(), ["actions/runner", "cloudbase/garm", "cloudbase/garm-provider-incus", "com.ubuntu.cloud:server:24.04:amd64", "containerd.io", "distribution/distribution", "docker-ce", "ghcr.io/astral-sh/uv", "node"]);
-    assert.equal(found().length, 9, "a pin is found twice");
+    assert.deepEqual(Object.keys(byName).sort(), ["actions/runner", "cloudbase/garm", "cloudbase/garm-provider-incus", "com.ubuntu.cloud:server:24.04:amd64", "containerd.io", "distribution/distribution", "docker-buildx-plugin", "docker-ce", "ghcr.io/astral-sh/uv", "node"]);
+    assert.equal(found().length, 10, "a pin is found twice");
     const values = declared("/nowhere");
     assert.deepEqual([byName["cloudbase/garm"]!.datasource, byName["cloudbase/garm"]!.currentValue], ["github-releases", values.garm_version]);
     assert.deepEqual([byName["cloudbase/garm-provider-incus"]!.datasource, byName["cloudbase/garm-provider-incus"]!.currentValue], ["github-releases", values.provider_version]);
@@ -87,6 +87,7 @@ test("Renovate finds every pin, with where its releases are", () => {
     const repository = "https://download.docker.com/linux/ubuntu?suite=noble&components=stable&binaryArch=amd64";
     assert.deepEqual([byName["docker-ce"]!.datasource, byName["docker-ce"]!.currentValue, byName["docker-ce"]!.registryUrl], ["deb", values.docker_version, repository]);
     assert.deepEqual([byName["containerd.io"]!.datasource, byName["containerd.io"]!.currentValue, byName["containerd.io"]!.registryUrl], ["deb", values.containerd_version, repository]);
+    assert.deepEqual([byName["docker-buildx-plugin"]!.datasource, byName["docker-buildx-plugin"]!.currentValue, byName["docker-buildx-plugin"]!.registryUrl], ["deb", values.buildx_version, repository]);
     const image = byName["ghcr.io/astral-sh/uv"]!;
     assert.deepEqual([image.datasource, image.currentValue, image.currentDigest], ["docker", values.test_image_tag, values.test_image_digest]);
 });

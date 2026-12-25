@@ -271,7 +271,7 @@ with a version and a checksum that do not match stops at the download.
 | Node, which runs the programs and the tests of the node | The same | The same |
 | The runner agent of GitHub in the image | The same | The same: the apply builds the image again when anything it is made from changed |
 | The base of the image, an Ubuntu 24.04 cloud image of one day | The same | The same |
-| Docker Engine in the image: three packages of Docker for Ubuntu 24.04 | The same | The same |
+| Docker Engine in the image: four packages of Docker for Ubuntu 24.04, the plugin that builds an image among them | The same | The same |
 | The registry that keeps the images of ghcr.io | The same | The same |
 | Incus, QEMU, ZFS, the kernel | Ubuntu | The updates of the machine, which are the admin's |
 | The packages of Ubuntu in the image | Ubuntu: the newest, at every build | The timer `runner-node-image.timer` builds the image again every week |

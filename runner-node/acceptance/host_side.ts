@@ -44,10 +44,10 @@ function image(): any {
     return incus(`/1.0/images/${alias.target}?project=${D.project}`);
 }
 
-/** The three packages of Docker Engine as the cache names them, each with its pin. The name has no epoch. */
+/** The four packages of Docker Engine as the cache names them, each with its pin. The name has no epoch. */
 function dockerPackages(): [string, string][] {
     const file = (name: string, version: string): string => `${name}_${version.replace(/^\d+:/, "")}_amd64.deb`;
-    return [[file("containerd.io", D.containerd_version), D.containerd_sha256], [file("docker-ce-cli", D.docker_version), D.docker_cli_sha256], [file("docker-ce", D.docker_version), D.docker_sha256]];
+    return [[file("containerd.io", D.containerd_version), D.containerd_sha256], [file("docker-ce-cli", D.docker_version), D.docker_cli_sha256], [file("docker-ce", D.docker_version), D.docker_sha256], [file("docker-buildx-plugin", D.buildx_version), D.buildx_sha256]];
 }
 
 describe("every program is the pinned one", () => {

@@ -33,14 +33,18 @@ runner_node_downloads:
   - name: "{{ runner_node_docker_packages[2] }}"
     url: "{{ runner_node_docker_pool }}/{{ runner_node_docker_packages[2] }}"
     sha256: "{{ runner_node_docker_sha256 }}"
+  - name: "{{ runner_node_docker_packages[3] }}"
+    url: "{{ runner_node_docker_pool }}/{{ runner_node_docker_packages[3] }}"
+    sha256: "{{ runner_node_buildx_sha256 }}"
 
-# The three packages of Docker Engine, in the order they are installed. The name of a file has the version without
+# The four packages of Docker Engine, in the order they are installed. The name of a file has the version without
 # its epoch, the "5:" before it.
 runner_node_docker_pool: https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64
 runner_node_docker_packages:
   - containerd.io_{{ runner_node_containerd_version | regex_replace('^[0-9]+:', '') }}_amd64.deb
   - docker-ce-cli_{{ runner_node_docker_version | regex_replace('^[0-9]+:', '') }}_amd64.deb
   - docker-ce_{{ runner_node_docker_version | regex_replace('^[0-9]+:', '') }}_amd64.deb
+  - docker-buildx-plugin_{{ runner_node_buildx_version | regex_replace('^[0-9]+:', '') }}_amd64.deb
 
 runner_node_agent_archive: actions-runner-linux-x64-{{ runner_node_agent_version | regex_replace('^v', '') }}.tar.gz
 runner_node_image_base_file: ubuntu-24.04-server-cloudimg-amd64-{{ runner_node_image_base_serial }}.img
