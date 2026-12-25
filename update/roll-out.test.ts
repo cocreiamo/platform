@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fakeGitHub } from "../lib/fake-github.ts";
-import { AT_A_TIME, kindOf, look, mainOf, stage, type Member } from "./roll-out.ts";
+import { AT_A_TIME, kindOf, look, mainOf, queued, stage, turn, type Member } from "./roll-out.ts";
 
 const PLATFORM = "us/platform";
 const [OLD, NEW] = ["v9.3.0", "v9.4.0"];
@@ -83,6 +83,25 @@ test("a repository whose main is not green before the release is no canary while
     assert.deepEqual(names(stage([broken, member("site-a", "behind", { kind: "site" })]).next), ["a", "site-a"]);
 });
 
+test("a canary whose run on main was cancelled proves nothing and stops nothing: its kind waits for it, and it keeps its place", () => {
+    // Read as red until 2026-12-26: a run that a newer one replaced stopped the release everywhere.
+    const { next, held, stopped } = stage([member("a", "unknown"), member("b", "behind"), member("site-a", "behind", { kind: "site" })]);
+    assert.deepEqual(stopped, []);
+    assert.deepEqual(names(next), ["site-a"]);
+    assert.deepEqual(names(held), ["b"]);
+    // After the canaries it is one of the five on their way, and the others go on.
+    const others = ["c", "d", "e", "f", "g", "h"].map((name) => member(name, "behind"));
+    assert.deepEqual(names(stage([member("a", "green"), member("b", "unknown"), ...others]).next), ["c", "d", "e", "f"]);
+});
+
+test("the places that other updates hold are not given to the release: five repositories on their way, whatever brought each there", () => {
+    const behind = ["b", "c", "d", "e", "f", "g"].map((name) => member(name, "behind"));
+    assert.deepEqual(names(stage([member("a", "green"), ...behind], 3).next), ["b", "c"]);
+    assert.deepEqual(names(stage([member("a", "green"), member("b", "open"), ...behind.slice(1)], 3).next), ["c"]);
+    assert.deepEqual(names(stage([member("a", "green"), ...behind], 5).next), []);
+    assert.deepEqual(names(stage([member("a", "green"), ...behind], 7).next), []);
+});
+
 test("when every repository follows the release nothing is held back, and a red main stops nothing: it is not this command's to report", () => {
     assert.deepEqual(stage([member("a", "green"), member("b", "red"), member("c", "pending")]), { next: [], held: [], stopped: [] });
 });
@@ -111,10 +130,17 @@ test("main is green when every run of GitHub Actions on its commit ended well, o
 });
 
 test("main is red when one run ended any other way, and waits while one has not ended or none has started", () => {
-    for (const conclusion of ["failure", "cancelled", "timed_out", "startup_failure", "action_required"]) assert.equal(mainOf([suite("success"), suite(conclusion)], "main"), "red", conclusion);
+    for (const conclusion of ["failure", "timed_out", "startup_failure", "action_required"]) assert.equal(mainOf([suite("success"), suite(conclusion)], "main"), "red", conclusion);
     assert.equal(mainOf([suite("success"), suite(null)], "main"), "pending");
     assert.equal(mainOf([suite("failure"), suite(null)], "main"), "red");
     assert.equal(mainOf([], "main"), "pending");
+});
+
+test("a run that was cancelled is neither red nor green: it is said to be unknown, unless another run failed or still runs", () => {
+    assert.equal(mainOf([suite("success"), suite("cancelled")], "main"), "unknown");
+    assert.equal(mainOf([suite("cancelled")], "main"), "unknown");
+    assert.equal(mainOf([suite("cancelled"), suite("failure")], "main"), "red");
+    assert.equal(mainOf([suite("cancelled"), suite(null)], "main"), "pending");
 });
 
 test("the suites of other apps, which never end, and the runs of the merge queue on its own branch, do not count", () => {
@@ -126,39 +152,129 @@ test("the suites of other apps, which never end, and the runs of the merge queue
     assert.equal(mainOf([...others, suite("failure", { branch: "trunk-merge/pr-1/0a1b" }), suite("success")], "main"), "green");
 });
 
+// A pull request and the merge queue: what the queue wrote on it last, and how old its last commit is.
+
+/** What the queue was seen to write on a pull request, on 2026-12-25. */
+const TRUNK = {
+    notAsked: "<!-- Trunk Merge -->\nMerging to `main` in this repository is managed by Trunk.\n\n<!-- Start PR Submit Checkbox -->\n- [ ] <!-- End PR Submit Checkbox -->To merge this pull request, check the box to the left or comment `/trunk merge` below.\n\nAfter your PR is submitted to the merge queue, this comment will be automatically updated with its status. If the PR fails, failure details will also be posted here",
+    waiting: "⏳ Waiting to start tests on this pull request - [details](https://app.trunk.io/us/merge-queue/51b8/271).",
+    testing: "🧪 Running tests on this pull request (testing on PR [#272](https://www.github.com/us/a/pull/272)) - [details](https://app.trunk.io/us/merge-queue/51b8/271).",
+    failed: "❌ This pull request was removed from the merge queue because it failed tests. PR [#270](https://www.github.com/us/a/pull/270) was used for testing. See more details [here](https://app.trunk.io/us/merge-queue/51b8/269).\n|Failed Required Status|Conclusion|\n|-|-|\n|verify / Verify|[Failure](https://github.com/us/a/actions/runs/1/job/2?pr=269)|",
+    cancelled: "🚫 This pull request was removed from the merge queue because it was cancelled by @somebody. See more details [here](https://app.trunk.io/us/merge-queue/51b8/12).",
+};
+const comment = (body: string, login = "trunk-io[bot]", at = "2026-12-25T10:00:00Z") => ({ user: { login }, body, updated_at: at });
+const ASKED = comment("/trunk merge", "a-broker[bot]");
+const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
+
+test("a pull request that the queue holds is waiting, however long a burst keeps it there, and is told to a person only after six hours", () => {
+    // 49 minutes were seen in a burst. Until 2026-12-26 two hours in the queue stopped the release as a red main does.
+    for (const held of [TRUNK.waiting, TRUNK.testing]) {
+        assert.deepEqual(queued([ASKED, comment(held)], hoursAgo(0.8), NOW), { stuck: false });
+        assert.deepEqual(queued([ASKED, comment(held)], hoursAgo(5.9), NOW), { stuck: false });
+        assert.deepEqual(queued([ASKED, comment(held)], hoursAgo(6.1), NOW), { stuck: true, why: "the merge queue has held it for more than 6 hours" });
+    }
+});
+
+test("a pull request that the queue removed is stuck at once, and one that it never took after two hours", () => {
+    for (const removed of [TRUNK.failed, TRUNK.cancelled]) assert.deepEqual(queued([ASKED, comment(removed)], hoursAgo(0.1), NOW), { stuck: true, why: "the merge queue removed it" });
+    // Asked in the minute it was opened, and not heard: the comment of the queue still says how to ask.
+    for (const never of [[ASKED, comment(TRUNK.notAsked)], [ASKED], []]) {
+        assert.deepEqual(queued(never, hoursAgo(1.9), NOW), { stuck: false });
+        assert.equal(queued(never, hoursAgo(2.1), NOW).stuck, true);
+    }
+    assert.match(JSON.stringify(queued([], hoursAgo(2.1), NOW)), /has not taken it in more than 2 hours/);
+});
+
+test("what the queue wrote last counts, and what anybody else wrote does not", () => {
+    // Removed, then asked again and taken: the queue rewrites its one comment, and a second one would be newer.
+    assert.deepEqual(queued([comment(TRUNK.failed, "trunk-io[bot]", "2026-12-25T10:00:00Z"), comment(TRUNK.testing, "trunk-io[bot]", "2026-12-25T11:00:00Z")], hoursAgo(3), NOW), { stuck: false });
+    assert.equal(queued([comment(TRUNK.testing, "trunk-io[bot]", "2026-12-25T10:00:00Z"), comment(TRUNK.failed, "trunk-io[bot]", "2026-12-25T11:00:00Z")], hoursAgo(3), NOW).stuck, true);
+    assert.equal(queued([comment("it was removed from the merge queue, I think", "somebody")], hoursAgo(1), NOW).stuck, false);
+});
+
+// The turns of the other updates.
+
+const LETTERS = (count: number) => Array.from({ length: count }, (_, index) => `r${String(index).padStart(2, "0")}`);
+const anyone = () => true;
+
+test("the other updates go to as many repositories as there are places, by name, and each look starts five names after the one before", () => {
+    const all = LETTERS(12).toReversed();
+    assert.deepEqual(turn(all, anyone, 5, 0), ["r00", "r01", "r02", "r03", "r04"]);
+    assert.deepEqual(turn(all, anyone, 5, 1), ["r05", "r06", "r07", "r08", "r09"]);
+    // Round the end; and when the looks have gone through every name, one name further.
+    assert.deepEqual(turn(all, anyone, 5, 2), ["r10", "r11", "r00", "r01", "r02"]);
+    assert.deepEqual(turn(all, anyone, 5, 3), ["r01", "r02", "r03", "r04", "r05"]);
+    assert.deepEqual(turn(all, anyone, 2, 1), ["r05", "r06"]);
+    assert.deepEqual(turn(all, anyone, 0, 1), []);
+    assert.deepEqual(turn(all, anyone, -2, 1), []);
+    assert.deepEqual(turn([], anyone, 5, 1), []);
+    // A repository that has something on its way gives its turn to the next name.
+    assert.deepEqual(turn(all, (name) => !["r05", "r07"].includes(name), 3, 1), ["r06", "r08", "r09"]);
+    // Fewer repositories than places: all of them, at every look.
+    assert.deepEqual(turn(LETTERS(3), anyone, 5, 7).toSorted(), ["r00", "r01", "r02"]);
+});
+
+test("with one place free at every look, every repository still gets its turn, however many there are", () => {
+    for (const count of [1, 4, 5, 6, 10, 30, 31, 35, 100]) {
+        const all = LETTERS(count);
+        const first = new Set<string>();
+        // Five times through the names: 31 repositories are all served in 35 looks, less than a day.
+        for (let number = 0; number < count + 2 * AT_A_TIME; number++) first.add(turn(all, anyone, 1, 1_000_000 + number)[0]!);
+        assert.equal(first.size, count, `${count} repositories`);
+    }
+});
+
 // The whole look, with GitHub answering.
 
+interface Pull {
+    /** When its last commit was made. */
+    at: string;
+    /** What the queue wrote on it last; nothing when it wrote nothing. */
+    queue?: string;
+}
 interface Repository {
     private?: boolean;
+    fork?: boolean;
     /** The release that main calls; undefined for a repository that does not call the platform. */
     follows?: string;
     resources?: string;
     /** How the runs on main ended; null while one runs. */
     main?: (string | null)[];
-    /** An open pull request of Renovate for the platform: the release it proposes, and when its last commit was made. */
-    proposed?: { release: string; at: string; branch?: string };
+    /** When the runs on main were last heard of. */
+    ended?: string;
+    /** An open pull request of Renovate for the platform: the release it proposes. */
+    proposed?: Pull & { release: string; branch?: string };
+    /** An open pull request of Renovate for another dependency. */
+    other?: Pull;
     issues?: { number: number; title: string; body: string; pull_request?: object }[];
 }
 
 const file = (text: string): [number, unknown] => [200, { content: Buffer.from(text).toString("base64") }];
 const calls = (release: string) => `name: lifecycle\njobs:\n  lifecycle:\n    # uses: ${PLATFORM}/.github/workflows/lifecycle.yml@v0.0.1\n    uses: ${PLATFORM}/.github/workflows/lifecycle.yml@${release}\n`;
+/** A release of an hour ago: the looks since then are fewer than the ones that tell a person. */
+const RELEASED = "2026-12-25T11:00:00Z";
 
-function organization(repositories: Record<string, Repository>, latest = NEW) {
+function organization(repositories: Record<string, Repository>, { latest = NEW, released = RELEASED } = {}) {
     const answers: Record<string, [number, unknown]> = {
-        "GET installation/repositories?per_page=100&page=1": [200, { repositories: Object.entries(repositories).map(([name, each]) => ({ full_name: `us/${name}`, private: each.private ?? false, archived: false, default_branch: "main" })) }],
-        [`GET repos/${PLATFORM}/releases/latest`]: [200, { tag_name: latest }],
+        "GET installation/repositories?per_page=100&page=1": [200, { repositories: Object.entries(repositories).map(([name, each]) => ({ full_name: `us/${name}`, private: each.private ?? false, archived: false, fork: each.fork ?? false, default_branch: "main" })) }],
+        [`GET repos/${PLATFORM}/releases/latest`]: [200, { tag_name: latest, published_at: released }],
     };
     for (const [name, each] of Object.entries(repositories)) {
         const at = `repos/us/${name}`;
         if (each.follows !== undefined) answers[`GET ${at}/contents/.github/workflows/lifecycle.yml?ref=main`] = file(calls(each.follows));
         if (each.resources !== undefined) answers[`GET ${at}/contents/resources.yaml?ref=main`] = file(each.resources);
-        answers[`GET ${at}/commits/main/check-suites?per_page=100`] = [200, { check_suites: (each.main ?? ["success"]).map((conclusion) => suite(conclusion)) }];
-        const pulls = [{ number: 3, head: { ref: "renovate/typescript-6.x", sha: "c".repeat(40) } }, ...(each.proposed ? [{ number: 7, head: { ref: each.proposed.branch ?? "renovate/platform", sha: "b".repeat(40) } }] : [])];
-        answers[`GET ${at}/pulls?state=open&per_page=100`] = [200, pulls];
-        if (each.proposed) {
-            answers[`GET ${at}/contents/.github/workflows/lifecycle.yml?ref=${"b".repeat(40)}`] = file(calls(each.proposed.release));
-            answers[`GET ${at}/commits/${"b".repeat(40)}`] = [200, { commit: { committer: { date: each.proposed.at } } }];
+        answers[`GET ${at}/commits/main/check-suites?per_page=100`] = [200, { check_suites: (each.main ?? ["success"]).map((conclusion) => ({ ...suite(conclusion), updated_at: each.ended ?? "2026-12-24T08:00:00Z" })) }];
+        // Every repository has a pull request of Renovate that waits for a person since days: the queue removed it.
+        const pulls: (Pull & { number: number; ref: string; sha: string })[] = [{ number: 3, ref: "renovate/typescript-6.x", sha: "c".repeat(40), at: "2026-12-20T09:00:00Z", queue: TRUNK.failed }];
+        if (each.proposed) pulls.push({ number: 7, ref: each.proposed.branch ?? "renovate/platform", sha: "b".repeat(40), ...each.proposed });
+        if (each.other) pulls.push({ number: 8, ref: "renovate/yaml-2.x", sha: "d".repeat(40), ...each.other });
+        // One of a person too, which is nobody's to count.
+        answers[`GET ${at}/pulls?state=open&per_page=100`] = [200, [{ number: 2, head: { ref: "feat/a-shop", sha: "e".repeat(40) } }, ...pulls.map(({ number, ref, sha }) => ({ number, head: { ref, sha } }))]];
+        for (const pull of pulls) {
+            answers[`GET ${at}/commits/${pull.sha}`] = [200, { commit: { committer: { date: pull.at } } }];
+            answers[`GET ${at}/issues/${pull.number}/comments?per_page=100`] = [200, [ASKED, ...(pull.queue === undefined ? [] : [comment(pull.queue)])]];
         }
+        if (each.proposed) answers[`GET ${at}/contents/.github/workflows/lifecycle.yml?ref=${"b".repeat(40)}`] = file(calls(each.proposed.release));
         answers[`GET ${at}/issues?state=open&per_page=100`] = [200, each.issues ?? []];
         answers[`POST ${at}/issues`] = [201, { number: 9 }];
         for (const issue of each.issues ?? []) answers[`PATCH ${at}/issues/${issue.number}`] = [200, {}];
@@ -167,72 +283,140 @@ function organization(repositories: Record<string, Repository>, latest = NEW) {
 }
 
 const NAMES = ["us/platform", "https://github.com/us/platform.git"];
-const lookAt = (github: ReturnType<typeof fakeGitHub>, everyUpdate = false) => look(github.ask, { platform: PLATFORM, names: NAMES, now: NOW, everyUpdate });
-/** The repositories that the rule for Renovate holds the release back in. */
-const heldIn = (config: string) => (JSON.parse(config) as { packageRules: { matchRepositories: string[] }[] }).packageRules.flatMap((rule) => rule.matchRepositories);
+const lookAt = (github: ReturnType<typeof fakeGitHub>, now = NOW) => look(github.ask, { platform: PLATFORM, names: NAMES, now });
+type Config = { autodiscoverFilter: string[]; packageRules: { description: string; matchPackageNames: string[]; matchRepositories: string[]; enabled: boolean }[] };
+/** The repositories that Renovate visits at this look, without their owner. */
+const visitedIn = (config: string) => (JSON.parse(config) as Config).autodiscoverFilter.map((name) => name.slice(3)).toSorted();
+/** Of those, the ones that the rule for Renovate holds the release back in. */
+const heldIn = (config: string) => (JSON.parse(config) as Config).packageRules.flatMap((rule) => rule.matchRepositories).map((name) => name.slice(3)).toSorted();
+/** A pull request that the queue took a quarter of an hour ago. */
+const ON_ITS_WAY: Pull = { at: "2026-12-25T11:45:00Z", queue: TRUNK.testing };
+const many = (count: number, each: Repository): Record<string, Repository> => Object.fromEntries(LETTERS(count).map((name) => [name, each]));
 
-test("the look starts Renovate with one rule: the release is turned off in the repositories that wait, by name, and in no other", async () => {
+// The other updates: what happened on 2026-12-25 at 22:00 UTC, and what happens now.
+
+test("a look lets Renovate into five repositories and no more, though every one of thirty-one has updates to take", async () => {
+    // Started by hand that evening, Renovate went to all 31 and opened about 30 pull requests: 26 runs waited for 4 machines.
+    const github = organization(many(31, { follows: NEW }));
+    const { run, config, lines } = await lookAt(github);
+    assert.equal(run, true);
+    assert.equal(visitedIn(config).length, AT_A_TIME);
+    assert.deepEqual(JSON.parse(config).packageRules, []);
+    assert.deepEqual(github.writes(), []);
+    assert.match(lines.join("\n"), /Renovate visits 5: 0 for the release, 5 for their other updates/);
+});
+
+test("the repositories that have something on its way keep their places: the next look visits only as many as became free", async () => {
+    const quiet = many(27, { follows: NEW });
+    const busy = { queued: { follows: NEW, other: ON_ITS_WAY }, "just-opened": { other: { at: "2026-12-25T11:59:00Z" } }, building: { follows: NEW, main: ["success", null] } };
+    const first = await lookAt(organization({ ...quiet, ...busy }));
+    assert.equal(visitedIn(first.config).length, 2);
+    for (const name of Object.keys(busy)) assert.ok(!visitedIn(first.config).includes(name), `${name} has something on its way, and is visited again`);
+    assert.match(first.lines.join("\n"), /of 30 repositories, 3 have something of Renovate on its way; no more than 5 at once/);
+    // Five on their way: Renovate does not start, whoever asks.
+    const full = await lookAt(organization({ ...quiet, ...busy, r00: { other: ON_ITS_WAY }, r01: { other: ON_ITS_WAY } }));
+    assert.deepEqual([full.run, visitedIn(full.config)], [false, []]);
+    assert.match(full.lines.join("\n"), /Renovate does not start: no repository has its turn/);
+});
+
+test("a pull request that the queue removed, or never took, holds no place: it waits for a person, and Renovate goes on elsewhere", async () => {
+    const stale = { a: { other: { at: "2026-12-25T11:50:00Z", queue: TRUNK.failed } }, b: { other: { at: "2026-12-25T09:00:00Z", queue: TRUNK.notAsked } }, c: { other: { at: "2026-12-25T05:00:00Z", queue: TRUNK.waiting } } };
+    assert.equal(visitedIn((await lookAt(organization({ ...many(10, {}), ...stale }))).config).length, AT_A_TIME);
+});
+
+test("the looks of seven hours reach every one of thirty-one repositories, five at each, and two looks in the same half hour visit the same five", async () => {
+    const github = () => organization(many(31, { follows: NEW }));
+    const seen = new Set<string>();
+    for (let half = 0; half < 14; half++) {
+        const visited = visitedIn((await lookAt(github(), new Date(NOW.getTime() + half * 30 * 60_000))).config);
+        assert.equal(visited.length, AT_A_TIME);
+        for (const name of visited) seen.add(name);
+    }
+    assert.equal(seen.size, 31);
+    assert.deepEqual(visitedIn((await lookAt(github(), new Date(NOW.getTime() + 60_000))).config), visitedIn((await lookAt(github())).config));
+});
+
+test("a fork and an archived repository get no place: Renovate leaves both alone", async () => {
+    const github = organization({ a: {}, forked: { fork: true }, old: {} });
+    const listed = await github.ask("GET", "installation/repositories?per_page=100&page=1");
+    listed.body.repositories.find((each: { full_name: string }) => each.full_name === "us/old").archived = true;
+    assert.deepEqual(visitedIn((await lookAt(github)).config), ["a"]);
+});
+
+// The release.
+
+test("the look starts Renovate with the repositories of this look and one rule: the release is turned off in those of them that wait, by name", async () => {
     const github = organization({ a: { follows: OLD }, b: { follows: OLD }, "site-a": { follows: OLD, resources: SITE, private: true }, "site-b": { follows: OLD, resources: SITE, private: true } });
     const { run, config } = await lookAt(github);
     assert.equal(run, true);
+    // The canaries for the release, and the two others for their other updates.
+    assert.deepEqual(visitedIn(config), ["a", "b", "site-a", "site-b"]);
     assert.deepEqual(JSON.parse(config).packageRules.map(({ description, ...rule }: { description: string }) => rule), [{ matchPackageNames: NAMES, matchRepositories: ["us/b", "us/site-b"], enabled: false }]);
     assert.deepEqual(github.writes(), []);
 });
 
-test("a repository that does not call the platform is not in the roll-out: Renovate treats it as before", async () => {
+test("the release comes before the other updates: its repositories are visited first, and the rule names no repository that Renovate does not visit", async () => {
+    const { config, lines } = await lookAt(organization({ ...many(12, { follows: OLD }), "site-a": { follows: OLD, resources: SITE }, alone: {} }));
+    const visited = visitedIn(config);
+    assert.equal(visited.length, AT_A_TIME);
+    // One canary of each kind, and three more for their other updates, where the release is held back.
+    assert.ok(visited.includes("r00") && visited.includes("site-a"), visited.join(" "));
+    assert.equal(heldIn(config).length + (visited.includes("alone") ? 1 : 0), 3);
+    for (const name of heldIn(config)) assert.ok(visited.includes(name));
+    assert.match(lines.join("\n"), /Renovate visits 5: 2 for the release, 3 for their other updates/);
+});
+
+test("a repository that does not call the platform is not in the roll-out, and takes its turn for its other updates", async () => {
     const { config } = await lookAt(organization({ a: { follows: OLD }, b: { follows: OLD }, alone: {}, [PLATFORM.slice(3)]: {} }));
-    assert.deepEqual(heldIn(config), ["us/b"]);
+    assert.deepEqual(visitedIn(config), ["a", "alone", "b", "platform"]);
+    assert.deepEqual(heldIn(config), ["b"]);
 });
 
-test("a repository that is archived is left out", async () => {
-    const github = organization({ a: { follows: OLD }, b: { follows: OLD } });
-    const listed = await github.ask("GET", "installation/repositories?per_page=100&page=1");
-    listed.body.repositories[0].archived = true;
-    assert.deepEqual(heldIn((await lookAt(github)).config), []);
-});
-
-test("a look every half hour starts Renovate only when a repository is next", async () => {
+test("while the release waits for a canary Renovate still starts, for the other updates, and the release stays off where it waits", async () => {
     const waiting = { a: { follows: NEW, main: [null] }, b: { follows: OLD } };
-    assert.equal((await lookAt(organization(waiting))).run, false);
-    assert.equal((await lookAt(organization({ a: { follows: NEW }, b: { follows: OLD } }))).run, true);
-    assert.equal((await lookAt(organization({ a: { follows: NEW }, b: { follows: NEW } }))).run, false);
-});
-
-test("the run of every week, and a run by hand, start Renovate whatever the roll-out waits for, and hold back the same repositories", async () => {
-    const waiting = { a: { follows: NEW, main: [null] }, b: { follows: OLD } };
-    const { run, config } = await lookAt(organization(waiting), true);
+    const { run, config } = await lookAt(organization(waiting));
     assert.equal(run, true);
-    assert.deepEqual(heldIn(config), ["us/b"]);
-    const done = await lookAt(organization({ a: { follows: NEW }, b: { follows: NEW } }), true);
-    assert.deepEqual([done.run, JSON.parse(done.config)], [true, { packageRules: [] }]);
+    assert.deepEqual([visitedIn(config), heldIn(config)], [["b"], ["b"]]);
+    const done = await lookAt(organization({ a: { follows: NEW }, b: { follows: NEW } }));
+    assert.deepEqual([done.run, JSON.parse(done.config).packageRules], [true, []]);
 });
 
 test("the canary is watched on main: green there sends the release on, to the others of every kind", async () => {
     const { config, run } = await lookAt(organization({ a: { follows: NEW }, b: { follows: OLD }, c: { follows: OLD }, "site-a": { follows: NEW, resources: SITE }, "site-b": { follows: OLD, resources: SITE } }));
     assert.equal(run, true);
     assert.deepEqual(heldIn(config), []);
+    assert.deepEqual(visitedIn(config), ["a", "b", "c", "site-a", "site-b"]);
 });
 
 test("an open pull request for the release is a repository on its way; one for an older release is not, and is held back until its turn", async () => {
     const at = "2026-12-25T11:30:00Z";
-    const repositories = { a: { follows: NEW }, b: { follows: OLD, proposed: { release: NEW, at } }, c: { follows: OLD, proposed: { release: OLD, at } }, ...Object.fromEntries(["d", "e", "f", "g", "h"].map((name) => [name, { follows: OLD }])) };
-    // b is on its way; four places are free: c, d, e, f. g and h wait.
-    assert.deepEqual(heldIn((await lookAt(organization(repositories))).config), ["us/g", "us/h"]);
+    const repositories = { a: { follows: NEW }, b: { follows: OLD, proposed: { release: NEW, at } }, c: { follows: OLD, proposed: { release: OLD, at: "2026-12-20T09:00:00Z", queue: TRUNK.failed } }, ...Object.fromEntries(["d", "e", "f", "g", "h"].map((name) => [name, { follows: OLD }])) };
+    // b is on its way; four places are free: c, d, e, f. g and h wait, and are not visited.
+    assert.deepEqual(visitedIn((await lookAt(organization(repositories))).config), ["c", "d", "e", "f"]);
     const major = { a: { follows: OLD, proposed: { release: NEW, at, branch: "renovate/major-platform" } }, b: { follows: OLD } };
-    assert.equal((await lookAt(organization(major))).run, false);
+    assert.deepEqual(heldIn((await lookAt(organization(major))).config), ["b"]);
+});
+
+test("the places are shared: with three repositories busy with other updates, the release goes to two", async () => {
+    const busy = Object.fromEntries(["x", "y", "z"].map((name) => [name, { other: ON_ITS_WAY }]));
+    const { config } = await lookAt(organization({ a: { follows: NEW }, ...Object.fromEntries(["b", "c", "d", "e"].map((name) => [name, { follows: OLD }])), ...busy }));
+    assert.deepEqual(visitedIn(config), ["b", "c"]);
+    assert.deepEqual(heldIn(config), []);
 });
 
 const TITLE = "A release of the platform is red here";
+const issueOf = (github: ReturnType<typeof fakeGitHub>, name: string) => {
+    const written = github.writes().find((each) => each.startsWith(`POST repos/us/${name}/issues `));
+    return written === undefined ? undefined : (JSON.parse(written.slice(`POST repos/us/${name}/issues `.length)) as { title: string; body: string });
+};
 
 test("a canary that is red on main stops the roll-out and gets one issue, in its own repository, that says what is red and how it goes on", async () => {
     const github = organization({ a: { follows: NEW, main: ["success", "failure"], private: true }, b: { follows: OLD } });
-    const { run, config, lines } = await lookAt(github);
-    assert.equal(run, false);
-    assert.deepEqual(heldIn(config), ["us/b"]);
-    const [written, ...more] = github.writes();
-    assert.deepEqual(more, []);
-    assert.ok(written!.startsWith("POST repos/us/a/issues "), written);
-    const issue = JSON.parse(written!.slice("POST repos/us/a/issues ".length)) as { title: string; body: string };
+    const { config, lines } = await lookAt(github);
+    // Both are visited for their other updates, b with the release off: a newer release would reach the red one this way.
+    assert.deepEqual([visitedIn(config), heldIn(config)], [["a", "b"], ["b"]]);
+    assert.equal(github.writes().length, 1);
+    const issue = issueOf(github, "a")!;
     assert.equal(issue.title, TITLE);
     assert.match(issue.body, /v9\.4\.0/);
     assert.match(issue.body, /https:\/\/github\.com\/us\/a\/commits\/main/);
@@ -244,7 +428,7 @@ test("the next look finds that issue and writes nothing: one issue, however long
     const red = { a: { follows: NEW, main: ["failure"] }, b: { follows: OLD } };
     const first = organization(red);
     await lookAt(first);
-    const { body } = JSON.parse(first.writes()[0]!.slice("POST repos/us/a/issues ".length)) as { body: string };
+    const { body } = issueOf(first, "a")!;
     const second = organization({ ...red, a: { ...red.a, issues: [{ number: 2, title: TITLE, body: "of a pull request", pull_request: {} }, { number: 4, title: TITLE, body }] } });
     await lookAt(second);
     assert.deepEqual(second.writes(), []);
@@ -258,20 +442,83 @@ test("the issue of an earlier release is updated for this one, not opened again"
     assert.match(github.writes()[0]!, /v9\.4\.0/);
 });
 
-test("a pull request of the release that is still open two hours after its last commit stops the roll-out as a red main does", async () => {
+test("a pull request of the release that the queue never took in two hours stops the roll-out as a red main does", async () => {
     const stuck = organization({ a: { follows: OLD, proposed: { release: NEW, at: "2026-12-25T09:59:00Z" } }, b: { follows: OLD } });
-    assert.equal((await lookAt(stuck)).run, false);
-    assert.match(stuck.writes()[0]!, /^POST repos\/us\/a\/issues .*pull\/7/);
+    assert.deepEqual(heldIn((await lookAt(stuck)).config), ["b"]);
+    assert.match(issueOf(stuck, "a")!.body, /does not merge: the merge queue has not taken it in more than 2 hours.*pull\/7/);
     const young = organization({ a: { follows: OLD, proposed: { release: NEW, at: "2026-12-25T10:01:00Z" } }, b: { follows: OLD } });
     await lookAt(young);
     assert.deepEqual(young.writes(), []);
 });
 
+test("a pull request of the release that waits in the queue for longer than two hours stops nothing and is told to nobody; one that the queue removed stops the roll-out at once", async () => {
+    // The burst of 2026-12-25 kept pull requests 49 minutes in the queue; a longer one is still a queue.
+    const inTheQueue = organization({ a: { follows: OLD, proposed: { release: NEW, at: "2026-12-25T08:30:00Z", queue: TRUNK.waiting } }, b: { follows: NEW }, c: { follows: OLD } });
+    const waited = await lookAt(inTheQueue);
+    assert.deepEqual(inTheQueue.writes(), []);
+    assert.deepEqual(heldIn(waited.config), []);
+    assert.ok(visitedIn(waited.config).includes("c"), "the release goes on beside a pull request that waits in the queue");
+
+    const removed = organization({ a: { follows: OLD, proposed: { release: NEW, at: "2026-12-25T11:55:00Z", queue: TRUNK.failed } }, b: { follows: NEW }, c: { follows: OLD } });
+    assert.deepEqual(heldIn((await lookAt(removed)).config), ["c"]);
+    assert.match(issueOf(removed, "a")!.body, /does not merge: the merge queue removed it\. https:\/\/github\.com\/us\/a\/pull\/7/);
+});
+
+test("a run on main that was cancelled stops no repository and opens no issue at first; left like that for four looks, it is told in its repository", async () => {
+    const cancelled = (ended: string) => organization({ a: { follows: NEW }, b: { follows: NEW, main: ["success", "cancelled"], ended }, c: { follows: OLD }, d: { follows: OLD } });
+    const fresh = cancelled("2026-12-25T11:30:00Z");
+    const { config, lines } = await lookAt(fresh);
+    assert.deepEqual(fresh.writes(), []);
+    // c and d get the release; a, which is green, its other updates. b keeps its place, and is left alone.
+    assert.deepEqual([visitedIn(config), heldIn(config)], [["a", "c", "d"], []]);
+    assert.doesNotMatch(lines.join("\n"), /stopped/);
+
+    const left = cancelled("2026-12-25T09:59:00Z");
+    const later = await lookAt(left);
+    assert.equal(left.writes().length, 1);
+    assert.match(issueOf(left, "b")!.body, /a run on its commit was cancelled more than 2 hours ago: https:\/\/github\.com\/us\/b\/commits\/main/);
+    assert.match(issueOf(left, "b")!.body, /stops no other/);
+    assert.deepEqual(visitedIn(later.config), ["a", "c", "d"]);
+    assert.match(later.lines.join("\n"), /has a cancelled run on main, which proves nothing/);
+});
+
+test("a canary that gets no pull request, look after look, is told in its repository instead of waited for in silence, and is still asked for", async () => {
+    // Until 2026-12-26 nothing noticed: the canary was next at every look, and every other repository waited behind it.
+    const never = { a: { follows: OLD }, b: { follows: OLD }, "site-a": { follows: OLD, resources: SITE, private: true } };
+    const early = organization(never, { released: "2026-12-25T10:01:00Z" });
+    await lookAt(early);
+    assert.deepEqual(early.writes(), []);
+
+    const late = organization(never, { released: "2026-12-25T09:59:00Z" });
+    const { run, config, lines } = await lookAt(late);
+    assert.deepEqual(late.writes().map((each) => each.split(" ", 2).join(" ")), ["POST repos/us/a/issues", "POST repos/us/site-a/issues"]);
+    assert.match(issueOf(late, "a")!.body, /^No pull request brings v9\.4\.0 of the platform here\. Renovate is told to open it at every look, and the last sign of v9\.4\.0 anywhere was at 2026-12-25T09:59:00Z, more than 4 looks ago\./);
+    assert.match(issueOf(late, "a")!.body, /"Update dependencies" in us\/platform/);
+    // It is not held back, and nothing stops: the look goes on telling Renovate.
+    assert.equal(run, true);
+    assert.deepEqual([visitedIn(config), heldIn(config)], [["a", "b", "site-a"], ["b"]]);
+    assert.match(lines.join("\n"), /a private repository \(private: verify build, provide, publish-site\) is next and gets no pull request/);
+    assert.doesNotMatch(lines.join("\n"), /site-a/);
+});
+
+test("a sign of the release anywhere starts the count again: a repository that is next while others move is not told at once", async () => {
+    const moving = organization({ a: { follows: NEW, ended: "2026-12-25T11:40:00Z" }, b: { follows: OLD } }, { released: "2026-12-25T06:00:00Z" });
+    await lookAt(moving);
+    assert.deepEqual(moving.writes(), []);
+    const opened = organization({ a: { follows: NEW, ended: "2026-12-25T07:00:00Z" }, b: { follows: OLD, proposed: { release: NEW, at: "2026-12-25T11:50:00Z" } }, c: { follows: OLD } }, { released: "2026-12-25T06:00:00Z" });
+    await lookAt(opened);
+    assert.deepEqual(opened.writes(), []);
+    // The last one, which never gets its pull request while every other is green: told after four looks too.
+    const last = organization({ a: { follows: NEW, ended: "2026-12-25T07:00:00Z" }, b: { follows: OLD } }, { released: "2026-12-25T06:00:00Z" });
+    await lookAt(last);
+    assert.match(issueOf(last, "b")!.body, /the last sign of v9\.4\.0 anywhere was at 2026-12-25T07:00:00Z/);
+});
+
 test("what the look prints, which anybody can read, names no private repository", async () => {
-    const github = organization({ secret: { follows: NEW, main: ["failure"], private: true }, hidden: { follows: OLD, private: true }, open: { follows: OLD }, "site-a": { follows: OLD, resources: SITE, private: true } });
+    const github = organization({ secret: { follows: NEW, main: ["failure"], private: true }, hidden: { follows: OLD, private: true }, open: { follows: OLD }, "site-a": { follows: OLD, resources: SITE, private: true }, quiet: { follows: NEW, main: ["cancelled"], ended: "2026-12-25T08:00:00Z", private: true } });
     const { lines } = await lookAt(github);
     const printed = lines.join("\n");
-    assert.doesNotMatch(printed, /secret|hidden|site-a/);
+    assert.doesNotMatch(printed, /secret|hidden|site-a|quiet/);
     assert.match(printed, /a private repository/);
     assert.match(printed, /v9\.4\.0/);
 });
@@ -280,7 +527,7 @@ test("a repository that GitHub does not answer for stops the look: half a pictur
     const github = organization({ a: { follows: OLD }, b: { follows: OLD } });
     const broken = fakeGitHub({});
     const ask: typeof github.ask = (method, path, body) => (path === "repos/us/b/commits/main/check-suites?per_page=100" ? broken.ask(method, path, body) : github.ask(method, path, body));
-    await assert.rejects(look(ask, { platform: PLATFORM, names: NAMES, now: NOW, everyUpdate: false }), /us\/b.*404/);
+    await assert.rejects(look(ask, { platform: PLATFORM, names: NAMES, now: NOW }), /us\/b.*404/);
 });
 
 // The workflow: what the look decides is what Renovate gets.
@@ -288,23 +535,23 @@ test("a repository that GitHub does not answer for stops the look: half a pictur
 const workflow = readFileSync(join(import.meta.dirname, "../.github/workflows/update-dependencies.yml"), "utf8");
 const rules = JSON.parse(readFileSync(join(import.meta.dirname, "../inherited/dependency-updates.json"), "utf8")) as { packageRules: { groupName?: string; matchPackageNames?: string[] }[] };
 
-test("the workflow looks every half hour, and still runs every update once a week and by hand", () => {
-    assert.match(workflow, /^ {4}- cron: "17 3 \* \* 1"$/m);
-    assert.match(workflow, /^ {4}- cron: "7,37 \* \* \* \*"$/m);
+test("the workflow looks every half hour and when a person asks, and no run of it goes to every repository", () => {
+    assert.deepEqual([...workflow.matchAll(/^ {4}- cron: "(.*)"$/gm)].map((found) => found[1]), ["7,37 * * * *"]);
     assert.match(workflow, /^ {2}workflow_dispatch:$/m);
-    // The look knows which of the two it is from the schedule that started the run.
-    assert.match(workflow, /^ {10}EVERY_UPDATE: \$\{\{ github\.event\.schedule != '7,37 \* \* \* \*' \}\}$/m);
+    // A run by hand is a look like any other: nothing tells the look who started it.
+    assert.doesNotMatch(workflow, /EVERY_UPDATE|github\.event\.schedule|github\.event_name/);
 });
 
-test("Renovate starts only when the look says so, with the rule that the look wrote", () => {
+test("Renovate starts only when the look says so, with what the look wrote", () => {
     const [look, renovate] = workflow.slice(workflow.indexOf("\njobs:\n")).split("\n  update:\n") as [string, string];
     assert.match(look, /^ {6}- id: stage\n(?: {8}.*\n)* {8}run: mise run update:roll-out$/m);
     assert.match(look, /^ {6}run: \$\{\{ steps\.stage\.outputs\.run \}\}\n {6}config: \$\{\{ steps\.stage\.outputs\.config \}\}$/m);
     assert.match(renovate, /^ {4}needs: stage\n {4}if: needs\.stage\.outputs\.run == 'true'$/m);
     assert.match(renovate, /^ {10}RENOVATE_CONFIG: \$\{\{ needs\.stage\.outputs\.config \}\}$/m);
-    // Every repository, as before: the rule holds back one update, not a repository.
+    // The repositories of the look are a filter on the ones that Renovate discovers, written by the look in that
+    // one value: the workflow names no repository, and gives Renovate no second list that could disagree.
     assert.match(renovate, /RENOVATE_AUTODISCOVER: "true"/);
-    assert.doesNotMatch(workflow, /AUTODISCOVER_FILTER|RENOVATE_REPOSITORIES/);
+    assert.doesNotMatch(workflow, /RENOVATE_AUTODISCOVER_FILTER|RENOVATE_REPOSITORIES/);
 });
 
 test("the look and Renovate are two jobs on GitHub's runner, each with its own token, and one run at a time", () => {

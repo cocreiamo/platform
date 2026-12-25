@@ -21,7 +21,7 @@ our own projects: nothing here is promised to others.
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
 | serves its Tag Manager from its own domain | `tag-manager: {}` in its `resources.yaml` |
 | releases by pushing a `v1.2.3` tag | nothing more: `lifecycle.yml` sees the tag |
-| needs its dependencies updated every week, and each release of the platform in its turn | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` |
+| needs its dependencies updated, a few repositories at a time, and each release of the platform in its turn | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` |
 | builds with Bazel | the shared build cache: `cache/` in CI, `services/build-cache/` for people |
 | copies the code of others | nothing more: `update-copies.yml` runs here |
 
@@ -83,11 +83,11 @@ changed. mise relies on that too: it fetches a release once on a machine, keeps 
 does not ask again. This holds for this repository alone. Every action and workflow of others is named by a commit:
 `check:workflows` refuses it otherwise, and a repository cannot loosen that check with a `zizmor.yml` of its own.
 
-The weekly update of the dependencies proposes the next release.
+The update of the dependencies proposes the next release.
 
 ## Moving a repository to a breaking release
 
-The weekly update runs this move itself, in the pull request of the breaking release. By hand it is needed only
+The update of the dependencies runs this move itself, in the pull request of the breaking release. By hand it is needed only
 when that failed.
 
 A breaking release carries its migration, as a command: [`migrate/`](migrate/migrate.ts). A repository cannot inherit
