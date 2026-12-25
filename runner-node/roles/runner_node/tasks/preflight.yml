@@ -17,15 +17,37 @@
     path: /dev/kvm
   register: runner_node_kvm
 
-- name: Read the routes of the node
+# The kernel is asked which routes overlap the range of the bridge: those that hold it (match) and those inside
+# it (root).
+- name: Read the routes of the node that overlap the range of the bridge
   ansible.builtin.command:
-    cmd: ip -4 -json route
+    cmd: ip -4 -json route show to {{ item }} {{ runner_node_bridge_address }}/{{ runner_node_bridge_prefix }}
+  loop: [match, root]
   register: runner_node_routes
   changed_when: false
   check_mode: false
 
+# Asked of GitHub and not written in pins.yml: what counts is when a NEWER agent came out, and only GitHub knows.
+- name: Ask GitHub for the releases of the runner agent
+  ansible.builtin.uri:
+    url: https://api.github.com/repos/actions/runner/releases?per_page=30
+    headers:
+      Accept: application/vnd.github+json
+  register: runner_node_agent_releases
+  until: runner_node_agent_releases.status | default(0) == 200
+  retries: 5
+  delay: 20
+  check_mode: false
+
 - name: Name everything that is missing, at once
   vars:
+    newer_agents: >-
+      {{ runner_node_agent_releases.json | rejectattr('draft') | rejectattr('prerelease')
+         | selectattr('tag_name', 'ansible.builtin.version', runner_node_agent_version, '>') | list }}
+    agent_days_behind: >-
+      {{ 0 if newer_agents | length == 0 else
+         ((ansible_facts.date_time.epoch | int)
+          - ((newer_agents | map(attribute='published_at') | min | to_datetime('%Y-%m-%dT%H:%M:%S%z')).timestamp() | int)) // 86400 }}
     wrong_secrets: >-
       {{ runner_node_secret_files.results
          | rejectattr('stat.exists')
@@ -40,8 +62,9 @@
          | rejectattr('stat.uid', 'equalto', 0)
          | map(attribute='stat.path') | list }}
     overlapping: >-
-      {{ runner_node_routes.stdout | from_json
-         | overlapping_routes(runner_node_bridge_address ~ '/' ~ runner_node_bridge_prefix, runner_node_bridge) }}
+      {{ (runner_node_routes.results[0].stdout | from_json + runner_node_routes.results[1].stdout | from_json)
+         | rejectattr('dst', 'equalto', 'default') | rejectattr('dev', 'equalto', runner_node_bridge)
+         | map(attribute='dst') | unique | list }}
     problems: >-
       {{ ([] if ansible_facts.distribution == 'Ubuntu' and ansible_facts.architecture == 'x86_64'
              else ['this is ' ~ ansible_facts.distribution ~ ' on ' ~ ansible_facts.architecture ~ ': the role is written for Ubuntu on x86_64'])
@@ -56,7 +79,11 @@
        + ([] if (runner_node_slots * runner_node_vm_memory_mib + runner_node_zfs_arc_max_mib + 2048) <= ansible_facts.memtotal_mb
              else [runner_node_slots ~ ' VMs of ' ~ runner_node_vm_memory_mib ~ ' MiB, the cache of ZFS and 2 GiB for the node are more than the '
                    ~ ansible_facts.memtotal_mb ~ ' MiB of this machine: '
-                   ~ 'lower runner_node_slots or runner_node_vm_memory_mib in /etc/runner-node/overrides.yml']) }}
+                   ~ 'lower runner_node_slots or runner_node_vm_memory_mib in /etc/runner-node/overrides.yml'])
+       + ([] if (agent_days_behind | int) <= runner_node_agent_max_days_behind
+             else ['the pinned runner agent ' ~ runner_node_agent_version ~ ' has had a newer one for ' ~ agent_days_behind
+                   ~ ' days, more than the ' ~ runner_node_agent_max_days_behind ~ ' allowed, and GitHub gives it no job after 63: '
+                   ~ 'apply a newer release of this repository']) }}
   ansible.builtin.assert:
     that: problems | length == 0
     fail_msg: "This machine cannot be prepared yet. {{ problems | join('. ') }}."

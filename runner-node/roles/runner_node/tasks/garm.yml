@@ -21,36 +21,21 @@
   loop:
     - { path: /etc/garm, owner: garm, mode: "0750" }
     - { path: /opt/garm/providers.d, owner: root, mode: "0755" }
-    - { path: /var/cache/runner-node, owner: root, mode: "0755" }
-  register: runner_node_garm_folders
 
-# In a dry run on a new machine there is no folder to download to, and then nothing to unpack: the two tasks are
-# skipped there, and the dry run says so by showing the folders as new.
-- name: Download the pinned archives, each with its checksum
-  ansible.builtin.get_url:
-    url: "{{ item.url }}"
-    dest: /var/cache/runner-node/{{ item.name }}
-    checksum: "sha256:{{ item.sha256 }}"
-    mode: "0644"
-  loop: "{{ runner_node_archives }}"
-  loop_control:
-    label: "{{ item.name }}"
-  register: runner_node_downloads
-  when: not (ansible_check_mode and runner_node_garm_folders is changed)
-
+# Skipped in a dry run on a new machine, where the archives were not downloaded: tasks/node.yml.
 - name: Install the programs from the archives
   ansible.builtin.unarchive:
-    src: /var/cache/runner-node/{{ item.name }}
+    src: /var/cache/runner-node/{{ item.archive }}
     dest: "{{ item.to }}"
     remote_src: true
     include: ["{{ item.program }}"]
     owner: root
     group: root
     mode: "0755"
-  loop: "{{ runner_node_archives }}"
+  loop: "{{ runner_node_programs }}"
   loop_control:
     label: "{{ item.program }}"
-  when: not (ansible_check_mode and (runner_node_downloads is changed or runner_node_downloads is skipped))
+  when: not (ansible_check_mode and (runner_node_downloaded is changed or runner_node_downloaded is skipped))
   notify: Restart GARM
 
 - name: Write the configuration of GARM

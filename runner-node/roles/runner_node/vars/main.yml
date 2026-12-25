@@ -1,17 +1,38 @@
-# The three archives that pins.yml names: where each comes from, and where its one program goes.
-runner_node_archives:
+# Every file that pins.yml names: where it comes from, and the name it keeps in /var/cache/runner-node.
+runner_node_downloads:
+  - name: node-v{{ runner_node_node_version }}-linux-x64.tar.xz
+    url: https://nodejs.org/dist/v{{ runner_node_node_version }}/node-v{{ runner_node_node_version }}-linux-x64.tar.xz
+    sha256: "{{ runner_node_node_sha256 }}"
   - name: garm-{{ runner_node_garm_version }}.tgz
     url: https://github.com/cloudbase/garm/releases/download/{{ runner_node_garm_version }}/garm-linux-amd64.tgz
     sha256: "{{ runner_node_garm_sha256 }}"
-    to: /usr/local/bin
-    program: garm
   - name: garm-cli-{{ runner_node_garm_version }}.tgz
     url: https://github.com/cloudbase/garm/releases/download/{{ runner_node_garm_version }}/garm-cli-linux-amd64.tgz
     sha256: "{{ runner_node_garm_cli_sha256 }}"
-    to: /usr/local/bin
-    program: garm-cli
   - name: garm-provider-incus-{{ runner_node_provider_version }}.tgz
     url: https://github.com/cloudbase/garm-provider-incus/releases/download/{{ runner_node_provider_version }}/garm-provider-incus-linux-amd64.tgz
     sha256: "{{ runner_node_provider_sha256 }}"
+  - name: "{{ runner_node_agent_archive }}"
+    url: https://github.com/actions/runner/releases/download/{{ runner_node_agent_version }}/{{ runner_node_agent_archive }}
+    sha256: "{{ runner_node_agent_sha256 }}"
+  - name: "{{ runner_node_image_base_file }}"
+    url: https://cloud-images.ubuntu.com/releases/noble/release-{{ runner_node_image_base_serial }}/ubuntu-24.04-server-cloudimg-amd64.img
+    sha256: "{{ runner_node_image_base_sha256 }}"
+
+runner_node_agent_archive: actions-runner-linux-x64-{{ runner_node_agent_version | regex_replace('^v', '') }}.tar.gz
+runner_node_image_base_file: ubuntu-24.04-server-cloudimg-amd64-{{ runner_node_image_base_serial }}.img
+
+# The three programs of GARM: the archive of each, and where its one program goes.
+runner_node_programs:
+  - archive: garm-{{ runner_node_garm_version }}.tgz
+    to: /usr/local/bin
+    program: garm
+  - archive: garm-cli-{{ runner_node_garm_version }}.tgz
+    to: /usr/local/bin
+    program: garm-cli
+  - archive: garm-provider-incus-{{ runner_node_provider_version }}.tgz
     to: /opt/garm/providers.d
     program: garm-provider-incus
+
+# Node, where the archive puts it. The folder carries the version: another version is another folder.
+runner_node_node_folder: /opt/runner-node/node-v{{ runner_node_node_version }}-linux-x64

@@ -1,0 +1,50 @@
+# What Incus holds for the jobs. Written by the role runner_node and given to `incus admin init --preseed`:
+# change the values in /etc/runner-node/overrides.yml, not here.
+
+# The disks of the job VMs and their image: ZFS on one file of the root filesystem.
+storage_pools:
+  - name: {{ runner_node_pool | to_json }}
+    driver: zfs
+    description: The disks of the job VMs and their image
+    config:
+      size: "{{ runner_node_storage.pool_bytes // (1024 * 1024) }}MiB"
+
+networks:
+  - name: {{ runner_node_bridge | to_json }}
+    type: bridge
+    description: The network of the job VMs
+    config:
+      ipv4.address: "{{ runner_node_bridge_address }}/{{ runner_node_bridge_prefix }}"
+      ipv4.nat: "true"
+      ipv6.address: none
+
+# One pool for everybody: the project holds every job VM of every organization, and its limits are the capacity.
+projects:
+  - name: {{ runner_node_project | to_json }}
+    description: Every job VM, of every organization. The limits are the capacity of the node
+    config:
+      features.images: "true"
+      features.profiles: "true"
+      limits.virtual-machines: "{{ runner_node_slots }}"
+      limits.containers: "0"
+      limits.memory: "{{ runner_node_slots * runner_node_vm_memory_mib }}MiB"
+      limits.cpu: "{{ runner_node_slots * runner_node_vm_vcpus }}"
+
+profiles:
+  - name: {{ runner_node_profile | to_json }}
+    project: {{ runner_node_project | to_json }}
+    description: One job, in a VM of its own, alone on the network
+    config:
+      limits.cpu: "{{ runner_node_vm_vcpus }}"
+      limits.memory: "{{ runner_node_vm_memory_mib }}MiB"
+    devices:
+      root:
+        type: disk
+        path: /
+        pool: {{ runner_node_pool | to_json }}
+        size: "{{ runner_node_vm_disk_gib }}GiB"
+      eth0:
+        type: nic
+        network: {{ runner_node_bridge | to_json }}
+        name: eth0
+        security.port_isolation: "true"

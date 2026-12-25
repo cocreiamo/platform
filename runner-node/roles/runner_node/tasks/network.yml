@@ -1,22 +1,4 @@
-- name: Make the bridge of the jobs
-  incus_resource:
-    path: /1.0/networks/{{ runner_node_bridge }}
-    collection: /1.0/networks
-    definition:
-      name: "{{ runner_node_bridge }}"
-      type: bridge
-      description: The network of the job VMs
-      config:
-        ipv4.address: "{{ runner_node_bridge_address }}/{{ runner_node_bridge_prefix }}"
-        ipv4.nat: "true"
-        ipv6.address: none
-
-- name: Make the folder of the rules
-  ansible.builtin.file:
-    path: /etc/runner-node
-    state: directory
-    mode: "0755"
-
+# The rules name the bridge, which may not exist yet: they are loaded first, so that no VM is ever made without them.
 - name: Write the rules of the network of the jobs
   ansible.builtin.template:
     src: firewall.nft.j2
@@ -59,5 +41,5 @@
     daemon_reload: true
   when: not (ansible_check_mode and runner_node_firewall_unit is changed)
 
-- name: Load changed rules before any VM is made
+- name: Load changed rules before the bridge and any VM are made
   ansible.builtin.meta: flush_handlers

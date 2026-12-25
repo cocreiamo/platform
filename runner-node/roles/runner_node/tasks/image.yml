@@ -1,14 +1,30 @@
-- name: Install what the build of the image needs
-  ansible.builtin.apt:
-    name: [curl, ca-certificates]
-    state: present
-    install_recommends: false
+# The image of a job is the pinned base, the pinned runner agent and the packages of the day. The program that
+# builds it reads what to build from one file, which this role writes.
+- name: Write what the image of a job is made of
+  ansible.builtin.copy:
+    dest: /etc/runner-node/image.json
+    content: "{{ runner_node_image_declared | to_nice_json }}\n"
+    mode: "0644"
+  vars:
+    runner_node_image_declared:
+      project: "{{ runner_node_project }}"
+      profile: "{{ runner_node_profile }}"
+      image: "{{ runner_node_image }}"
+      packages: "{{ runner_node_image_packages }}"
+      agent:
+        version: "{{ runner_node_agent_version | regex_replace('^v', '') }}"
+        file: /var/cache/runner-node/{{ runner_node_agent_archive }}
+        sha256: "{{ runner_node_agent_sha256 }}"
+      base:
+        serial: "{{ runner_node_image_base_serial }}"
+        file: /var/cache/runner-node/{{ runner_node_image_base_file }}
+        sha256: "{{ runner_node_image_base_sha256 }}"
 
-- name: Write the command that builds the image of a job
-  ansible.builtin.template:
-    src: build-image.sh.j2
-    dest: /usr/local/sbin/runner-node-build-image
-    mode: "0755"
+- name: Install the program that builds the image of a job
+  ansible.builtin.copy:
+    src: build-image.ts
+    dest: /usr/local/lib/runner-node/build-image.ts
+    mode: "0644"
 
 - name: Write the units that build the image every week
   ansible.builtin.copy:
@@ -19,17 +35,16 @@
     - name: runner-node-image.service
       content: |
         [Unit]
-        Description=Build the image of a job VM again, with the runner agent and the packages of today
-        After=incus.service network-online.target
-        Wants=network-online.target
+        Description=Build the image of a job VM again, with the packages of today
+        After=incus.service
 
         [Service]
         Type=oneshot
-        ExecStart=/usr/local/sbin/runner-node-build-image
+        ExecStart=/usr/local/bin/node /usr/local/lib/runner-node/build-image.ts
     - name: runner-node-image.timer
       content: |
         [Unit]
-        Description=Every week: GitHub gives no job to a runner agent older than 63 days
+        Description=Every week: the image of a job gets the corrections of Ubuntu
 
         [Timer]
         OnCalendar=Sun 03:00
@@ -54,17 +69,22 @@
     daemon_reload: true
   when: not (ansible_check_mode and runner_node_image_units is changed)
 
-- name: Look for the image of a job
+- name: Read the image of a job
   ansible.builtin.command:
-    cmd: incus query /1.0/images/aliases/{{ runner_node_image }}?project={{ runner_node_project }}
-  register: runner_node_image_alias
+    cmd: incus image show --project {{ runner_node_project }} {{ runner_node_image }}
+  register: runner_node_image_now
   changed_when: false
   failed_when: false
   check_mode: false
 
-# Minutes, the first time: a VM is started, filled and published. Later the timer does it.
-- name: Build the image of a job, the first time
+# Minutes: a VM is started, filled and published. The image says which pins it was made from; when they are no
+# longer the pins of this apply, it is built again. Later the timer builds it, for the packages.
+- name: Build the image of a job, when there is none or it was made from other pins
   ansible.builtin.command:
-    cmd: /usr/local/sbin/runner-node-build-image
-  when: runner_node_image_alias.rc != 0
+    cmd: /usr/local/bin/node /usr/local/lib/runner-node/build-image.ts
+  vars:
+    made_from: "{{ (runner_node_image_now.stdout | from_yaml).properties if runner_node_image_now.rc == 0 else {} }}"
+  when: >-
+    made_from['runner-agent'] | default('') | string != runner_node_agent_version | regex_replace('^v', '')
+    or made_from['base-serial'] | default('') | string != runner_node_image_base_serial | string
   changed_when: true
