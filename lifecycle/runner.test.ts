@@ -26,6 +26,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { IMAGE } from "../job-image/job-image.ts";
 import { held, jobs } from "./workflow-jobs.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -83,8 +84,9 @@ for (const { where, job, steps, publicAlone } of all) {
     const holds = held(job, steps);
     test(`${where} takes the line: in a private repository it runs on the runner of the organization${holds.length > 0 ? `, with what it holds (${holds.join("; ")})` : ""}`, () => {
         assert.equal(job["runs-on"], THE_LINE, `${where}: \`runs-on\` is ${JSON.stringify(job["runs-on"])}. Every job that a private repository can start runs on the runner of its organization, so that no minute of GitHub is paid for. Write \`runs-on: ${THE_LINE}\`. A job for public repositories alone says so in its \`if:\`, with \`!github.event.repository.private\``);
-        // The machine of a job there has no Docker.
-        assert.equal(job.container, undefined, `${where}: \`container:\` needs Docker, which the runner of an organization does not have. Bring the program as a tool of mise.toml`);
+        // The one container a job may run in is the image of a job, by its digest: job-image/job-image.test.ts says
+        // which jobs do.
+        if (job.container !== undefined) assert.deepEqual(job.container, { image: `${IMAGE}@\${{ inputs.digest }}` }, `${where}: \`container:\` names another image than the image of a job by its digest. Bring the program as a tool of mise.toml`);
         assert.equal(job.services, undefined, `${where}: \`services:\` needs Docker, which the runner of an organization does not have. Start the service in a step`);
         for (const step of job.steps ?? []) assert.ok(!step.uses?.startsWith("docker://"), `${where}: \`uses: ${step.uses}\` needs Docker, which the runner of an organization does not have`);
     });

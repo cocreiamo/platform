@@ -19,8 +19,10 @@ const BROKERS = ["cf-contrib/cloudflare-sts@", "octo-sts/action@"];
 export const CACHE_SCOPE = /^project:cache-/;
 
 export const mentionsStored = (thing: unknown) => /\bsecrets\.\w|\bgithub\.token\b/.test(JSON.stringify(thing));
+/** The action that signs what a job made: it asks GitHub for the identity token of the job itself, and its file does not show it. */
+const SIGNERS = ["actions/attest-build-provenance@"];
 /** A step that asks GitHub itself for the identity token of the job, and uses it at once: no later step is given it. */
-export const readsIdentity = (step: Step) => /\bgetIDToken\b|\bACTIONS_ID_TOKEN_REQUEST_(?:TOKEN|URL)\b/.test(JSON.stringify(step));
+export const readsIdentity = (step: Step) => /\bgetIDToken\b|\bACTIONS_ID_TOKEN_REQUEST_(?:TOKEN|URL)\b/.test(JSON.stringify(step)) || SIGNERS.some((signer) => step.uses?.startsWith(signer));
 
 /** The steps of an action of this repository, which a workflow names `$/<folder>`; nothing for an action of others. */
 function ownSteps(uses: string | undefined): Step[] | undefined {

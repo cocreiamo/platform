@@ -1,0 +1,46 @@
+# Proves the image of a job in a real job: it runs in the image, by its digest, checks out the repository that calls
+# it, and runs its `mise run ci` as verify.yml does. It fails when a tool of the platform was downloaded, and tells
+# how long the tools of the project and `ci` took (job-image/prove.ts). The pull of the image is the step
+# "Initialize containers" on the page of the run.
+#
+# The job takes its runner by the line of the platform, like every other job. So the same file proves both places:
+# prove-job-image.yml calls it in this repository, which is public, on a runner of GitHub; a private repository of
+# an organization with a runner of its own calls it there:
+#
+#   on: { workflow_dispatch: { inputs: { digest: { description: "sha256:…", required: true } } } }
+#   permissions: {}
+#   jobs:
+#     prove:
+#       permissions: { contents: read }
+#       uses: cocreiamo/platform/.github/workflows/prove-job-image-in.yml@<commit> # <version>
+#       with: { digest: "${{ inputs.digest }}" }
+#
+# The runner must have Docker: GitHub starts a job container with it. The job holds no credential, and the image
+# is public, so the runner pulls it without signing in.
+name: Prove the image of a job
+
+on:
+  workflow_call:
+    inputs:
+      digest:
+        description: The digest of the image, as publish-job-image.yml printed it (sha256:…)
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  prove:
+    name: A job in the image
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
+    container:
+      image: ghcr.io/cocreiamo/job@${{ inputs.digest }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # some checks read every commit
+          persist-credentials: false
+      - uses: $/job-image

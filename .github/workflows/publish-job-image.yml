@@ -1,0 +1,72 @@
+# Publishes the image of a job: ghcr.io/cocreiamo/job, which job-image/Dockerfile builds. README.md, "The image of a
+# job", says what it holds.
+#
+# It runs when a file that the image is built from changes on main, and when a person asks ("Run workflow", on main).
+# It builds, pushes, signs the provenance of what it pushed, and prints the digest: the name that a job runs the image
+# by. The tag is the hash of the files that the image is built from (job-image/job-image.ts). A tag can move: a
+# second build of the same files takes it. A digest cannot, and the image of the first build stays under its own.
+#
+# The job runs the platform alone, at the commit of this workflow. The build runs job-image/Dockerfile, which
+# downloads the packages of job-image/packages and the tools of mise.lock, each checked; it gets no token. The
+# token of the job is given to the step that pushes, and the identity of the job to the step that signs: the last two.
+#
+# The first run creates the package. An owner of the organization then makes it public, once, in the settings of
+# the package: GitHub does not let a job do it, and it cannot be undone.
+name: publish-job-image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - job-image/Dockerfile
+      - job-image/packages
+      - mise.toml
+      - mise.lock
+      - .mise/locks/**
+  workflow_dispatch:
+
+permissions: {}
+
+# One at a time, each to its end: two pushes of one tag would leave the tag to chance.
+concurrency:
+  group: publish-job-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish
+    # A run by hand on another branch would publish an image that nobody reviewed.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # the push of the image, and of its attestation beside it
+      id-token: write # the identity that Sigstore certifies
+      attestations: write # the attestation, kept by GitHub too
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: $/.github/actions/mise
+        with:
+          install_args: node
+          cache: false
+      - env:
+          COMMIT: ${{ job.workflow_sha }}
+        run: mise run job-image:build
+      - id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: mise run job-image:publish
+      # It reads the sign-in to the registry that the step above left, to store the attestation beside the image.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/cocreiamo/job
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
