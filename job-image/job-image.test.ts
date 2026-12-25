@@ -135,6 +135,8 @@ test("what a job installed is told by the folders of the tools, a name that poin
     assert.throws(() => installed(data), /holds no tool: this job is not in the image of a job/);
     mkdirSync(join(data, "installs/node/24.1.0"), { recursive: true });
     symlinkSync("24.1.0", join(data, "installs/node/24"));
+    // The file that mise keeps beside the folders, seen in the image on 2026-12-25: it is no tool.
+    writeFileSync(join(data, "installs/.mise-installs.toml"), "");
     const before = installed(data);
     assert.deepEqual(before, ["node/24.1.0"]);
     mkdirSync(join(data, "installs/gitleaks/8.30.1"), { recursive: true });
