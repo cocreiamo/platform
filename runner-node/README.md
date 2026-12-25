@@ -177,9 +177,9 @@ By the name of the scale set:
 
     runs-on: linux-x64-ephemeral
 
-In an organization that uses this platform, no workflow writes that. The organization sets the variable
-`RUNNER_OF_PRIVATE_REPOSITORIES` to `linux-x64-ephemeral`, visible to its private repositories, and every job of
-a private repository takes it. Taking the variable away brings every job back to GitHub.
+In an organization that uses this platform, no workflow writes that: the organization variable
+`RUNNER_OF_PRIVATE_REPOSITORIES` names the scale set. [Where a job runs](../README.md#where-a-job-runs) says which
+jobs take it, what they are given, and how to turn it on and off.
 
 A job waits at GitHub while every slot is busy. A job on this capacity gets 4 processors, 2.75 GiB of memory and
 30 GiB of disk.
@@ -414,7 +414,7 @@ Nothing here removes the node itself. It is a machine that does this alone: inst
 | A node that is full of jobs has no room for the node | The defaults leave the node 2 GiB and the cache of ZFS 1 GiB on a machine of 16 GB, and 1 GiB more. Four jobs that each fill their 2.75 GiB leave that and nothing else |
 | A job is slow because of another | Processors and memory are limited for each VM. The disk is not: the jobs share its speed |
 | A job sends out what it holds | The internet is open to a job. A job that holds a credential runs no code of the project, and that is a rule of the workflows, not of this node |
-| Whoever takes the node takes what its jobs are given | With the workflows of the platform every job of a private repository runs here, the ones with credentials too: the key of a hosting, what the brokers give, a token that writes. Root on the node reads the memory and the disk of every VM. The node is trusted as GitHub is for its runners: see "What gets wider" in the [README of the platform](../README.md#what-gets-wider) |
+| Whoever takes the node takes what its jobs are given | With the workflows of the platform every job of a private repository runs here, the ones with credentials too: the key of a hosting, what the brokers give, a token that writes. Root on the node reads the memory and the disk of every VM. The node is trusted as GitHub is for its runners: see "What the runner of an organization is given" in the [README of the platform](../README.md#what-the-runner-of-an-organization-is-given) |
 | A job attacks others from the address of the node | Outbound traffic is not limited or logged |
 | A job learns internal names | A job asks the name server of its bridge, which asks the resolver of the node. It gets the answer, not the route |
 | A job reads its own bootstrap token | Root in the VM can read the configuration that Incus gave that VM. The token is of that instance alone and ends with it |

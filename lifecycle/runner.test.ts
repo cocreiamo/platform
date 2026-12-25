@@ -14,7 +14,7 @@
 // One kind of job does not take the line: a job that a private repository never starts, because its `if:` refuses
 // one (Scorecard, CodeQL). No list of jobs is kept here: the kind is read from the job.
 //
-// What gets wider. The runner of an organization is a machine that the organization keeps itself, and it is now given
+// What it is given. The runner of an organization is a machine that the organization keeps itself, and it is given
 // what a job is given: the keys of a hosting, the credentials of the brokers, a token that writes. Whoever controls
 // that machine controls those jobs. README.md, "Where a job runs", says it to whoever turns the runner on.
 //
@@ -101,6 +101,6 @@ test("the two places that tell an organization how to turn it on name the variab
 
 test("the README says what the runner of an organization is given, under the words that a reader looks for", () => {
     const readme = readFileSync(join(root, "README.md"), "utf8");
-    assert.match(readme, /^### What gets wider$/m);
+    assert.match(readme, /^### What the runner of an organization is given$/m);
     assert.match(readme, /runner_environment: self-hosted/);
 });

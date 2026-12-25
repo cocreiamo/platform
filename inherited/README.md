@@ -23,8 +23,8 @@ node = "24"
 The commands are TypeScript files that Node runs, so Node is a tool of the project: version 24 or newer. It is the
 only tool that a project names for them.
 
-With this and its `.github/workflows/lifecycle.yml`, which is the same in every repository and is shown at the top of
-[`lifecycle.yml`](../.github/workflows/lifecycle.yml) here, it has:
+With this and its `.github/workflows/lifecycle.yml`, whose two forms are shown at the top of
+[`lifecycle.yml`](../.github/workflows/lifecycle.yml) here and nowhere else, it has:
 
 | Command | What it does | The project |
 | --- | --- | --- |

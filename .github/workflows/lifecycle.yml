@@ -5,7 +5,22 @@
 # thing is for the author's pull request alone, the plan of what `resources.yaml` provides, and a person asks for it
 # with the label `plan`: the job Read below says how.
 #
-# In the repository, .github/workflows/lifecycle.yml, the same in all of them:
+# In the repository, .github/workflows/lifecycle.yml has one of two forms, and this comment is the one place that
+# shows them. The short one, which cocreiamo/template gives, is for a repository whose resources.yaml declares nothing:
+#
+#   name: lifecycle
+#   on:
+#     pull_request:
+#     push: { branches: [main], tags: ["v*"] }
+#   permissions: {}
+#   jobs:
+#     lifecycle:
+#       permissions: { actions: read, attestations: write, contents: write, id-token: write, pull-requests: write, security-events: write }
+#       uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<version>
+#
+# The longer one is for a repository that has a site or resources. It adds the run of every night (`schedule`), what
+# a person asks for by hand (`workflow_dispatch` with its inputs, passed on with `with:`), and the secrets of a
+# hosting and of its backups:
 #
 #   name: lifecycle
 #   on:
