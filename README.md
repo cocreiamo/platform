@@ -16,7 +16,7 @@ our own projects: nothing here is promised to others.
 | runs on a small machine and on a large one, and uses what each has | `mise run workers <kind>` in place of a number: [`inherited/README.md`](inherited/README.md), "Elastic" |
 | wants every file to have a licence | nothing more: `check:licences` is inherited, with its `reuse` |
 | is a static site, or the theme of a WordPress | `publish:` in its `resources.yaml`. A site is then asked which commit it serves |
-| needs a domain and its DNS records | `domain:` in its `resources.yaml`. The pull request shows the plan, and main applies that plan or nothing |
+| needs a domain and its DNS records | `domain:` in its `resources.yaml`. The pull request shows the plan when it has the label `plan`, and main applies that plan or nothing |
 | takes a record away, or changes one so that it must be made again | `destroys: [domain.<record>]` in its `resources.yaml`, for that change alone: the plan that is refused says the word to write |
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
 | serves its Tag Manager from its own domain | `tag-manager: {}` in its `resources.yaml` |

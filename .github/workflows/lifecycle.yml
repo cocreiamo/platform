@@ -1,6 +1,10 @@
 # The one workflow that a repository calls. It reads the event and the resources.yaml of the repository, in a job with
 # no credential, and starts what they ask for: verify, release, provide, publish, back up, restore.
 #
+# On the pull request of an author no job starts, and so no machine: the change is verified by the merge queue. One
+# thing is for the author's pull request alone, the plan of what `resources.yaml` provides, and a person asks for it
+# with the label `plan`: the job Read below says how.
+#
 # In the repository, .github/workflows/lifecycle.yml, the same in all of them:
 #
 #   name: lifecycle
@@ -61,10 +65,30 @@ jobs:
     name: Read
     # A change is verified once before it reaches main: by the merge queue, on its own pull request from trunk-merge/*,
     # on top of what is ahead of it. The pull request of the author is not verified: its author ran `mise run check`
-    # before the push, and the same run twice would tell nothing more. This job runs there all the same, and it is
-    # the only one that does every time: it checks out resources.yaml and no other file of the project, runs no code
-    # of the project, and says whether the change touches what is provided. If it does, the plan is made there, where
-    # a person reads it before asking for the merge. Every job below needs this one.
+    # before the push, and the same run twice would tell nothing more.
+    #
+    # So on the pull request of an author this job has one thing to say: whether the change touches what is provided.
+    # If it does, the plan is made there, where a person reads it before asking for the merge. Most changes touch
+    # nothing of it, and a job that starts costs a machine, which on the runner of an organization is more than the
+    # job (measured on 2026-12-25: 194 of 295 jobs were this one, 36 seconds each for 13 of work). So there the job is
+    # skipped by its `if:`, which GitHub answers with no machine, unless a plan may be wanted. An `if:` cannot see
+    # which files changed. It reads what the event carries:
+    #
+    # - the label `plan` on the pull request. Whoever changes resources.yaml puts it. GitHub reads the labels when the
+    #   pull request is opened, pushed to or opened again: a label put after that is read at the next push, or when
+    #   the pull request is closed and opened again. The workflow of a repository does not start for a label, and
+    #   needs no change;
+    # - the branch of the update that moves the release of the platform, which can plan another way. Nobody labels
+    #   that one: Renovate names its branch `renovate/platform`, or `renovate/major-platform`, after the group that
+    #   inherited/dependency-updates.json gives it.
+    #
+    # With the label and nothing provided changed, the job runs and plans nothing. Without the label and with
+    # resources.yaml changed, no plan is made, and nothing is lost but time: main applies only the plan that the pull
+    # request showed, so there the apply fails and changes nothing (provide.yml says what to do then).
+    #
+    # The job checks out resources.yaml and no other file of the project, and runs no code of the project. Every job
+    # below needs this one.
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/') || contains(github.event.pull_request.labels.*.name, 'plan') || (startsWith(github.head_ref, 'renovate/') && endsWith(github.head_ref, 'platform'))
     runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
@@ -122,8 +146,10 @@ jobs:
   verify:
     needs: read
     # It is called also where nothing is to verify: on the pull request of an author, and on main, where the merge
-    # queue verified that very tree. There Read answers `nothing`, verify.yml skips its job, and the check that the
-    # rules of the repository ask for is reported as skipped, not left missing.
+    # queue verified that very tree. On main Read answers `nothing` and verify.yml skips its job. On the pull request
+    # of an author Read is skipped or answers `nothing`, and verify.yml skips every job of its own by the event, whatever
+    # word it is given. Either way the check that the rules of the repository ask for is reported as skipped, not left
+    # missing, and no machine starts.
     if: always() && (needs.read.result == 'skipped' || needs.read.outputs.verify != '')
     permissions:
       contents: read
@@ -144,12 +170,13 @@ jobs:
       attestations: write
     uses: $/.github/workflows/release.yml
 
-  # Called whenever Read ended well, also with nothing to provide: provide.yml then skips its job, and the check
-  # `lifecycle / provide / Provide` is reported as skipped. The rules of a repository can so ask for it on every pull
-  # request: a plan that failed, or that was never made because Read failed, keeps the change out of main.
+  # Called whenever Read ended well, also with nothing to provide, and where Read was skipped, which gives no word:
+  # provide.yml then skips its job, and the check `lifecycle / provide / Provide` is reported as skipped. The rules of
+  # a repository can so ask for it on every pull request: a plan that failed, or that was never made because Read
+  # failed, keeps the change out of main. A plan that was never asked for does not: main refuses that one.
   provide:
     needs: read
-    if: always() && needs.read.result == 'success'
+    if: always() && (needs.read.result == 'success' || needs.read.result == 'skipped')
     permissions:
       contents: read
       id-token: write

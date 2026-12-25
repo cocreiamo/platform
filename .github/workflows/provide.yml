@@ -9,6 +9,13 @@
 # plans nothing: nobody opens it. On main, Atmos finds the pull request that was merged as the commit, takes the plan
 # of its last commit, makes a new plan and compares the two: main applies what was shown, or nothing.
 #
+# The author asks for that plan with the label `plan` on the pull request, put before the last push (lifecycle.yml,
+# at the job Read, says why); the update that moves the release of the platform gets its plan with no label. A change
+# of resources.yaml that was merged with no plan is not applied: on main this job fails, because Atmos finds no plan to
+# verify against, and what is online stays as it was. Nothing is lost, and the look of the night fails until it is
+# applied. To apply it, open another pull request that changes resources.yaml, were it by one comment, with the
+# label: its plan shows all that is still to change, and main applies that.
+#
 # A plan that would destroy something, or destroy it and make it again, is refused unless resources.yaml names it
 # under `destroys`: on the pull request, and again on main just before the apply. provide/destroys.ts.
 #
