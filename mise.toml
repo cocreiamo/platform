@@ -15,8 +15,9 @@ lockfile_platforms = ["linux-x64"]
 includes = ["inherited/tasks"]
 
 [tools]
-# The commands are TypeScript, run by Node.
-node = "24"
+# The commands are TypeScript, run by Node. One version in every place: runner-node/pins.yml names the same, and the
+# group "Node.js" of inherited/dependency-updates.json moves them in one pull request.
+node = "26.15.1"
 bazelisk = "1.31.0"
 "github:buchgr/bazel-remote" = "2.6.4"
 restic = "0.20.0"

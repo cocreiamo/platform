@@ -41,6 +41,12 @@ export const breakingReleases: Record<number, string> = {
  * the tag (inherited/shape.ts says why, at `Place`). Both are read, and the tag is written.
  */
 const BY_COMMIT = "[0-9a-f]{40}";
+
+/**
+ * The Node that step 4 gives a repository that names none: the one that the commands of this release run on, read
+ * from the mise.toml of the platform beside this folder. No version is written here, so none is left behind.
+ */
+export const NODE = /^node = "(\d+\.\d+\.\d+)"$/m.exec(readFileSync(join(import.meta.dirname, "../mise.toml"), "utf8"))![1]!;
 const RELEASE = "v\\d+\\.\\d+\\.\\d+";
 
 /** The tools that only the check of the licences used, each with the words that show somebody else uses it. */
@@ -90,7 +96,7 @@ export function migrate(repository: string, platform: string, say: (line: string
     }
     // 4. (v5) Node is a tool of the repository.
     if (!/^node\s*=/m.test(miseToml)) {
-        const node = '# The inherited commands run on it.\nnode = "24.24.0"\n';
+        const node = `# The inherited commands run on it.\nnode = "${NODE}"\n`;
         miseToml = miseToml.includes("[tools]\n") ? miseToml.replace("[tools]\n", () => `[tools]\n${node}`) : `${miseToml.replace(/\n+$/, "")}\n\n[tools]\n${node}`;
     }
     // 5. (v6) The tools that only that check used go away, each unless something else here uses it: its word in what

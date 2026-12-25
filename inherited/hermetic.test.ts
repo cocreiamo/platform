@@ -95,7 +95,7 @@ const verified = {
 };
 /** A repository that runs Composer with nothing of the machine, but for what `tools` and `more` change. */
 const withComposer = (run: string, more: Record<string, string> = {}, tools = `${COMPOSER}\n${PHP}`) => ({
-    "mise.toml": `[tasks.build]\nrun = ${JSON.stringify(run)}\n\n[tools]\nnode = "24"\n${tools}\n\n[env]\nA = "1"\n`,
+    "mise.toml": `[tasks.build]\nrun = ${JSON.stringify(run)}\n\n[tools]\nnode = "26"\n${tools}\n\n[env]\nA = "1"\n`,
     ...verified, ...more,
 });
 const install = "COMPOSER_ROOT_VERSION=1.0.0 composer install";
@@ -114,7 +114,7 @@ test("composer of the machine is refused; the composer that mise.toml names as a
     accepts(withComposer(`${install.replace("composer", "composer.phar")}`, {}, `"github:composer/composer" = "2.9.2"\n${PHP}`));
     refuses(withComposer(`${install.replace("composer", "composer.phar")}`), /`composer\.phar install` runs the composer that the machine happens to have/);
     // A tool of another table is not a tool.
-    refuses({ "mise.toml": `[tasks.build]\nrun = "${install}"\n\n[tools]\nnode = "24"\n${PHP}\n\n[env]\n${COMPOSER}\n`, ...verified }, /runs the composer that the machine/);
+    refuses({ "mise.toml": `[tasks.build]\nrun = "${install}"\n\n[tools]\nnode = "26"\n${PHP}\n\n[env]\n${COMPOSER}\n`, ...verified }, /runs the composer that the machine/);
     // Other words of Composer install nothing.
     accepts(task("composer validate && composer dump-autoload"));
 });
