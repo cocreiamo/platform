@@ -12,9 +12,11 @@
 # that file until it answers with this commit. When it does not, the job fails: the Worker has the new version and the
 # address shows another (README.md, "Going back after a wrong publish").
 # A theme: nothing else is sent, WordPress and the plugins are updated by the hosting. The built files are what the
-# theme folder holds online: `theme`, and `vendor` when the theme needs it. For a repository named <name> the folder
-# is <name>-theme. When the site stops answering, the previous theme goes back by itself. The folder online holds a
-# file `version` with the commit; the address is not asked for it, since a hosting may not serve that file.
+# theme folder holds online: `theme`, and `vendor` when the theme needs it. Which folder that is, WordPress says: the
+# one of its active theme, <folder>/theme. So the first time a person puts the theme on the server and activates it,
+# and the name of the repository changes nothing. When the site stops answering, the previous theme goes back by
+# itself. The folder online holds a file `version` with the commit; the address is not asked for it, since a hosting
+# may not serve that file.
 name: Publish
 
 on:

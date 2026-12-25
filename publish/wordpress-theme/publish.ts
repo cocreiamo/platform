@@ -16,18 +16,26 @@ async function problem(home: string, theme: string): Promise<string | undefined>
     }
 }
 
-await task(() => withHosting(async ({ name, server, remote, copy }) => {
+await task(() => withHosting(async ({ server, remote, copy }) => {
     const { THEME_FILES, PREVIEW, COMMIT } = required(["THEME_FILES", "PREVIEW", "COMMIT"]);
-    const theme = `${name}-theme`;
     for (const file of ["theme/style.css", "theme/functions.php"]) {
         if (!statSync(join(THEME_FILES, file), { throwIfNoEntry: false })) throw new Failure(`The build wrote no ${file}`);
     }
-    const online = quote(`${server.path}/wp-content/themes/${theme}`);
+    const wp = `wp --path=${quote(server.path)}`;
+    const option = (name: string) => remote(`${wp} option get ${name} --skip-plugins --skip-themes`, { capture: true }).output.trim();
+    const home = option("home");
+    // WordPress says which folder the theme is in: the active theme, which with a child theme is the child. No name
+    // that the repository has, or once had, finds it. What is sent holds the theme in `theme`, so the active theme
+    // is <folder>/theme; any other is not one that a publish wrote, and is not replaced.
+    const active = option("stylesheet");
+    const theme = /^([^/]+)\/theme$/.exec(active)?.[1];
+    if (!theme || theme === "." || theme === "..") throw new Failure(`The active theme of the site is ${active || "not set"}, and this publish replaces only a theme that lives in <folder>/theme. Activate the theme of this repository in WordPress, then publish again`);
+    const folder = `${server.path}/wp-content/themes/${theme}`;
+    const online = quote(folder);
     const next = quote(`next-${theme}`);
     const previous = quote(`previous-${theme}`);
-    const wp = `wp --path=${quote(server.path)}`;
-
-    const home = remote(`test -d ${online} && ${wp} option get home --skip-plugins --skip-themes`, { capture: true }).output.trim();
+    // 1: it is not there.
+    if (remote(`test -d ${online}`, { accept: [0, 1] }).status === 1) throw new Failure(`The theme folder ${folder} is not on the server`);
     const before = await problem(home, theme);
     if (before) throw new Failure(`Nothing was published, because the site already has a problem: ${before}`);
 
