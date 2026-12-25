@@ -14,8 +14,8 @@ where.
 | You want to | Read or run |
 |---|---|
 | Prepare a machine | [`bootstrap.sh`](bootstrap.sh), below: one command, with a dry run |
-| Know what the apply does | [`roles/runner_node/tasks/main.yml`](roles/runner_node/tasks/main.yml), seven steps in order |
-| Change the size or the number of the job VMs | [`roles/runner_node/defaults/main.yml`](roles/runner_node/defaults/main.yml) names every value |
+| Know what the apply does | [`roles/runner_node/tasks/main.yml`](roles/runner_node/tasks/main.yml), eight steps in order |
+| Change the size or the number of the job VMs, or how many stand ready | [`roles/runner_node/defaults/main.yml`](roles/runner_node/defaults/main.yml) names every value; [The capacity, and the VMs that wait](#the-capacity-and-the-vms-that-wait) |
 | Know which versions are installed | [`pins.yml`](pins.yml): everything that is downloaded, each with its checksum |
 | Prove that a node is what it must be | [`ACCEPTANCE.md`](ACCEPTANCE.md): the list of tests, and how to run them |
 | Prove it in a real job | [`runner-canary.yml`](../.github/workflows/runner-canary.yml) |
@@ -25,16 +25,16 @@ How it works:
 
 - [GARM](https://github.com/cloudbase/garm) asks GitHub whether an organization has jobs waiting. GitHub never calls
   the node: no port is open to the internet, and there is no webhook.
-- For each job, GARM asks [Incus](https://linuxcontainers.org/incus/) for a virtual machine, made from an image that
-  the node builds from pinned parts.
-- The runner agent in the VM takes one job. When the job ends, GARM deletes the VM and its disk.
+- GARM asks [Incus](https://linuxcontainers.org/incus/) for virtual machines, made from an image that the node
+  builds from pinned parts. It keeps the node full of them: a job finds a VM that is started and waiting.
+- The runner agent in the VM takes one job. When the job ends, GARM deletes the VM and its disk, and makes another.
 - The VM holds the runner agent and Docker, and nothing of a project. A job names the container image it runs in.
 - A job reaches the internet. It does not reach the node, private networks, or another job.
 
 ## What a node must be
 
 - Ubuntu 26.04 on x86-64, with virtualization on in the firmware (`/dev/kvm` exists).
-- Memory for the job VMs, plus 3 GiB. With the default size that is 14 GiB.
+- Memory for the job VMs, plus 3 GiB. With the default size that is 15 GiB, which a machine sold with 16 GB has.
 - A root filesystem with free space. The storage of the jobs becomes one file on it, 95% of what is free at the
   first apply. The machine should do nothing else that fills its disk.
 - An outbound connection to the internet. No inbound port.
@@ -100,9 +100,11 @@ Write it in `/etc/runner-node/overrides.yml`, with the name it has in
 [`defaults/main.yml`](roles/runner_node/defaults/main.yml), then run the dry run and the apply:
 
     runner_node_slots: 2
+    runner_node_idle_vms: 2
     runner_node_vm_memory_mib: 6144
 
-The size of the storage is the exception: it is decided at the first apply and never changed after.
+The VMs that stand ready are never more than the slots: the apply refuses the two numbers otherwise. The size of
+the storage is the exception: it is decided at the first apply and never changed after.
 
 ## The GitHub App
 
@@ -139,7 +141,7 @@ By hand, with GARM's own commands. The registrations of a node are not in git.
 
 ### What the admin of the node does
 
-Replace `example-org`, `<APP_ID>` and `<INSTALLATION_ID>`. `3` is the number of slots of the node.
+Replace `example-org`, `<APP_ID>` and `<INSTALLATION_ID>`. `4` is the number of slots of the node.
 
     sudo garm-cli github credentials add --name example-org --description "The runners of example-org" \
       --endpoint github.com --auth-type app --app-id <APP_ID> --app-installation-id <INSTALLATION_ID> \
@@ -149,11 +151,17 @@ Replace `example-org`, `<APP_ID>` and `<INSTALLATION_ID>`. `3` is the number of 
 
     sudo garm-cli scaleset add --org example-org --provider-name incus --name linux-x64-ephemeral \
       --image job --flavor job --runner-group private-repositories --runner-prefix job \
-      --min-idle-runners 0 --max-runners 3 --extra-specs '{"disable_updates": true}' --enabled
+      --min-idle-runners 0 --max-runners 4 --extra-specs '{"disable_updates": true}' --enabled
+
+The scale set makes a VM when a job arrives. The next command gives it the VMs that stand ready, as every apply
+does; GARM starts making them at once:
+
+    sudo node /usr/local/lib/runner-node/scale-sets.ts
 
 Then look:
 
     sudo garm-cli scaleset list
+    sudo incus list --project jobs
     sudo journalctl -u garm -n 50
 
 `garm-cli` works for root, which the apply signed in. The sign-in lasts a year; after that,
@@ -173,8 +181,59 @@ In an organization that uses this platform, no workflow writes that. The organiz
 `RUNNER_OF_PRIVATE_REPOSITORIES` to `linux-x64-ephemeral`, visible to its private repositories, and every job of
 a private repository takes it. Taking the variable away brings every job back to GitHub.
 
-A job waits at GitHub while every slot is busy. A job on this capacity gets 4 processors, 3.5 GiB of memory and
+A job waits at GitHub while every slot is busy. A job on this capacity gets 4 processors, 3 GiB of memory and
 30 GiB of disk.
+
+## The capacity, and the VMs that wait
+
+Three numbers, in [`defaults/main.yml`](roles/runner_node/defaults/main.yml):
+
+| | Default | What it is |
+|---|---|---|
+| `runner_node_slots` | 4 | How many job VMs exist at once, whoever asks. Incus refuses one more |
+| `runner_node_vm_memory_mib` | 3072 | The memory of each, with 4 processors (`runner_node_vm_vcpus`) |
+| `runner_node_idle_vms` | 4 | How many VMs stand ready before any job asks |
+
+**The slots are a trade.** The apply refuses a machine where the slots, each with its VM full, do not leave 2 GiB
+to the node and 1 GiB to the cache of ZFS. A machine of 16 GB holds 4 VMs of 3 GiB (15360 of its 15374 MiB) or 3
+of 3.5 GiB. The default is 4 VMs of 3 GiB: one job more at a time, and half a GiB less for each. A job that needs
+more than 3 GiB is killed by the kernel of its VM; a node for such jobs gets fewer slots in its overrides. Nothing
+is left over: a kernel that counts a few MiB less makes the apply refuse the machine, and say so.
+
+**The node is always full.** A VM takes a minute or more to be made, started and joined to GitHub, and a job
+that takes half a minute waited for that every time. So GARM keeps VMs started and waiting
+(its `min-idle-runners`): a job that finds one starts at once, and GARM makes the next one meanwhile. The default
+keeps as many as the slots, so every slot holds a VM that runs a job or a VM that waits for one. When more jobs
+arrive at once than there are slots, the others wait at GitHub as before, for a slot to make its next VM.
+
+What a VM that waits costs: no processor, the disk that its start wrote (the disk is thin), and the memory that
+it has touched, a part of its size. The apply already counts every slot as a full VM, so a node that passes it has
+the memory for a full node, waiting or working. `runner_node_idle_vms: 0` gives back the node that makes every VM
+when its job arrives.
+
+**A VM that waited is used once, like any other.** GARM makes every runner for one job, with a just-in-time
+configuration of GitHub ("These self-hosted runners perform at most one job before being automatically removed",
+GitHub, secure use of Actions), and destroys the VM when GitHub says that the job is over
+(`workers/scaleset/scaleset_helper.go` of GARM, `HandleJobsCompleted`). It keeps
+`min-idle-runners` plus the jobs that GitHub assigned, never more than `max-runners`
+(`workers/scaleset/scaleset.go`, `targetRunners`), and counts as usable only a runner that waits, runs a job or
+is being made: one whose job ended is replaced, never given a second job (`usableRunnerCount`).
+
+**A VM that waits does not expire, and does not outlive its image.** GARM gives a VM 20 minutes to join GitHub
+and takes it away when it has not (`reapTimedOutRunners`); one that joined waits as long as it must. When GitHub
+forgets a runner, GARM destroys its VM and makes another (`consolidateRunnerState`). The build of the image,
+every week and when a release changes what the image is made of, first destroys every VM that waits and lets GARM
+make them again from the new image: no VM waits longer than a week on a node whose weekly build works. An apply
+that changes the size of a job does the same. A VM that runs a job is never touched: it ends with its job.
+
+The numbers are of the node, not of a registration. Every apply, and the build of the image when it ends, holds
+every scale set to them: `max-runners` is the slots, and `min-idle-runners` its share of the VMs that stand
+ready. A number changed by hand comes back at the next apply. By hand:
+
+    sudo node /usr/local/lib/runner-node/scale-sets.ts --check     # what would change
+    sudo node /usr/local/lib/runner-node/scale-sets.ts             # hold every scale set to the numbers of the node
+    sudo node /usr/local/lib/runner-node/scale-sets.ts --replace   # destroy the VMs that wait; GARM makes new ones
+    sudo node /usr/local/lib/runner-node/scale-sets.ts --hold      # destroy them and keep none, until the second line
 
 ## The environment of a job is its container
 
@@ -242,23 +301,26 @@ the file starts with the lines to copy. Two jobs run the tests of the job side: 
 virtualization, and that the second job finds nothing of the first. Run it after the registration, then every
 week.
 
-On the node, while no job runs, this must be empty:
+On the node, this shows the VMs that wait and those that run a job, never more than the slots. While no job runs
+their names are the runners that GARM calls `idle`:
 
     sudo incus list --project jobs
+    sudo garm-cli runner list --all
 
 ## Sharing between organizations
 
-There is no share. Every registered organization may use every free slot, and a job that runs is never stopped
-for another. The scale set of each organization has `--max-runners` equal to the slots of the node; the project of
-Incus refuses one VM more than the slots, whoever asks.
+Every registered organization may fill the node: the scale set of each has `--max-runners` equal to the slots, and
+the project of Incus refuses one VM more than the slots, whoever asks. A job that runs is never stopped for
+another.
 
-When one organization keeps the others waiting, lower its maximum:
+The VMs that stand ready are another matter: a VM that waits belongs to one organization, and holds its slot. The
+node divides them between the scale sets that are enabled, in whole VMs. With one organization it keeps all 4.
+With two, each keeps 2 ready, and while one of them has no job the other runs 2 jobs at a time, not 4: the slots
+of the first are full of VMs that wait for it. To leave slots that either may take, lower the number in the
+overrides: `runner_node_idle_vms: 2` keeps one VM ready for each of two organizations, and two slots free.
 
-    sudo garm-cli scaleset list
-    sudo garm-cli scaleset update <ID> --max-runners 1
-
-Idle runners start at zero: a job waits for its VM to boot. `--min-idle-runners 1` keeps one VM ready for one
-organization, and keeps one slot from all the others.
+The apply writes both numbers on every scale set, so neither is a place to hold one organization back by hand:
+what is changed there lasts until the next apply. There are no shares.
 
 ## Upgrade
 
@@ -290,6 +352,14 @@ checks them, and the build installs those files. What they need beside themselve
 A node applies a release when its admin runs the bootstrap with it. Nothing on the node follows the releases by
 itself.
 
+An apply stops no job. GARM is restarted when its program or its configuration changed: the VMs are of Incus, and
+a job that runs goes on while GARM is away. The VMs that wait were made before the apply, so what is new replaces them: a
+new image, in the build itself, and a new size of a job, at the end of the apply. GARM takes away a VM that
+waits by first taking its runner away at GitHub, and leaves the VM alone when GitHub refuses because a job just
+arrived there. The build needs one slot: it lowers `max-runners` by one while it runs, and waits up to a quarter
+of an hour for a job to end when every slot is busy. A VM that runs a job when the size of a job changes keeps
+running; Incus applies to it what it can of the new size.
+
 To build the image now:
 
     sudo systemctl start runner-node-image.service
@@ -313,13 +383,18 @@ this repository holds it, and the admin applies that release. Nothing on the nod
 ## Turning it off, and leaving
 
 Stop taking jobs. Jobs that ask for the capacity then wait at GitHub, so take away the variable of the
-organization first:
+organization first. Then destroy the VMs that wait, which GitHub would still give a job to, and stop GARM:
 
+    sudo node /usr/local/lib/runner-node/scale-sets.ts --hold
     sudo systemctl disable --now garm
+
+To take jobs again: `sudo systemctl enable --now garm`, then `sudo node /usr/local/lib/runner-node/scale-sets.ts`.
 
 Unregister one organization. The owner then uninstalls the App and deletes the runner group:
 
     sudo garm-cli scaleset list
+    sudo garm-cli scaleset update <ID> --enabled=false --min-idle-runners 0
+    sudo garm-cli scaleset runner list <ID>     # until it is empty: GARM destroys the VMs that wait
     sudo garm-cli scaleset delete <ID>
     sudo garm-cli organization delete example-org
     sudo garm-cli github credentials list
@@ -334,7 +409,9 @@ Nothing here removes the node itself. It is a machine that does this alone: inst
 | A job escapes its VM | The wall is KVM and QEMU, as Ubuntu ships them. A flaw there is the node and every later job. Keep the machine updated |
 | Whoever takes GARM takes the node | GARM's user is in the group of Incus, which is root in effect. Every job VM reaches GARM's port; what stands there is GARM's own login and the token of each instance |
 | Whoever takes the node takes the key of the App | The key is in GARM's database, encrypted with a passphrase that is on the same disk. With it, runners can be registered in every organization that installed the App, and their jobs received |
-| One organization starves another | There are no shares. See "Sharing between organizations" |
+| One organization starves another | There are no shares, and the VMs that wait for one organization hold their slots from the others. See "Sharing between organizations" |
+| A VM waits for days before its job | It holds the configuration of its runner all that time, and gets no update of Ubuntu while it waits. The weekly build of the image replaces every VM that waits; when that build fails, they grow old with the image, and `host_side.ts` fails on the age of the image |
+| A node that is full of jobs has no room for the node | The defaults leave the node 2 GiB and the cache of ZFS 1 GiB on a machine of 16 GB, and no more. Four jobs that each fill their 3 GiB leave nothing else |
 | A job is slow because of another | Processors and memory are limited for each VM. The disk is not: the jobs share its speed |
 | A job sends out what it holds | The internet is open to a job. A job that holds a credential runs no code of the project, and that is a rule of the workflows, not of this node |
 | Whoever takes the node takes what its jobs are given | With the workflows of the platform every job of a private repository runs here, the ones with credentials too: the key of a hosting, what the brokers give, a token that writes. Root on the node reads the memory and the disk of every VM. The node is trusted as GitHub is for its runners: see "What gets wider" in the [README of the platform](../README.md#what-gets-wider) |
@@ -373,8 +450,19 @@ There is no wall between organizations beyond the wall between jobs.
 | An upgrade from the release before, with the storage, the database of GARM and a registration kept | Yes, from v8.1.0 | Yes, from v8.1.0 to v9.1.0 | Not needed |
 | An apply is refused when the pinned agent is too far behind | Yes, by hand | No | Not needed |
 | Renovate proposes a newer pin, the day and checksum of the image base together, a newer package of Docker, a newer digest of the test image | Cannot be | Cannot be | No: only that its patterns find every pin, and that its transform reads the index of Canonical |
-| The default size, 3 VMs of 3.5 GiB | No: the throwaway VM ran 2 of 2 GiB | No | Not needed |
+| The default size, 4 VMs of 3 GiB | No: the throwaway VM runs 2 of 2 GiB | No | Not needed |
+| VMs stand ready before any job, one serves one job and is destroyed, another takes its place: `github_side.ts` as it is now | No | No | No |
+| A scale set that was registered before gets the slots and the VMs that stand ready at the apply | No | No | No |
+| A real job starts on a VM that waited | Cannot be | No | No |
+| The build of the image destroys the VMs that wait, takes its slot, and gives the scale sets their numbers back | No | No | Not needed |
+| What a VM that waits costs in memory, how long GitHub keeps a runner that waits, and that GitHub refuses to take away a runner that just got a job | No | No | No: the last is read in the code of GARM, which counts on it |
 | What GARM does when Incus refuses a VM over the limit | No | No | No |
+
+The last six lines came with the release that keeps VMs ready, and nothing of them was run on a node or in a
+throwaway VM before it was released: what ran is the rules that need no node (`unit.test.ts`). That release also
+changed `github_side.ts` and `host_side.ts`, so every "Yes" above them is of the node that made each VM when its
+job arrived, and stands for the tests as they were then. The first apply of that release on a node, and the three
+test files after it, are the proof that is missing.
 
 "Yes" is two runs of [`throwaway/prove.sh`](throwaway/prove.sh), each from a new guest. One with `FROM=v8.1.0`, on a
 machine first prepared with that release: whole, at the commit before the one that wrote this line. One on a clean
@@ -393,6 +481,9 @@ it stops.
   cannot is guarded, with the reason beside it.
 - **Nothing is read as "fine" when it is missing.** The secrets, `/dev/kvm`, the memory and the range of the bridge
   are checked together, before the first change.
+- **A scale set is registered by hand, and sized by the node.** How many VMs it may make and how many it keeps
+  ready are numbers of the node, like the size of a job: one program holds every scale set to them at each apply,
+  and takes them back for the time of a build. It asks GARM, and destroys nothing itself.
 - **Incus is declared, not scripted.** One file says the storage, the bridge, the project and the size of a job,
   and `incus admin init --preseed` makes Incus hold it: [`incus.yaml.j2`](roles/runner_node/templates/incus.yaml.j2).
   It changes only what differs, and never deletes.
@@ -403,8 +494,8 @@ it stops.
 - **TypeScript, run by Node, with no package.** The apply installs one pinned Node, from the archive of
   nodejs.org and not from Ubuntu: one file with one checksum, the version that the repository itself uses, and new
   enough to run TypeScript as it is written. Only the program is unpacked, about 120 MB. The programs of the node
-  ([`build-image.ts`](roles/runner_node/files/build-image.ts)), the tests and the fake GitHub import nothing but
-  what Node brings: the node never runs `npm`.
+  ([`build-image.ts`](roles/runner_node/files/build-image.ts), [`scale-sets.ts`](roles/runner_node/files/scale-sets.ts)),
+  the tests and the fake GitHub import nothing but what Node brings: the node never runs `npm`.
 - **The image of a job gets no Node for the tests.** `job_side.ts` is one file, run by the Node that the runner
   agent of GitHub already brings for the actions (`externals/node24`). The cost in the image is zero.
 - **What is not TypeScript, and why.**

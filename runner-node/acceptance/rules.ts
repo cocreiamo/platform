@@ -18,6 +18,15 @@ export function poolBytes(freeBytes: number, sharePercent: number): number {
     return size;
 }
 
+/**
+ * The memory that a node needs, in MiB: every slot with its VM full, the cache of ZFS at its cap, and 2 GiB for the
+ * node itself. The apply refuses a machine that has less (tasks/preflight.yml). A VM that waits for a job counts as
+ * a full one: it may get a job at any moment.
+ */
+export function memoryNeededMib(slots: number, vmMemoryMib: number, zfsArcMaxMib: number): number {
+    return slots * vmMemoryMib + zfsArcMaxMib + 2048;
+}
+
 /** A release of the runner agent, as the API of GitHub lists it (GET /repos/actions/runner/releases). */
 export type AgentRelease = { tag_name: string; published_at: string; draft: boolean; prerelease: boolean };
 

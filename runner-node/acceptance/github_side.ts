@@ -4,13 +4,16 @@
 //
 // It runs ON the node, as root. It registers a fake GitHub (github_fake.ts, on the loopback) in the real GARM of the
 // node, as an organization is registered by hand: endpoint, credentials of a GitHub App, organization, scale set.
-// Then, twice: the fake assigns a job; GARM asks the provider for a VM; the VM appears; job_side.ts runs inside it;
-// the fake says the job is over; the VM and its disk disappear. The first VM leaves a marker that the second must
-// not find. A third VM runs beside the second, to prove that two jobs do not see each other. Each of the two pulls a
-// container image of ghcr.io; the log and the files of the cache of the node then prove that the second got every
-// layer from the node.
+// The scale set keeps as many VMs ready as the node declares (runner_node_idle_vms): GARM makes them before any job
+// is assigned. Then, twice: the fake assigns a job and gives it to a VM that waits, as GitHub does; job_side.ts
+// runs inside it; the fake says the job is over; the VM and its disk disappear, and GARM makes another VM in its
+// place. The first VM leaves a marker that the second must not find. A third VM runs beside the second, to prove
+// that two jobs do not see each other. Each of the two pulls a container image of ghcr.io; the log and the files of
+// the cache of the node then prove that the second got every layer from the node.
 //
-// At the end it takes away everything it registered. It needs no GitHub and touches none.
+// While it runs, the scale sets of the node keep no VM ready (scale-sets.ts, `hold`): the VMs that wait there are
+// destroyed first, and made again at the end. At the end it takes away everything it registered. It needs no
+// GitHub and touches none.
 //
 // What it does not prove is written at the top of github_fake.ts: the runner agent in the VM never gets a job.
 import assert from "node:assert/strict";
@@ -20,6 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { declare, garmRuns, hold } from "../roles/runner_node/files/scale-sets.ts";
 import { declared } from "./declared.ts";
 import { GitHubFake } from "./github_fake.ts";
 
@@ -81,23 +85,39 @@ async function wait<T>(what: string, condition: () => Promise<T | undefined | nu
 }
 
 describe("from a job to no VM", () => {
-    let fake: GitHubFake;
+    let fake: GitHubFake | undefined;
     let folder: string;
+    // The scale set of the test, as GARM numbers it.
+    let scaleSet = "";
+    // Whether the scale sets of the node were emptied of ready VMs, and must get them back.
+    let held = false;
     const requests = new Map<string, number>();
     // What the proof about the cache of images needs from the test before it.
     const pulls: { address: string; from: number }[] = [];
 
     async function unregister(): Promise<void> {
-        for (const scaleSet of (await garm(["scaleset", "list"], false)) ?? []) {
-            if (scaleSet.name !== SCALE_SET) continue;
-            await garm(["scaleset", "update", String(scaleSet.id), "--enabled=false", "--max-runners", "0"], false);
-            for (const runner of (await garm(["scaleset", "runner", "list", String(scaleSet.id)], false)) ?? []) await garm(["runner", "delete", "--force-remove-runner", runner.name], false);
-            for (const deadline = Date.now() + 180_000; Date.now() < deadline && ((await garm(["scaleset", "runner", "list", String(scaleSet.id)], false)) ?? []).length > 0; await sleep(3000));
-            await garm(["scaleset", "delete", String(scaleSet.id)], false);
+        for (const found of (await garm(["scaleset", "list"], false)) ?? []) {
+            if (found.name !== SCALE_SET) continue;
+            // No VM is kept ready and none is made any more; then every runner is taken away, again and again until
+            // none is left: GARM refuses to take away one that it is still making.
+            await garm(["scaleset", "update", String(found.id), "--enabled=false", "--min-idle-runners", "0", "--max-runners", "0"], false);
+            for (const deadline = Date.now() + 600_000; Date.now() < deadline; await sleep(3000)) {
+                const runners = (await garm(["scaleset", "runner", "list", String(found.id)], false)) ?? [];
+                if (!Array.isArray(runners) || runners.length === 0) break;
+                for (const runner of runners) await garm(["runner", "delete", "--force-remove-runner", runner.name], false);
+            }
+            await garm(["scaleset", "delete", String(found.id)], false);
         }
         await garm(["organization", "delete", ORGANIZATION, "--endpoint", ENDPOINT], false);
         for (const credential of (await garm(["github", "credentials", "list"], false)) ?? []) if (credential.name === ENDPOINT) await garm(["github", "credentials", "delete", String(credential.id)], false);
         await garm(["github", "endpoint", "delete", ENDPOINT], false);
+    }
+
+    /** The VMs of the scale set of the test that wait for a job: started, and their runner agent installed. */
+    async function ready(): Promise<string[]> {
+        const running = new Set((await vms()).filter((each) => each.status === "Running").map((each) => each.name));
+        const runners = (await garm(["scaleset", "runner", "list", scaleSet], false)) ?? [];
+        return (Array.isArray(runners) ? runners : []).filter((each) => each.status === "running" && each.runner_status === "idle" && running.has(each.name)).map((each) => each.name as string);
     }
 
     before(async () => {
@@ -113,30 +133,49 @@ describe("from a job to no VM", () => {
         const address = await fake.start();
         await unregister(); // what a run that was killed may have left
 
+        // The scale sets of the node keep VMs ready, which fill the slots: for the time of the test they keep none.
+        held = garmRuns();
+        if (held) await hold(false);
+        assert.deepEqual((await vms()).map((each) => each.name), [], `the project ${PROJECT} must be empty before the test: run it when no job is running`);
+
         // The same commands as the README gives to register an organization, with the fake in place of github.com.
         await garm(["github", "endpoint", "create", "--name", ENDPOINT, "--description", "The fake GitHub of the acceptance test", "--base-url", address, "--api-base-url", `${address}/api/v3`, "--upload-url", `${address}/api/uploads`]);
         await garm(["github", "credentials", "add", "--name", ENDPOINT, "--description", "The App of the fake GitHub", "--endpoint", ENDPOINT, "--auth-type", "app", "--app-id", "1001", "--app-installation-id", "2002", "--private-key-path", key]);
         await garm(["organization", "add", "--name", ORGANIZATION, "--credentials", ENDPOINT, "--random-webhook-secret"]);
-        await garm(["scaleset", "add", "--org", ORGANIZATION, "--endpoint", ENDPOINT, "--provider-name", "incus", "--name", SCALE_SET, "--image", D.image, "--flavor", D.profile, "--runner-group", GROUP, "--runner-prefix", "job",
+        const added = await garm(["scaleset", "add", "--org", ORGANIZATION, "--endpoint", ENDPOINT, "--provider-name", "incus", "--name", SCALE_SET, "--image", D.image, "--flavor", D.profile, "--runner-group", GROUP, "--runner-prefix", "job",
             "--min-idle-runners", "0", "--max-runners", String(D.slots), "--extra-specs", '{"disable_updates": true}', "--enabled"]);
+        scaleSet = String(added.id);
+        // What the apply then does to a scale set that exists: it is given the ready VMs of the node. Here all of
+        // them, since the scale sets of the node keep none meanwhile.
+        await garm(["scaleset", "update", scaleSet, "--min-idle-runners", String(D.idle_vms), "--max-runners", String(D.slots)]);
     });
 
     after(async () => {
-        await unregister();
-        rmSync(folder, { recursive: true, force: true });
+        try {
+            await unregister();
+        } finally {
+            // The scale sets of the node get their ready VMs back, whatever happened.
+            if (held) declare();
+        }
+        if (folder) rmSync(folder, { recursive: true, force: true });
+        if (!fake) return;
         console.log(`the fake answered ${fake.calls.length} calls; outside its contract: ${JSON.stringify([...new Set(fake.unknown)].sort())}; refused: ${JSON.stringify([...new Set(fake.refused)].sort())}`);
         await fake.stop();
     });
 
-    /** The fake assigns a job, and GARM makes a VM for it. Gives the name once the VM has called GARM back. */
-    async function jobVm(already: string[]): Promise<string> {
-        const request = fake.assignJob();
-        const name = await wait("GARM asked the fake for a just-in-time runner", async () => fake.runnerNames().find((each) => !already.includes(each)), 120);
+    /**
+     * The fake assigns a job and gives it to a VM that waits and that no job of the test used, as GitHub gives a job
+     * to a runner that waits. When no VM is kept ready, GARM makes one for the job that was assigned. Gives the name.
+     *
+     * A VM waits once it has reached GARM on the one port that is open to it, and said that its agent is installed.
+     * This is the real path of a real runner: without the exception in the rules of the network, GARM never hears it.
+     */
+    async function jobVm(used: string[]): Promise<string> {
+        const request = fake!.assignJob();
+        const name = await wait("a VM that no job used waits for a job", async () => (await ready()).find((each) => !used.includes(each)), 900);
+        fake!.startJob(request, name);
         requests.set(name, request);
-        await wait(`the provider made the VM ${name}`, async () => (await vms()).some((each) => each.name === name && each.status === "Running"), 300);
-        // The VM reaches GARM on the one port that is open to it, and says that the agent is installed. This is the
-        // real path of a real runner: without the exception in the rules of the network, GARM never hears it.
-        await wait(`${name} told GARM that its runner agent is installed`, async () => ["idle", "active"].includes((await garm(["runner", "show", name], false))?.runner_status), 600);
+        await wait(`GARM knows that ${name} runs a job`, async () => (await garm(["runner", "show", name], false))?.runner_status === "active", 120);
         return name;
     }
 
@@ -159,7 +198,7 @@ describe("from a job to no VM", () => {
     }
 
     async function finish(name: string): Promise<void> {
-        fake.completeJob(requests.get(name)!, name);
+        fake!.completeJob(requests.get(name)!, name);
         await wait(`the VM ${name} is gone`, async () => (await vms()).every((each) => each.name !== name), 300);
         await wait(`the disk of ${name} is gone`, async () => (await volumes()).every((each) => !each.includes(name)), 60);
         await wait(`GARM forgot ${name}`, async () => {
@@ -168,8 +207,15 @@ describe("from a job to no VM", () => {
         }, 120);
     }
 
+    test("the VMs that the node declares are ready before any job is assigned", async () => {
+        const idle = D.idle_vms as number;
+        await wait(`${idle} VMs wait for a job, and no job was assigned`, async () => (await ready()).length === idle, 900);
+        // No more than were asked for: the others are made when a job is assigned.
+        assert.equal((await vms()).length, idle);
+        assert.equal(fake!.runnerNames().length, idle, "GARM asked the fake for a runner that it did not start, or started one that it did not ask for");
+    });
+
     test("a job gets a fresh VM and leaves nothing", async () => {
-        assert.deepEqual(await vms(), [], `the project ${PROJECT} must be empty before the test`);
         // Every address of the node but the one of the bridge, which the VM finds by itself: its default route.
         const addresses = (await run("ip", ["-4", "-o", "addr", "show", "scope", "global"])).stdout.split("\n").map((line) => line.split(/\s+/)).filter((fields) => fields[1] !== D.bridge).map((fields) => fields[3]!.split("/")[0]!);
         const hosts = addresses.flatMap((address) => ["--host-address", address]);
@@ -179,7 +225,11 @@ describe("from a job to no VM", () => {
         pulls.push({ address: await addressOf(first), from: Date.now() });
         await runJobSide(first, "--marker", "write", ...hosts);
         await finish(first);
-        assert.deepEqual(await vms(), []);
+        // The VM served one job and is gone. GARM puts another in its place, and never that one again.
+        await wait("as many VMs wait as before the job, and the one that served is not among them", async () => {
+            const waiting = await ready();
+            return waiting.length === D.idle_vms && !waiting.includes(first);
+        }, 900);
 
         const second = await jobVm([first]);
         assert.notEqual(second, first);
@@ -188,8 +238,9 @@ describe("from a job to no VM", () => {
         await runJobSide(second, "--marker", "absent", "--other-job", await addressOf(third), ...hosts);
         await finish(second);
         await finish(third);
-        assert.deepEqual(await vms(), [], "a VM is left after the jobs");
-        assert.deepEqual(await volumes(), [], "a disk is left after the jobs");
+        // What is in the project now are VMs that wait, or that GARM is making: none of the three that served.
+        assert.deepEqual((await vms()).map((each) => each.name).filter((name) => [first, second, third].includes(name)), [], "a VM is left after its job");
+        assert.deepEqual((await volumes()).filter((volume) => [first, second, third].some((name) => volume.includes(name))), [], "a disk is left after its job");
     });
 
     test("the second job got every layer of its image from the node", async () => {
@@ -216,11 +267,18 @@ describe("from a job to no VM", () => {
     });
 
     test("GARM made no call outside the contract", () => {
-        // What GARM asked of the fake in the test above.
-        assert.deepEqual([...new Set(fake.unknown)].sort(), [], "GARM made calls that the contract of the fake does not describe");
-        assert.deepEqual([...new Set(fake.refused)].sort(), [], "the fake refused calls of GARM");
-        const made = new Set(fake.calls);
+        // What GARM asked of the fake in the tests above.
+        assert.deepEqual([...new Set(fake!.unknown)].sort(), [], "GARM made calls that the contract of the fake does not describe");
+        assert.deepEqual([...new Set(fake!.refused)].sort(), [], "the fake refused calls of GARM");
+        const made = new Set(fake!.calls);
         for (const expected of ["POST /api/v3/app/installations/2002/access_tokens", "POST /api/v3/orgs/example-org/actions/runners/registration-token", "POST /api/v3/actions/runner-registration", "POST /_services/actions/_apis/runtime/runnerscalesets"]) assert.ok(made.has(expected), expected);
         assert.ok([...made].some((each) => each.includes("/generatejitconfig")));
+    });
+
+    test("when the scale set is taken away, no VM and no disk is left", async () => {
+        // The VMs that waited go with the scale set: nothing of an organization stays on the node after it.
+        await unregister();
+        assert.deepEqual((await vms()).map((each) => each.name), [], "a VM is left");
+        assert.deepEqual(await volumes(), [], "a disk is left");
     });
 });

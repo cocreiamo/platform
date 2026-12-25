@@ -2,10 +2,16 @@
 # names. The versions of what is downloaded are not here: they are in pins.yml.
 
 # The capacity: how many jobs at once, and the size of the VM of each. Memory is taken when a job uses it, not
-# before. slots x memory must leave room for the node itself: about 2 GiB, and the cache of ZFS below.
-runner_node_slots: 3
+# before. slots x memory must leave room for the node itself: about 2 GiB, and the cache of ZFS below. The defaults
+# fill a machine of 16 GB to the last MiB that the apply allows: more slots there means less memory for each job.
+runner_node_slots: 4
 runner_node_vm_vcpus: 4
-runner_node_vm_memory_mib: 3584
+runner_node_vm_memory_mib: 3072
+# How many VMs stand ready, started and waiting, before any job asks: a job that finds one starts at once, and GARM
+# makes the next one meanwhile. As many as the slots: the node is always full, of VMs that run a job and VMs that
+# wait for one. A VM that waits costs the memory it has touched, a part of its size, and no processor. Never more
+# than the slots; 0 makes every VM when its job arrives. README.md, "The VMs that wait".
+runner_node_idle_vms: 4
 # The most that one job may write. The disk is thin: a job takes what it writes.
 runner_node_vm_disk_gib: 30
 

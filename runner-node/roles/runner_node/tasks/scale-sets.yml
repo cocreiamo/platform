@@ -1,0 +1,24 @@
+# The last step: GARM runs, the image is there, and Incus holds the size of a job. A scale set is registered by hand
+# (README.md, "Registering an organization"), so there may be none, or several. Each is held to the slots and to
+# its share of the ready VMs at every apply: a number changed by hand comes back, as a setting of Incus does.
+#
+# No VM that runs a job is touched. A VM that waits for a job was made before this apply: when the apply changed the
+# size of a job or anything else that Incus holds, those VMs are destroyed and GARM makes them again. A new image
+# does the same by itself, in the program that builds it.
+- name: Replace the VMs that wait for a job, when what Incus holds for a job changed
+  ansible.builtin.command:
+    cmd: /usr/local/bin/node /usr/local/lib/runner-node/scale-sets.ts --replace
+  when: runner_node_incus_declared is changed
+  changed_when: true
+
+# In a dry run the program is asked what it would change, and changes nothing. It cannot be asked when the dry run
+# would first change the program itself, its numbers or GARM: the task then says `skipping`.
+- name: Hold every scale set to the slots and the ready VMs of the node
+  ansible.builtin.command:
+    argv: "{{ ['/usr/local/bin/node', '/usr/local/lib/runner-node/scale-sets.ts'] + (['--check'] if ansible_check_mode else []) }}"
+  register: runner_node_scale_sets
+  changed_when: "'runner-node: the scale set' in runner_node_scale_sets.stdout"
+  check_mode: false
+  when: >-
+    not (ansible_check_mode and (runner_node_scale_sets_program is changed or runner_node_scale_sets_declared is changed
+                                 or runner_node_garm_unit is changed))
