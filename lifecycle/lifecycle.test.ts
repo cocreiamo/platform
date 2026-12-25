@@ -23,15 +23,19 @@ test("a repository that declares nothing is verified by the queue, not again on 
     assert.deepEqual(jobsFor(on({ name: "schedule" }), ""), NOTHING);
 });
 
-test("the pull request of the queue verifies, and plans and publishes nothing", () => {
-    for (const changed of [["resources.yaml"], [".github/workflows/lifecycle.yml"], ["src/index.html"]]) {
-        assert.deepEqual(jobsFor(ofTheQueue({ changed }), SITE), { ...NOTHING, verify: "all", "built-files": '{"site":"_site"}' }, changed[0]);
-    }
+// The plan that main applies is the one of the queue: it is made of main with the change, the tree that reaches main.
+// Seen on 2026-12-25, when the queue planned nothing: a change with no plan of its author reached main, and no plan
+// was there to apply. provide/queue.test.ts follows such a change to main.
+test("the pull request of the queue verifies, plans when the change touches what is provided, and publishes nothing", () => {
+    const verified = { ...NOTHING, verify: "all", "built-files": '{"site":"_site"}' };
+    for (const changed of [["resources.yaml"], [".github/workflows/lifecycle.yml", "README.md"]]) assert.deepEqual(jobsFor(ofTheQueue({ changed }), SITE), { ...verified, provide: "true" }, changed[0]);
+    assert.deepEqual(jobsFor(ofTheQueue({ changed: ["src/index.html"] }), SITE), verified, "no plan when the declaration is as it was");
+    assert.equal(jobsFor(ofTheQueue({ changed: ["resources.yaml"] }), "").provide, "", "no plan where nothing is declared");
     assert.equal(jobsFor(ofTheQueue(), WORDPRESS)["also-allow-licenses"], "GPL-2.0-or-later");
 });
 
-// A plan is for a reader. The pull request of the queue is opened after the person asked for the merge, and nobody
-// opens it: seen on 2026-12-24, a change was merged whose plan had failed there, unread.
+// A plan is also for a reader, and the pull request of the queue is opened after the person asked for the merge: so
+// the pull request of an author shows one too, where lifecycle.yml starts Read.
 test("the pull request of an author shows the plan when the change touches what is provided, and verifies nothing", () => {
     assert.deepEqual(jobsFor(ofAnAuthor({ changed: ["resources.yaml"] }), SITE), { ...NOTHING, verify: "nothing", provide: "true" });
     assert.equal(jobsFor(ofAnAuthor({ changed: [".github/workflows/lifecycle.yml", "README.md"] }), SITE).provide, "true", "another release of the platform can plan another way");

@@ -1,9 +1,9 @@
 # The one workflow that a repository calls. It reads the event and the resources.yaml of the repository, in a job with
 # no credential, and starts what they ask for: verify, release, provide, publish, back up, restore.
 #
-# On the pull request of an author no job starts, and so no machine: the change is verified by the merge queue. One
-# thing is for the author's pull request alone, the plan of what `resources.yaml` provides, and a person asks for it
-# with the label `plan`: the job Read below says how.
+# On the pull request of an author no job starts, and so no machine: the change is verified by the merge queue, which
+# also makes the plan of what `resources.yaml` provides, the one that main applies. An author who wants to read that
+# plan before asking for the merge puts the label `plan` on the pull request: the job Read below says how.
 #
 # In the repository, .github/workflows/lifecycle.yml has one of two forms, and this comment is the one place that
 # shows them. The short one, which cocreiamo/template gives, is for a repository whose resources.yaml declares nothing:
@@ -83,7 +83,7 @@ jobs:
     # before the push, and the same run twice would tell nothing more.
     #
     # So on the pull request of an author this job has one thing to say: whether the change touches what is provided.
-    # If it does, the plan is made there, where a person reads it before asking for the merge. Most changes touch
+    # If it does, a plan is made there, where a person can read it before asking for the merge. Most changes touch
     # nothing of it, and a job that starts costs a machine, which on the runner of an organization is more than the
     # job (measured on 2026-12-25: 194 of 295 jobs were this one, 36 seconds each for 13 of work). So there the job is
     # skipped by its `if:`, which GitHub answers with no machine, unless a plan may be wanted. An `if:` cannot see
@@ -98,8 +98,8 @@ jobs:
     #   inherited/dependency-updates.json gives it.
     #
     # With the label and nothing provided changed, the job runs and plans nothing. Without the label and with
-    # resources.yaml changed, no plan is made, and nothing is lost but time: main applies only the plan that the pull
-    # request showed, so there the apply fails and changes nothing (provide.yml says what to do then).
+    # resources.yaml changed, no plan is shown there, and nothing else is lost: the plan that main applies is the one
+    # that the queue makes, on its own pull request, where this job always runs (provide.yml).
     #
     # The job checks out resources.yaml and no other file of the project, and runs no code of the project. Every job
     # below needs this one.
@@ -188,7 +188,7 @@ jobs:
   # Called whenever Read ended well, also with nothing to provide, and where Read was skipped, which gives no word:
   # provide.yml then skips its job, and the check `lifecycle / provide / Provide` is reported as skipped. The rules of
   # a repository can so ask for it on every pull request: a plan that failed, or that was never made because Read
-  # failed, keeps the change out of main. A plan that was never asked for does not: main refuses that one.
+  # failed, keeps the change out of main, on the pull request of the queue as on the one of an author.
   provide:
     needs: read
     if: always() && (needs.read.result == 'success' || needs.read.result == 'skipped')

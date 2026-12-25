@@ -71,9 +71,7 @@ export function jobsFor(event: Event, resources: string): Jobs {
     // way was verified by nobody, and is verified here, whole.
     const verifiedByTheQueue = main && ((by.push && event.actor === QUEUE) || asked("publish"));
     const verifies = by.pullRequest || (by.push && !tag) || asked("publish");
-    // The pull request of an author is not verified: the queue will. It is the one that a person reads, so it is the
-    // one that shows the plan; the pull request of the queue, which nobody opens, plans nothing. This is asked there
-    // only when lifecycle.yml starts the job: with the label `plan`, or for a release of the platform.
+    // The pull request of an author is not verified: the queue will.
     const ofAnAuthor = by.pullRequest && !event.headRef.startsWith(BRANCHES_OF_THE_QUEUE);
     const verify = !verifies ? "" : ofAnAuthor ? "nothing" : !verifiedByTheQueue ? "all" : Object.keys(built).length > 0 ? "build" : "nothing";
     const redeclared = event.changed.some((file) => DECLARES.includes(file));
@@ -86,9 +84,11 @@ export function jobsFor(event: Event, resources: string): Jobs {
         "built-files": JSON.stringify(verify === "all" || verify === "build" ? built : {}),
         "also-allow-licenses": verify === "all" ? (declared.verify?.["also-allow-licenses"] ?? []).join(", ") : "",
         release: yes(tag),
-        // A plan is made and applied only for a change of the declaration: main applies the plan that the pull request
-        // of the author showed, and refuses one that is no longer the same.
-        provide: yes(declared.domain !== undefined && (((ofAnAuthor || (by.push && main)) && redeclared) || by.night || asked("provide"))),
+        // A plan is made and applied only for a change of the declaration. The pull request of the queue makes the plan
+        // that main applies: it is of main with the change, which is what reaches main, and main refuses it when it
+        // is no longer true. The pull request of an author makes one for a person to read, and is asked only where
+        // lifecycle.yml starts the job: with the label `plan`, or for a release of the platform.
+        provide: yes(declared.domain !== undefined && (((by.pullRequest || (by.push && main)) && redeclared) || by.night || asked("provide"))),
         "publish-site": publish ? (declared.publish?.site?.worker ?? "") : "",
         // The site of a repository answers at its domain: the publish asks that address which commit it serves.
         "publish-site-address": publish && declared.publish?.site !== undefined ? `https://${declared.domain!.name}` : "",
