@@ -225,6 +225,8 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
 
   A repository that offers commands publishes releases for this, `v1.2.3` tags, as every repository here can. An
   include with no version after the commit is not read, and stays where it is.
+  Nothing is proposed in `.github/workflows/scorecard.yml`, which is the file of this repository to the letter: it
+  is updated here.
 - **The code of others** is copied whole with [Copybara](https://github.com/google/copybara), pinned to a release in
   `copy.bara.sky`, so that it can be read here and changes only when we choose. A `.copied` file lists the copied
   folders, like a `.gitignore`: the secrets and workflows checks skip them, since that code is theirs. Every week a pull
