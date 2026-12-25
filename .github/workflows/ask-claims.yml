@@ -53,7 +53,7 @@ jobs:
   nested-by-tag:
     permissions:
       id-token: write
-    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@v9.2.2
+    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@v9.5.0
 
   compare:
     name: Compare
