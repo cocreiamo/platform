@@ -203,8 +203,9 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   take their word for it: it asks GitHub who merged, and a push to main that the queue did not make is verified
   there, whole, as before.
 - **A change of `resources.yaml` is planned by the merge queue, and main applies that plan or nothing.** The queue
-  plans main with the change, which is what reaches main; a plan that fails there keeps the change out. To read the
-  plan before asking for the merge, put the label `plan` on the pull request:
+  plans main with the change, which is what reaches main. A plan that fails there keeps the change out where the
+  queue waits for the check `lifecycle / provide / Provide`; where it does not, main finds no plan and applies
+  nothing. To read the plan before asking for the merge, put the label `plan` on the pull request:
 
       gh pr edit <number> --add-label plan
 

@@ -1,4 +1,4 @@
-// On main, Atmos applies the plan that the pull request showed, and stops when what is online is no longer what that
+// On main, Atmos applies the plan that the merge queue made, and stops when what is online is no longer what that
 // plan started from. That is also what it finds when the plan was applied already and somebody runs the job again:
 // then nothing is left to do, and the run must not look like a failure.
 

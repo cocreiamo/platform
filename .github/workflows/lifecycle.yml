@@ -187,8 +187,9 @@ jobs:
 
   # Called whenever Read ended well, also with nothing to provide, and where Read was skipped, which gives no word:
   # provide.yml then skips its job, and the check `lifecycle / provide / Provide` is reported as skipped. The rules of
-  # a repository can so ask for it on every pull request: a plan that failed, or that was never made because Read
-  # failed, keeps the change out of main, on the pull request of the queue as on the one of an author.
+  # a repository can so ask for it on every pull request. Where they do, a plan that failed, or that was never made
+  # because Read failed, keeps the change out of main, on the pull request of the queue as on the one of an author.
+  # Where they do not, such a change can reach main, and main refuses to apply it: provide.yml.
   provide:
     needs: read
     if: always() && (needs.read.result == 'success' || needs.read.result == 'skipped')

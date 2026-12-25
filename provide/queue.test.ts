@@ -149,6 +149,16 @@ test("the pull requests tested are read from the merges of the queue alone, and 
     // A clone that does not reach the commit of main where the queue started, and a text that is no commit.
     const far = repo.merge("trunk-merge/pr-3/0a1b", base, "feat/a-shop", "feat/a-page").at(-1)!;
     assert.throws(() => testedTogether(repo.clone(far, 1), base), /git rev-list ended with/);
+    // A commit that the branch of the queue was not built from, here one that it merged: refused.
+    assert.throws(() => testedTogether(repo.clone(far, DEPTH_OF_THE_QUEUE), head), /does not start at/);
+    // What cannot be told: a commit of main older than the one where the queue started. A merge of main since then
+    // is made as the queue makes its own, so the pull request merged there is named too. The plan is then kept
+    // under one name more, which only a run of that old merge again would ask for, and it is compared as any other.
+    const [later] = repo.merge("main", base, "feat/a-shop");
+    const typo = repo.pullRequest("fix/a-typo", "README.md", "typo\n");
+    const [onLaterMain] = repo.merge("trunk-merge/pr-4/0a1b", later!, "fix/a-typo");
+    assert.deepEqual(testedTogether(repo.clone(onLaterMain!, DEPTH_OF_THE_QUEUE), later!), [typo]);
+    assert.deepEqual(testedTogether(repo.clone(onLaterMain!, DEPTH_OF_THE_QUEUE), base), [head, typo]);
     for (const text of ["", "main", "--all", `${base} --all`]) assert.throws(() => testedTogether(repo.clone(far, DEPTH_OF_THE_QUEUE), text), /is not a commit/, text);
 });
 

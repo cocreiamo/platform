@@ -8,23 +8,36 @@
 # file is the one of main with the change, which is what reaches main. Atmos keeps the plan under the commit that the
 # queue tested and under the tree of that commit. The queue then merges, and the merge on main is another commit with
 # that same tree: on main Atmos finds the plan by the tree, makes a new plan and compares the two. Main applies what
-# the queue planned, or nothing. A plan that fails in the queue, or one that would destroy something with no word for
-# it, fails the check of the queue, and the change does not reach main.
+# the queue planned, or nothing.
+#
+# A plan that fails in the queue, or one that would destroy something with no word for it, fails this check there.
+# The change then stays out of main where the queue waits for this check, `lifecycle / provide / Provide`: that is
+# for the rules of the repository to say, not for this file. Where the queue does not wait for it, the change can
+# reach main with a plan that failed, or before the plan is kept, since GitHub gives an artifact to other runs only
+# when the run that made it has ended: main then finds no plan, fails and applies nothing, as below.
 #
 # When the queue tests several pull requests together, each is merged into main by itself, one push each, and only
 # the last merge has the tree that was planned. For the others Atmos asks for the plan of the last commit of the pull
 # request that was merged: so in the queue the plan of all is kept under each of them too (provide/queue.ts). At
 # each merge the comparison decides. Where one pull request alone of those tested changes what is provided, the new
-# plan at its merge is the plan of all, and that merge applies it. Where two do, the merge of the first fails with
-# `stored plan differs from current state` and changes nothing, and the merge of the last of them applies it all.
+# plan at its merge is the plan of all, and that merge applies it.
+#
+# Where two of them change what is provided, one merge on main fails with `stored plan differs from current state`,
+# and which one depends on what was kept before. Usually it is the merge of the first: the plan of all is not the
+# plan of the first alone, so nothing changes there, and the merge of the last applies it all. But Atmos asks for
+# the tree before it asks for the pull request. When the queue had tested the first one alone before, on the same
+# main, in a run that it gave up, a plan of that tree is kept: the merge of the first applies it, and the merge of
+# the last then fails, because the plan of all starts from what was online before. The change of the last one is
+# then not applied, and the look of the night fails. What to do is the same as for a change with no plan, below.
 #
 # The author who wants to read the plan before asking for the merge puts the label `plan` on the pull request, before
 # the last push (lifecycle.yml, at the job Read, says why): the plan is then made there too, and shown as a comment.
 # The update that moves the release of the platform gets that with no label. It is for the reader: main does not need
-# it. A change of resources.yaml that reached main some other way than the queue has no plan, and is not applied: on
-# main this job fails, because Atmos finds no plan to verify against, and what is online stays as it was. Nothing is
-# lost, and the look of the night fails until it is applied. To apply it, send through the queue another pull request
-# that changes resources.yaml, were it by one comment: its plan shows all that is still to change, and main applies that.
+# it. A change of resources.yaml that reached main with no plan kept for it is not applied: on main this job fails,
+# because Atmos finds no plan to verify against, and what is online stays as it was. Nothing is lost, and the look of
+# the night fails until it is applied. To apply it, or what a plan that no longer fits left behind, send through the
+# queue another pull request that changes resources.yaml, were it by one comment: its plan shows all that is still
+# to change, and main applies that.
 #
 # A plan that would destroy something, or destroy it and make it again, is refused unless resources.yaml names it
 # under `destroys`: on the pull request, and again on main just before the apply. provide/destroys.ts.
