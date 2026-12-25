@@ -3,7 +3,8 @@
 //   the commit is the one that main holds now;
 //   the version is the next patch, minor or major after the newest release, and no tag has it;
 //   its kind is at least what the commits since that release need: a breaking commit needs a major, a `feat` a minor;
-//   a major has its migration (breaking.ts).
+//   a major has its migration (breaking.ts);
+//   the image of a job that verify.yml names was built from the files that this commit holds.
 // Everything here is decided from facts given as values: platform.ts reads them from git.
 //
 // What it does not prove: that the commits say the truth about themselves. It reads a commit that breaks something
@@ -21,6 +22,8 @@ export interface Asked {
     tags: string[];
     /** The messages of the commits since the newest release, whole. */
     since: string[];
+    /** `imageOf` of job-image/job-image.ts: the files that built the image that verify.yml names, and the files of this commit. */
+    image: { builtFrom: string | undefined; inputs: string };
 }
 
 type Version = [major: number, minor: number, patch: number];
@@ -80,7 +83,18 @@ export function commitsSince(tags: string[], commits: Record<string, string>, co
  * `named` is `breakingReleases` of migrate/migration.ts, `fixtures` is `repositories` of migrate/fixtures.ts.
  */
 export function refusals(asked: Asked, named: Record<number, string>, fixtures: Record<string, unknown>): string[] {
-    return [...ofTheVersion(asked, named, fixtures), ...ofThePlace(asked)];
+    return [...ofTheVersion(asked, named, fixtures), ...ofThePlace(asked), ...ofTheImage(asked)];
+}
+
+/**
+ * A release carries one image of a job to every repository. Built from older files, it lacks what changed since,
+ * and nothing says so: a job installs the tool that its image does not hold, each time it starts.
+ */
+function ofTheImage({ image: { builtFrom, inputs } }: Asked): string[] {
+    const how = `publish-job-image.yml published the image of these files when they reached main, and its run prints the line: prove that image (prove-job-image.yml), write the line in verify.yml, merge, and ask again`;
+    if (builtFrom === undefined) return [`verify.yml does not say which files the image of a job was built from: its line ends with \`# ${inputs}\` when it names the image of this commit. ${how}`];
+    if (builtFrom !== inputs) return [`verify.yml names an image of a job that was built from ${builtFrom}, and the files of this commit are ${inputs}: job-image/Dockerfile or a file that it reads changed, and the digest did not. ${how}`];
+    return [];
 }
 
 function ofThePlace({ commit, main }: Asked): string[] {

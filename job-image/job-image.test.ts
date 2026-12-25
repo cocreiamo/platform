@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { added, IMAGE, inputFiles, INPUTS, installed, OF_THE_MACHINE, packages, READ_THE_LIST, tagOf } from "./job-image.ts";
+import { added, IMAGE, imageOf, inputFiles, INPUTS, installed, lineFor, OF_THE_MACHINE, packages, READ_THE_LIST, tagOf } from "./job-image.ts";
 
 const root = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -149,6 +149,11 @@ test("verify.yml runs the commands of a project in the image, by one digest, and
         .filter(([, job]) => job.container !== undefined && name !== "prove-job-image-in.yml").map(([id, job]) => [`${name}:${id}`, (job.container as { image: string }).image]));
     assert.deepEqual(named.map(([job]) => job), ["verify.yml:verify"]);
     for (const [job, image] of named) assert.match(image!, new RegExp(`^${IMAGE}@sha256:[0-9a-f]{64}$`), `${job} names the image by something that can move`);
+    // Beside the digest, the files that built that image: release/asked.ts refuses a release whose files are others.
+    // They are not compared here: a pull request that moves a tool cannot name an image that only main builds.
+    const { builtFrom } = imageOf(root);
+    assert.match(builtFrom ?? "", /^inputs-[0-9a-f]{16}$/, "verify.yml does not say which files built the image it names");
+    assert.ok(read(".github/workflows/verify.yml").includes(`      ${lineFor((named[0]![1]!).slice(IMAGE.length + 1), builtFrom!)}\n`), "the line of verify.yml is not the one that publish-job-image.yml prints");
     // In a container `github.action_path`, `github.workspace` and `runner.temp` hold the paths outside it, so the
     // actions that this job uses read the variables of the runner when a step runs.
     for (const action of ["cache/action.yml", "verify/built-files/action.yml"]) {
