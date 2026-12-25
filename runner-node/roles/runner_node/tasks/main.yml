@@ -14,6 +14,9 @@
 - name: Give Incus the storage, the bridge, the capacity and the size of a job
   ansible.builtin.import_tasks: incus.yml
 
+- name: Start the cache of the images of ghcr.io
+  ansible.builtin.import_tasks: mirror.yml
+
 - name: Install GARM and its provider
   ansible.builtin.import_tasks: garm.yml
 

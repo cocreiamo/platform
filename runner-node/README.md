@@ -28,6 +28,7 @@ How it works, in four lines:
 - For each job, GARM asks [Incus](https://linuxcontainers.org/incus/) for a virtual machine, made from an image that
   the node builds from pinned parts.
 - The runner agent in the VM takes one job. When the job ends, GARM deletes the VM and its disk.
+- The VM holds the runner agent and Docker, and nothing of a project. A job names the container image it runs in.
 - A job reaches the internet. It does not reach the node, private networks, or another job.
 
 ## What a node must be
@@ -172,9 +173,67 @@ In an organization that uses this platform, no workflow writes that. The organiz
 `RUNNER_OF_PRIVATE_REPOSITORIES` to `linux-x64-ephemeral`, visible to its private repositories, and every job of
 a private repository takes it. Taking the variable away brings every job back to GitHub.
 
-A job waits at GitHub while every slot is busy. A job on this capacity gets 4 processors, 3.5 GiB of memory, 30 GiB
-of disk, the programs of [`lib/of-the-machine.json`](../lib/of-the-machine.json) and no Docker: a job that needs
-more installs it, in its own VM.
+A job waits at GitHub while every slot is busy. A job on this capacity gets 4 processors, 3.5 GiB of memory and
+30 GiB of disk.
+
+## The environment of a job is its container
+
+The node does not decide what a job finds. The VM of a job holds the runner agent of GitHub, Docker Engine, and
+what the cloud image of Ubuntu brings. No compiler, no browser, no tool of a project. A job names its environment
+itself, as on a runner of GitHub, with an image pinned by its digest:
+
+    jobs:
+      build:
+        runs-on: linux-x64-ephemeral
+        container: ghcr.io/example-org/build@sha256:<digest>
+
+The user of the job may use Docker. That is root in the VM; the VM is the wall, and it is destroyed after the job.
+A container leaves the VM by the address of the VM, so the rules of the network hold for it as for the job: the
+acceptance tests run the same refusals again from inside a container.
+
+### The cache of images
+
+A new VM holds no image, so every job would download its image from the internet. The node keeps what was
+downloaded: the registry of the [Distribution](https://distribution.github.io/distribution/) project, run as a
+pull-through cache, which is its documented way
+([Registry as a pull through cache](https://distribution.github.io/distribution/recipes/mirror/)): "it pulls the
+image from the public Docker registry and stores it locally before handing it back to you. On subsequent requests,
+the local registry mirror is able to serve the image from its own storage."
+
+- **It mirrors ghcr.io, and nothing else.** The same page: "It's currently possible to mirror only one upstream
+  registry at a time." The images of the jobs are public images of ghcr.io, so the node runs one registry, for
+  ghcr.io. An image of Docker Hub or of another registry still arrives, from the internet, every time.
+- **It holds no credential.** It gives a job what anybody can fetch. A private image does not come through it:
+  the cache is asked, says no, and Docker asks ghcr.io itself with the login of the job.
+- **Only a job VM reaches it.** It listens on the address of the bridge of the jobs, port 5000
+  (`runner_node_mirror_port`). It is the second port of the node that a job reaches, beside GARM's.
+- **It deletes by itself.** The registry removes each thing 168 hours after it fetched it
+  (`runner_node_mirror_keep_hours`, the `ttl` of the registry). The registry has no limit of size of its own: the
+  limit is the quota of the ZFS dataset it lives in, 20 GiB (`runner_node_mirror_quota_gib`), in the storage of
+  the jobs and not on the root filesystem. When the cache cannot store or does not answer, Docker asks ghcr.io.
+- **A job cannot write to it.** A registry in this mode takes no push.
+
+How Docker in the VM is pointed at it needs a plain word. The setting of Docker for a mirror is `registry-mirrors`,
+and it is for Docker Hub alone. Docker: "It's currently not possible to mirror another private registry. Only the
+central Hub can be mirrored." ([Registry mirror](https://docs.docker.com/docker-hub/image-library/mirror/)). For
+any other registry the mechanism is the one of containerd: a file `hosts.toml` in a folder named after the registry
+([Registry host configuration](https://github.com/containerd/containerd/blob/main/docs/hosts.md)): "When host(s)
+are specified, the hosts will be tried first in the order listed. If all host(s) are tried then server will be
+used as a fallback." Docker Engine keeps its images in containerd since version 29 ("The containerd image store is
+the default storage backend for Docker Engine 29.0 and later on fresh installations"), and then reads that file
+from its own folder: `/etc/docker/certs.d/ghcr.io/hosts.toml`. The image of a job holds it:
+
+    server = "https://ghcr.io"
+
+    [host."http://<address of the bridge>:5000"]
+      capabilities = ["pull", "resolve"]
+
+The documentation of Docker does not describe that file; its source does (`daemon/hosts.go`). We tried it with the
+pinned Docker: the file in `/etc/docker/certs.d` is read, the same file in `/etc/containerd/certs.d` is not. So
+the acceptance tests do not trust it: they pull an image in two job VMs, one after the other, and fail unless the
+log of the cache shows that it gave both the same layers, and each layer is a file of the cache that was there
+before the second VM asked. A newer Docker that stopped reading the file would fail that test, and jobs would
+still get their images, from the internet.
 
 ## Checking that a job is isolated
 
@@ -210,10 +269,12 @@ with a version and a checksum that do not match stops at the download.
 |---|---|---|
 | GARM and its provider | Renovate proposes the version; a person changes the checksums beside it | A new release of this repository, then the dry run and the apply |
 | Node, which runs the programs and the tests of the node | The same | The same |
-| The runner agent of GitHub in the image | The same | The same: the apply builds the image again when this pin changed |
+| The runner agent of GitHub in the image | The same | The same: the apply builds the image again when anything it is made from changed |
 | The base of the image, an Ubuntu 24.04 cloud image of one day | The same | The same |
+| Docker Engine in the image: three packages of Docker for Ubuntu 24.04 | The same | The same |
+| The registry that keeps the images of ghcr.io | The same | The same |
 | Incus, QEMU, ZFS, the kernel | Ubuntu | The updates of the machine, which are the admin's |
-| The packages of the image | Ubuntu: the newest, at every build | The timer `runner-node-image.timer` builds the image again every week |
+| The packages of Ubuntu in the image | Ubuntu: the newest, at every build | The timer `runner-node-image.timer` builds the image again every week |
 
 Where each checksum is published is written beside the pin. For a new version of GARM, read its release notes
 first, and copy its database: `sudo cp -a /etc/garm /etc/garm.before`.
@@ -221,6 +282,13 @@ first, and copy its database: `sudo cp -a /etc/garm /etc/garm.before`.
 The base is not `images:ubuntu/24.04/cloud`, the name that Incus offers: that server keeps only the builds of the
 last days, so a build of one day cannot be asked for again a month later. Canonical keeps every dated build of its
 cloud image, with its checksum: the node downloads that file and imports it.
+
+Docker Engine is the packages of Docker, not `docker.io` of Ubuntu: Ubuntu gives no way to hold one version, and
+Docker publishes each version as a file with a checksum in a signed index. The node downloads the three files,
+checks them, and the build installs those files. What they need beside themselves comes from Ubuntu.
+
+A node applies a release when its admin runs the bootstrap with it. Nothing on the node follows the releases by
+itself.
 
 To build the image now:
 
@@ -274,7 +342,12 @@ Nothing here removes the node itself. It is a machine that does this alone: inst
 | A job learns internal names | A job asks the name server of its bridge, which asks the resolver of the node. It gets the answer, not the route |
 | A job reads its own bootstrap token | Root in the VM can read the configuration that Incus gave that VM. The token is of that instance alone and ends with it |
 | The disk of the node fills | The storage file may grow to 95% of what was free at the first apply. What the machine writes elsewhere competes with it |
-| The image carries something bad | Its base and the runner agent are the files that `pins.yml` names, by checksum: whoever changes a pin in this repository changes them. Its packages are the newest of Ubuntu at each build, signed by Ubuntu and not pinned |
+| The image carries something bad | Its base, the runner agent and Docker Engine are the files that `pins.yml` names, by checksum: whoever changes a pin in this repository changes them. Its packages of Ubuntu are the newest at each build, signed by Ubuntu and not pinned |
+| A job is root in its VM | The user of the job may use Docker, which is root. Nothing in the VM is protected from the job; the VM is the wall |
+| The container image of a job is bad | The node does not choose it and does not check it. The workflow names it, by a digest: whoever may change the workflow chooses what runs |
+| A job learns which images other jobs used | The cache of images answers every job VM, and lists what it holds. It holds public images only |
+| A job fills the cache of images | A job can make the cache fetch any public image of ghcr.io. The cache is limited by its quota; when it is full it stores nothing new until the registry deletes what is old, and jobs get their images from the internet meanwhile |
+| The cache gives a job a bad layer | Docker checks every layer against the digest it asked for. A tag is another matter: the cache answers a tag with what it last saw, for up to a week. Name images by digest |
 | A pinned file was bad when it was pinned | A checksum proves that the file is the same one, not that it is good. The checksums are copied by a person from the publisher: nothing here checks a signature |
 | The pinned agent grows too old | GitHub then gives it no job. The apply and the acceptance test fail three weeks before: "The agent grows old" |
 | A VM survives a crash of the node | GARM compares its list with Incus when it starts. Not proven here |
@@ -290,18 +363,20 @@ There is no wall between organizations beyond the wall between jobs.
 | The dry run, the apply, a second apply with no change | Yes | No | Not needed |
 | The host side of [`ACCEPTANCE.md`](ACCEPTANCE.md) | Yes | No | Not needed |
 | GARM asks Incus for a VM, and deletes it with its disk | Yes, with the fake GitHub | No | No |
-| The job side, inside a VM that GARM made | Yes | No | No |
+| The job side, inside a VM that GARM made, and again inside a container in that VM | Yes | No | No |
+| The second job gets the layers of its image from the node | Yes: the log and the files of the cache | No | No |
+| The cache of images comes back after a restart of the node | No | No | Not needed |
+| A job with `container:` runs in its container | Cannot be | No | No |
 | The job side, in a real job (the canary) | Cannot be | No | No |
 | A registration: the App, its permissions, the runner group, the plan of the organization | Cannot be | No | No |
 | A real job runs and its VM is destroyed | Cannot be | No | No |
 | An upgrade from the release before, with the storage, the database of GARM and a registration kept | Yes, from v8.1.0 | No | Not needed |
 | An apply is refused when the pinned agent is too far behind | Yes, by hand | No | Not needed |
-| Renovate proposes a newer pin, and the day and checksum of the image base together | Cannot be | Cannot be | No: only that its patterns find every pin, and that its transform reads the index of Canonical |
+| Renovate proposes a newer pin, the day and checksum of the image base together, a newer package of Docker, a newer digest of the test image | Cannot be | Cannot be | No: only that its patterns find every pin, and that its transform reads the index of Canonical |
 | The default size, 3 VMs of 3.5 GiB | No: the throwaway VM ran 2 of 2 GiB | No | Not needed |
 | What GARM does when Incus refuses a VM over the limit | No | No | No |
 
-"Yes" is two whole runs of [`throwaway/prove.sh`](throwaway/prove.sh), each from a new guest, on 2026-12-25, at
-commit `a616ab409fa4c96f13d91a8aedd41eecbe2f1526`: one on a clean machine, and one with `FROM=v8.1.0`, on a machine
+"Yes" is two whole runs of [`throwaway/prove.sh`](throwaway/prove.sh), each from a new guest, at the commit before the one that wrote this line: one on a clean machine, and one with `FROM=v8.1.0`, on a machine
 first prepared with that release. Only this page changed after them. Ubuntu 26.04 under QEMU on a laptop with an AMD
 processor, with the same Incus, QEMU and ZFS packages as a node. It is not the node: other hardware, an Intel
 processor there, a rotational disk there. The fake GitHub is [`acceptance/github_fake.ts`](acceptance/github_fake.ts);
@@ -335,6 +410,6 @@ it stops.
   - The few lines that run inside the VM where the image is built, in `build-image.ts`: that VM has bash and
     nothing else yet.
   - [`nested_guest.py`](acceptance/nested_guest.py), 60 lines: it starts a tiny virtual machine with `ioctl` calls
-    on `/dev/kvm`, and Node has no `ioctl`. It uses the python3 that the image holds as a tool of the jobs.
+    on `/dev/kvm`, and Node has no `ioctl`. It uses the python3 that the cloud image of Ubuntu brings.
   - [`throwaway/`](throwaway): two shell scripts whose every line is the command line of another program (ssh,
     scp, qemu, git).

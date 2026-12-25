@@ -117,11 +117,11 @@ said "B: the host side"
 vm sudo "NO_COLOR=1 node $tests/host_side.ts" >"$log-b-host-side.log" 2>&1 || { results "$log-b-host-side.log"; fail "host_side.ts: $log-b-host-side.log"; }
 results "$log-b-host-side.log"
 passed "$log-b-host-side.log" || fail "host_side.ts"
-vm sudo "incus image info --project jobs job" | grep -E '^Size|runner-agent|base-serial'
+vm sudo "incus image info --project jobs job" | grep -E '^Size|runner-agent|base-serial|docker:'
 
 said "C and D: from a job of the fake GitHub to no VM, with the job side inside the VMs"
 vm sudo "NO_COLOR=1 node $tests/github_side.ts" >"$log-cd-github-side.log" 2>&1 || { results "$log-cd-github-side.log"; fail "github_side.ts: $log-cd-github-side.log"; }
-grep -E '^--- |^the fake answered' "$log-cd-github-side.log"
+grep -E '^--- |^the fake answered|^the cache of the node gave' "$log-cd-github-side.log"
 results "$log-cd-github-side.log"
 passed "$log-cd-github-side.log" || fail "github_side.ts"
 

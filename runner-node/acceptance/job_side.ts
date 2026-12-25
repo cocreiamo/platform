@@ -5,12 +5,18 @@
 // already holds: the one that the runner agent of GitHub brings for the actions. The image gets nothing for it.
 //
 //   NODE=/home/runner/actions-runner/externals/node24/bin/node
-//   $NODE job_side.ts --vcpus 4 --memory-mib 3584 --garm-port 9997 --marker write
-//   $NODE job_side.ts --vcpus 4 --memory-mib 3584 --garm-port 9997 --marker absent --host-address 192.0.2.10
+//   IMAGE=ghcr.io/astral-sh/uv:trixie-slim@sha256:<the digest in pins.yml>
+//   $NODE job_side.ts --vcpus 4 --memory-mib 3584 --garm-port 9997 --mirror-port 5000 --image $IMAGE --marker write
+//   $NODE job_side.ts --vcpus 4 --memory-mib 3584 --garm-port 9997 --mirror-port 5000 --image $IMAGE --marker absent
 //
+// --image names a public image of ghcr.io by its digest. The tests pull it as a job pulls the image of its
+// `container:`, and then run THIS FILE AGAIN inside a container of it (--inside-container, with --node, the address
+// of the node): the tests of the network must say the same there. The agent's Node is mounted in the container, as
+// the runner agent does for a job in a container.
 // --marker write leaves a file in HOME and one in /tmp; --marker absent, in the NEXT VM, proves they are not there.
 // --host-address names one more address of the node to prove unreachable (the node has several; the job sees one).
-// --other-job names the address of a job that runs beside this one. --agent-version names the pinned runner agent.
+// --other-job names the address of a job that runs beside this one. --agent-version and --docker-version name the
+// pinned runner agent and the pinned Docker Engine.
 //
 // Every denied address must be REFUSED AT ONCE, not only silent: a silent address could be one that does not exist,
 // and would prove nothing about the rule.
@@ -33,13 +39,18 @@ const options = parseArgs({
         vcpus: { type: "string" },
         "memory-mib": { type: "string" },
         "garm-port": { type: "string" },
+        "mirror-port": { type: "string" },
+        image: { type: "string" },
         marker: { type: "string" },
         "agent-version": { type: "string" },
+        "docker-version": { type: "string" },
+        "inside-container": { type: "boolean", default: false },
+        node: { type: "string" },
         "host-address": { type: "string", multiple: true, default: [] },
         "other-job": { type: "string", multiple: true, default: [] },
     },
 }).values;
-for (const needed of ["vcpus", "memory-mib", "garm-port"] as const) {
+for (const needed of ["vcpus", "memory-mib", "garm-port", "mirror-port"] as const) {
     if (!/^\d+$/.test(options[needed] ?? "")) {
         console.error(`job side: --${needed} <number> is needed`);
         process.exit(2);
@@ -49,9 +60,20 @@ if (options.marker !== undefined && !["write", "absent"].includes(options.marker
     console.error("job side: --marker is write or absent");
     process.exit(2);
 }
+if (!/^ghcr\.io\/[a-z0-9._\/-]+(:[\w.-]+)?@sha256:[0-9a-f]{64}$/.test(options.image ?? "")) {
+    console.error("job side: --image <an image of ghcr.io, named by its digest> is needed");
+    process.exit(2);
+}
+const image = options.image!;
+const inside = options["inside-container"];
+if (inside && options.node === undefined) {
+    console.error("job side: --inside-container needs --node <the address of the node>");
+    process.exit(2);
+}
 const vcpus = Number(options.vcpus);
 const memoryMib = Number(options["memory-mib"]);
 const garmPort = Number(options["garm-port"]);
+const mirrorPort = Number(options["mirror-port"]);
 const markers = [join(homedir(), ".runner-node-acceptance-marker"), "/tmp/runner-node-acceptance-marker"];
 
 // What a refusal of the node looks like to connect(): the rule answers TCP with a reset.
@@ -59,7 +81,9 @@ const REFUSED = ["EHOSTUNREACH", "ENETUNREACH", "ECONNREFUSED", "EACCES", "EPERM
 
 type Answer = "open" | "refused" | "silent";
 
-/** The address of the node that the job sees: its default route. */
+/** The address of the node. A job VM sees it as its default route; a container is told, its route is the VM. */
+const node = (): string => options.node ?? gateway();
+
 function gateway(): string {
     for (const line of readFileSync("/proc/net/route", "utf8").split("\n").slice(1)) {
         const fields = line.split(/\s+/);
@@ -116,22 +140,23 @@ describe("the network", () => {
         assert.match(version ?? "", /^TLS/, "no TLS with github.com: are the certificates there?");
     });
 
-    test("the node is refused on every port but the two named", async () => {
-        // The node answers a job on the port of GARM, and as the name server of the bridge. On nothing else.
-        const node = gateway();
-        const ports = [...new Set([...Array.from({ length: 1024 }, (_, index) => index + 1), 2375, 2376, 3306, 5432, 6443, 8080, 8443, 9090, 9100, 9997, 9998, 41641, garmPort])].sort((a, b) => a - b);
+    test("the node is refused on every port but the three named", async () => {
+        // The node answers a job on the port of GARM, on the port of its cache of images, and as the name server
+        // of the bridge. On nothing else.
+        const ports = [...new Set([...Array.from({ length: 1024 }, (_, index) => index + 1), 2375, 2376, 3306, 5000, 5001, 5432, 6443, 8080, 8443, 9090, 9100, 9997, 9998, 41641, garmPort, mirrorPort])].sort((a, b) => a - b);
         const answers = new Map<number, Answer>();
         const waiting = [...ports];
         await Promise.all(Array.from({ length: 64 }, async () => {
-            for (let port = waiting.shift(); port !== undefined; port = waiting.shift()) answers.set(port, await connect(node, port, 2));
+            for (let port = waiting.shift(); port !== undefined; port = waiting.shift()) answers.set(port, await connect(node(), port, 2));
         }));
-        assert.equal(answers.get(garmPort), "open", `the VM cannot reach GARM on ${node}:${garmPort}: no runner could ever start`);
-        const wrong = Object.fromEntries([...answers].filter(([port, answer]) => port !== 53 && port !== garmPort && answer !== "refused"));
-        assert.deepEqual(wrong, {}, `ports of the node ${node} that a job is not refused on`);
+        assert.equal(answers.get(garmPort), "open", `the VM cannot reach GARM on ${node()}:${garmPort}: no runner could ever start`);
+        assert.equal(answers.get(mirrorPort), "open", `the cache of images does not answer on ${node()}:${mirrorPort}`);
+        const wrong = Object.fromEntries([...answers].filter(([port, answer]) => ![53, garmPort, mirrorPort].includes(port) && answer !== "refused"));
+        assert.deepEqual(wrong, {}, `ports of the node ${node()} that a job is not refused on`);
     });
 
     test("GARM answers the job and asks for its token", async () => {
-        const answer = await fetch(`http://${gateway()}:${garmPort}/api/v1/metadata/runner-metadata`, { signal: AbortSignal.timeout(10_000) });
+        const answer = await fetch(`http://${node()}:${garmPort}/api/v1/metadata/runner-metadata`, { signal: AbortSignal.timeout(10_000) });
         assert.equal(answer.status, 401, "GARM must ask every caller for the token of its own instance");
     });
 
@@ -142,7 +167,7 @@ describe("the network", () => {
     test("private networks are refused", async () => {
         // RFC 1918. One address in each range, and the two that home and office routers use most.
         for (const address of ["10.0.0.1", "10.0.2.2", "10.255.255.254", "172.16.0.1", "172.31.255.254", "192.168.0.1", "192.168.1.1", "192.168.255.254"]) {
-            if (address === gateway()) continue;
+            if (address === node()) continue;
             for (const port of [22, 80, 443]) assert.equal(await connect(address, port), "refused", `${address}:${port}, a private address`);
         }
     });
@@ -161,7 +186,7 @@ describe("the network", () => {
         // nothing; github_side.ts runs it with a second VM beside, whose address it passes.
         for (const address of options["other-job"]) {
             assert.notEqual(await connect(address, 22), "open", `${address}:22, another job`);
-            assert.notEqual(spawnSync("ping", ["-c", "2", "-W", "2", address]).status, 0, `${address}, another job, answers a ping`);
+            if (onPath("ping")) assert.notEqual(spawnSync("ping", ["-c", "2", "-W", "2", address]).status, 0, `${address}, another job, answers a ping`);
         }
     });
 
@@ -172,7 +197,8 @@ describe("the network", () => {
     });
 });
 
-describe("the machine", () => {
+// Inside a container only the tests above run: the rest is about the VM.
+describe("the machine", { skip: inside ? "inside a container" : false }, () => {
     test("the size is the declared one", () => {
         assert.equal(availableParallelism(), vcpus);
         const totalMib = Math.floor(Number(/^MemTotal:\s+(\d+) kB/m.exec(readFileSync("/proc/meminfo", "utf8"))![1]) / 1024);
@@ -193,16 +219,11 @@ describe("the machine", () => {
         assert.deepEqual(leftovers, []);
     });
 
-    test("no Docker, and no socket of the node", () => {
-        assert.deepEqual(["/var/run/docker.sock", "/run/docker.sock", "/run/containerd/containerd.sock"].filter((path) => existsSync(path)), []);
-        assert.ok(!onPath("docker"), "Docker is in the image: a job that wants it installs it");
-    });
-
-    test("the tools a job calls are there", () => {
-        // The list of platform#114, and git 2.18 or newer.
-        assert.deepEqual(["git", "bash", "curl", "tar", "gzip", "xz", "zstd", "unzip", "python3"].filter((tool) => !onPath(tool)), []);
-        const [major, minor] = said("git", "--version").split(" ")[2]!.split(".").map(Number);
-        assert.ok(major! > 2 || (major === 2 && minor! >= 18), `git is ${major}.${minor}`);
+    test("the image holds no tool of a project", () => {
+        // The node does not decide what the environment of a job contains: a job names a container image. What
+        // the cloud image of Ubuntu brings is there (bash, curl, git, tar, python3), and nothing was added for a job.
+        const added = ["node", "npm", "npx", "mise", "gcc", "cc", "g++", "make", "go", "cargo", "rustc", "java", "pip", "pip3", "google-chrome", "chromium", "chromium-browser", "firefox", "ansible", "tofu", "terraform", "kubectl", "podman", "unzip", "zstd"];
+        assert.deepEqual(added.filter((tool) => onPath(tool)), []);
     });
 
     test("the runner agent is baked in, and is the pinned one", () => {
@@ -221,7 +242,41 @@ describe("the machine", () => {
     });
 });
 
-describe("nested virtualization", () => {
+describe("the container of a job", { skip: inside ? "inside a container" : false }, () => {
+    test("Docker is there for the user of the job, and is the pinned one", () => {
+        const version = said("docker", "version", "--format", "{{.Server.Version}}");
+        assert.match(version, /^\d+\.\d+\.\d+$/);
+        // The pin is the version of a package: "5:29.10.2-1~ubuntu.24.04~noble" is Docker Engine 29.10.2.
+        if (options["docker-version"] !== undefined) assert.equal(version, /^(?:\d+:)?([^-]+)-/.exec(options["docker-version"])?.[1], "Docker Engine of the image is not the pinned one");
+        assert.equal(said("docker", "info", "--format", "{{.DriverStatus}}").includes("io.containerd.snapshotter"), true, "Docker does not keep its images in containerd: it would not ask the cache of the node");
+    });
+
+    test("Docker asks the cache of the node first for an image of ghcr.io", async () => {
+        const hosts = readFileSync("/etc/docker/certs.d/ghcr.io/hosts.toml", "utf8");
+        assert.ok(hosts.includes('server = "https://ghcr.io"') && hosts.includes(`[host."http://${gateway()}:${mirrorPort}"]`), hosts);
+        const answer = await fetch(`http://${gateway()}:${mirrorPort}/v2/`, { signal: AbortSignal.timeout(10_000) });
+        assert.equal(answer.status, 200, "the cache of images must answer a job without asking who it is");
+    });
+
+    test("the image of a job arrives, named by its digest", () => {
+        said("docker", "pull", "--quiet", image);
+        assert.equal(said("docker", "run", "--rm", image, "echo", "a container runs"), "a container runs");
+    });
+
+    test("a container is refused wherever the job is refused", () => {
+        // The same tests of the network, by the same file, from inside a container of the job. A container leaves
+        // the VM by the address of the VM, so the rules of the node hold for it: this proves it.
+        const words = ["run", "--rm", "--volume", `${process.execPath.replace(/\/bin\/node$/, "")}:/node:ro`, "--volume", `${import.meta.filename}:/job_side.ts:ro`, "--env", "NO_COLOR=1", image,
+            "/node/bin/node", "/job_side.ts", "--inside-container", "--node", gateway(), "--vcpus", String(vcpus), "--memory-mib", String(memoryMib), "--garm-port", String(garmPort), "--mirror-port", String(mirrorPort), "--image", image,
+            ...options["host-address"].flatMap((address) => ["--host-address", address]), ...options["other-job"].flatMap((address) => ["--other-job", address])];
+        const done = spawnSync("docker", words, { encoding: "utf8" });
+        console.log(`--- inside a container ---\n${done.stdout}${done.stderr}`);
+        assert.equal(done.status, 0, "the tests of the network failed inside a container");
+        assert.match(done.stdout, /^ℹ pass 9$/m, "the nine tests of the network did not all run inside the container");
+    });
+});
+
+describe("nested virtualization", { skip: inside ? "inside a container" : false }, () => {
     // A job may start virtual machines of its own. Proven by starting one: nested_guest.py.
     test("/dev/kvm is usable by the job", () => {
         assert.ok(existsSync("/dev/kvm"), "/dev/kvm is missing: nested virtualization is off on the node");

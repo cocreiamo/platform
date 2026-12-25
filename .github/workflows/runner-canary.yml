@@ -1,6 +1,7 @@
 # Proves, in two real jobs, what the runner of the organization promises to a job: a machine that nobody used
-# before, that reaches the internet and one port of its node and nothing else near it, of the declared size, where
-# a job can start virtual machines of its own. The tests are runner-node/acceptance/job_side.ts, the same file that
+# before, that reaches the internet and two ports of its node and nothing else near it, of the declared size, with
+# Docker for the container of the job and nothing of a project, where a job can start virtual machines of its own.
+# A container of the job is refused where the job is. The image the tests pull is the one runner-node/pins.yml names. The tests are runner-node/acceptance/job_side.ts, the same file that
 # proved the node before any job ran on it. runner-node/README.md says when to run it.
 #
 # In a PRIVATE repository of an organization that is registered on a node:
@@ -32,9 +33,13 @@ on:
         type: number
         default: 3584
       garm-port:
-        description: The one port of the node that a job reaches (runner_node_garm_port)
+        description: The port of the node where a job VM fetches the configuration of its runner (runner_node_garm_port)
         type: number
         default: 9997
+      mirror-port:
+        description: The port of the node that keeps the images of ghcr.io (runner_node_mirror_port)
+        type: number
+        default: 5000
 
 permissions: {}
 
@@ -62,9 +67,10 @@ jobs:
           VCPUS: ${{ inputs.vcpus }}
           MEMORY_MIB: ${{ inputs.memory-mib }}
           GARM_PORT: ${{ inputs.garm-port }}
+          MIRROR_PORT: ${{ inputs.mirror-port }}
           # The tests read what programs print: no colours.
           NO_COLOR: "1"
-        run: /home/runner/actions-runner/externals/node24/bin/node runner-node/acceptance/job_side.ts --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --marker write
+        run: /home/runner/actions-runner/externals/node24/bin/node runner-node/acceptance/job_side.ts --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --mirror-port "$MIRROR_PORT" --image ghcr.io/astral-sh/uv:trixie-slim@sha256:0b87012c8205662b20c0bd21ac93d06455e7b1d44a2c9a07ff41c02c397ce7c8 --marker write
 
   second:
     name: The next job finds nothing of the first
@@ -90,6 +96,7 @@ jobs:
           VCPUS: ${{ inputs.vcpus }}
           MEMORY_MIB: ${{ inputs.memory-mib }}
           GARM_PORT: ${{ inputs.garm-port }}
+          MIRROR_PORT: ${{ inputs.mirror-port }}
           # The tests read what programs print: no colours.
           NO_COLOR: "1"
-        run: /home/runner/actions-runner/externals/node24/bin/node runner-node/acceptance/job_side.ts --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --marker absent
+        run: /home/runner/actions-runner/externals/node24/bin/node runner-node/acceptance/job_side.ts --vcpus "$VCPUS" --memory-mib "$MEMORY_MIB" --garm-port "$GARM_PORT" --mirror-port "$MIRROR_PORT" --image ghcr.io/astral-sh/uv:trixie-slim@sha256:0b87012c8205662b20c0bd21ac93d06455e7b1d44a2c9a07ff41c02c397ce7c8 --marker absent
