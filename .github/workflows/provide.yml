@@ -1,20 +1,43 @@
-# Gives a repository the resources that its resources.yaml asks for: a pull request shows what would change, main changes it,
-# and only if it is still what the pull request showed. Run again on main after that, the plan no longer fits: when a
-# new plan finds nothing left to change, the job says that the reviewed plan was already applied, and passes. Every
+# Gives a repository the resources that its resources.yaml asks for: the merge queue plans what would change, main
+# changes it, and only if it is still what the queue planned. Run again on main after that, the plan no longer fits:
+# when a new plan finds nothing left to change, the job says that the plan was already applied, and passes. Every
 # night it looks for what was changed by hand, and fails if it finds something. Whether a plan would change something
 # is read from the plan itself, never from how Atmos ended: provide/look.ts. This job runs no code of the project.
 #
-# The plan is made on the pull request of the author, where a person reads it before asking for the merge, as a
-# comment there. It is kept under the last commit of that pull request. The pull request that the merge queue opens
-# plans nothing: nobody opens it. On main, Atmos finds the pull request that was merged as the commit, takes the plan
-# of its last commit, makes a new plan and compares the two: main applies what was shown, or nothing.
+# The plan that main applies is made on the pull request that the merge queue opens, from trunk-merge/*: there the
+# file is the one of main with the change, which is what reaches main. Atmos keeps the plan under the commit that the
+# queue tested and under the tree of that commit. The queue then merges, and the merge on main is another commit with
+# that same tree: on main Atmos finds the plan by the tree, makes a new plan and compares the two. Main applies what
+# the queue planned, or nothing.
 #
-# The author asks for that plan with the label `plan` on the pull request, put before the last push (lifecycle.yml,
-# at the job Read, says why); the update that moves the release of the platform gets its plan with no label. A change
-# of resources.yaml that was merged with no plan is not applied: on main this job fails, because Atmos finds no plan to
-# verify against, and what is online stays as it was. Nothing is lost, and the look of the night fails until it is
-# applied. To apply it, open another pull request that changes resources.yaml, were it by one comment, with the
-# label: its plan shows all that is still to change, and main applies that.
+# A plan that fails in the queue, or one that would destroy something with no word for it, fails this check there.
+# The change then stays out of main where the queue waits for this check, `lifecycle / provide / Provide`: that is
+# for the rules of the repository to say, not for this file. Where the queue does not wait for it, the change can
+# reach main with a plan that failed, or before the plan is kept: main then finds no plan, fails and applies
+# nothing, as below.
+#
+# When the queue tests several pull requests together, each is merged into main by itself, one push each, and only
+# the last merge has the tree that was planned. For the others Atmos asks for the plan of the last commit of the pull
+# request that was merged: so in the queue the plan of all is kept under each of them too (provide/queue.ts). At
+# each merge the comparison decides. Where one pull request alone of those tested changes what is provided, the new
+# plan at its merge is the plan of all, and that merge applies it.
+#
+# Where two of them change what is provided, one merge on main fails with `stored plan differs from current state`,
+# and which one depends on what was kept before. Usually it is the merge of the first: the plan of all is not the
+# plan of the first alone, so nothing changes there, and the merge of the last applies it all. But Atmos asks for
+# the tree before it asks for the pull request. When the queue had tested the first one alone before, on the same
+# main, in a run that it gave up, a plan of that tree is kept: the merge of the first applies it, and the merge of
+# the last then fails, because the plan of all starts from what was online before. The change of the last one is
+# then not applied, and the look of the night fails. What to do is the same as for a change with no plan, below.
+#
+# The author who wants to read the plan before asking for the merge puts the label `plan` on the pull request, before
+# the last push (lifecycle.yml, at the job Read, says why): the plan is then made there too, and shown as a comment.
+# The update that moves the release of the platform gets that with no label. It is for the reader: main does not need
+# it. A change of resources.yaml that reached main with no plan kept for it is not applied: on main this job fails,
+# because Atmos finds no plan to verify against, and what is online stays as it was. Nothing is lost, and the look of
+# the night fails until it is applied. To apply it, or what a plan that no longer fits left behind, send through the
+# queue another pull request that changes resources.yaml, were it by one comment: its plan shows all that is still
+# to change, and main applies that.
 #
 # A plan that would destroy something, or destroy it and make it again, is refused unless resources.yaml names it
 # under `destroys`: on the pull request, and again on main just before the apply. provide/destroys.ts.
@@ -82,7 +105,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write # the plan, as a comment
-      actions: read # the plan of the pull request, on main
+      actions: read # the plan of the queue, on main
     concurrency:
       group: provide-${{ github.repository }}-${{ github.ref }}
       cancel-in-progress: false
@@ -98,8 +121,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: request
-          # Not the merge that GitHub tries: after the merge, Atmos looks for the plan of the last commit of the pull request.
+          # Not the merge that GitHub tries: Atmos keeps the plan under the commit that is checked out, and under its tree.
+          # For the queue that is the commit it tested, whose tree is the one that reaches main.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # In the queue, back to main: provide/queue.ts reads there which pull requests are tested together.
+          fetch-depth: ${{ startsWith(github.head_ref, 'trunk-merge/') && 50 || 1 }}
           sparse-checkout: resources.yaml
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -130,6 +156,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           ACTIONS_RUNTIME_TOKEN: ${{ steps.github.outputs.runtime-token }}
           ACTIONS_RESULTS_URL: ${{ steps.github.outputs.results-url }}
+          # Only in the queue: the commit of main that its branch was built from.
+          QUEUE_STARTED_FROM: ${{ startsWith(github.head_ref, 'trunk-merge/') && github.event.pull_request.base.sha || '' }}
           # A pull request cannot write the lock: its credential only reads.
           TF_CLI_ARGS_plan: ${{ env.ACCESS == 'read' && '-lock=false' || '' }}
         run: mise run provide

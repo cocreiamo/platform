@@ -1,6 +1,6 @@
 // Plans or applies what the resources.yaml of a project asks for, one component after the other.
 // With neither a pull request nor a change to apply, it only looks whether somebody changed something by hand: look.ts.
-// On main it applies the plan that the pull request showed; run again after that, it says so and changes nothing.
+// On main it applies the plan that the merge queue made; run again after that, it says so and changes nothing.
 // A plan that would destroy something needs a word in resources.yaml, on the pull request and again on main: destroys.ts.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { run, runAndRead } from "../lib/run.ts";
 import { Failure, task } from "../lib/task.ts";
 import { refusals } from "./destroys.ts";
 import { look, type Planned } from "./look.ts";
+import { keepUnder, testedTogether } from "./queue.ts";
 import { declarationOf, stackOf, type Held } from "./request.ts";
 import { outcomeOf } from "./reviewed-plan.ts";
 import { heldIn } from "./state.ts";
@@ -28,7 +29,7 @@ await task(async () => {
         return Object.keys((stack as { components: { terraform: object } }).components.terraform);
     };
     const where = {
-        // In the clone of the project: Atmos finds the reviewed plan by its commit.
+        // In the clone of the project: Atmos keeps and finds a plan by the commit that is checked out there.
         cwd: PROJECT,
         env: {
             ATMOS_CLI_CONFIG_PATH: import.meta.dirname,
@@ -53,6 +54,8 @@ await task(async () => {
     const refuse = (found: string[]) => {
         if (found.length > 0) throw new Failure(found.join("\n"));
     };
+    // In the queue, the plan is kept also for each pull request that is tested there: queue.ts says why.
+    const tested = process.env.QUEUE_STARTED_FROM ? testedTogether(PROJECT, process.env.QUEUE_STARTED_FROM) : [];
     const changed: string[] = [];
     const shown: Record<string, Planned[]> = {};
     for (const component of readdirSync(join(import.meta.dirname, "components")).filter((each) => asked.includes(each))) {
@@ -69,6 +72,7 @@ await task(async () => {
         } else {
             // The plan that a person reads and main applies is shown and kept first; then it is read for what it destroys.
             run("atmos", args(["plan", "--ci"]), where);
+            for (const head of tested) run("atmos", keepUnder(component, head), where);
             shown[component] = look(component, where);
         }
     }
