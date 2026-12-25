@@ -20,6 +20,7 @@ on:
     paths:
       - job-image/Dockerfile
       - job-image/packages
+      - job-image/git-core.asc
       - mise.toml
       - mise.lock
       - .mise/locks/**
