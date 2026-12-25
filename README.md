@@ -21,7 +21,7 @@ our own projects: nothing here is promised to others.
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
 | serves its Tag Manager from its own domain | `tag-manager: {}` in its `resources.yaml` |
 | releases by pushing a `v1.2.3` tag | nothing more: `lifecycle.yml` sees the tag |
-| needs its dependencies updated every week | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` |
+| needs its dependencies updated every week, and each release of the platform in its turn | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` |
 | builds with Bazel | the shared build cache: `cache/` in CI, `services/build-cache/` for people |
 | copies the code of others | nothing more: `update-copies.yml` runs here |
 
@@ -254,8 +254,17 @@ major after the newest release, its kind is at least what the commits since then
 `BREAKING CHANGE` a major), and a major has its migration. Then GitHub makes the tag and the release on that commit,
 and nobody can change either afterwards. No workflow runs: the gate was the merge queue, and whether a change breaks is
 for a person to know. A repository takes the platform by that tag, from git, so there is no archive to sign; Renovate
-proposes the new version in every repository that follows, and for a major it runs the migration in the same pull
+proposes the new version in the repositories that follow, and for a major it runs the migration in the same pull
 request.
+
+The release does not reach them all at once. Within half an hour it goes to one repository of each kind, the
+canaries: a kind is what the merge of a release runs on main there, read from `resources.yaml`, and whether the
+repository is private. When the run on main of every canary has ended green it goes to the others, five at a time.
+A repository that is red on main at the release, or whose pull request for it has not merged after two hours, stops
+the roll-out and gets one issue, "A release of the platform is red here". It goes on by itself when that main is
+green again, or with the next release. Nobody starts or resumes it:
+[`update-dependencies.yml`](.github/workflows/update-dependencies.yml) looks every half hour, and
+`gh workflow run update-dependencies.yml` looks at once. [`update/roll-out.ts`](update/roll-out.ts) decides.
 
 A breaking release, `v9.0.0`, carries its migration. Before releasing it, write its line in `breakingReleases` of
 [`migrate/migration.ts`](migrate/migration.ts), which says what the command does for it or why nothing, and add to
