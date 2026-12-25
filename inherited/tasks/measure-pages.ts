@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 //MISE description="Measure the built pages in _site with Lighthouse, against the limits in lighthouserc.json, where a project has one"
-// Lighthouse CI is a tool of the platform, at the version in its mise.toml; it runs on the Node of the project.
+// Lighthouse CI and the Chrome that it measures with are tools of the platform, at the versions in its mise.toml;
+// Lighthouse runs on the Node of the project. It is told where that Chrome is (CHROME_PATH), and takes it before any
+// browser of the machine. The libraries that Chrome opens are of the machine: job-image/packages names them.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { costs } from "../../lib/costs.ts";
@@ -17,12 +19,18 @@ await task(() => {
     // room for that one, and stops with one line when it has not, before the kernel does it half way.
     workers(machine(), costs["measure-pages"], "measure-pages");
     const lhci = tool("lhci", "npm:@lhci/cli");
+    const chrome = tool("chrome", "http:chrome-for-testing");
+    // Chrome opens libraries of the machine. Where one is missing it says which and ends: one line here, in place of
+    // the pages of Lighthouse that would follow.
+    if (run(chrome, ["--version"], { capture: true, accept: [...Array(256).keys()] }).status !== 0) {
+        throw new Failure(`Chrome for Testing does not start on this machine (${chrome} --version): its line above says which library is missing. The image of a job brings them all: job-image/packages of cocreiamo/platform`);
+    }
     for (const project of projects) {
         if (!existsSync(join(project, "_site/index.html"))) throw new Failure(`Build the site first: mise run build (${join(project, "_site/index.html")} is missing)`);
         // The reports stay in .lighthouseci, which git ignores by itself.
         mkdirSync(join(project, ".lighthouseci"), { recursive: true });
         writeFileSync(join(project, ".lighthouseci/.gitignore"), "*\n");
         // Lighthouse reads lighthouserc.json from the folder it runs in.
-        run(lhci, ["autorun", "--collect.staticDistDir=_site", "--upload.target=filesystem", "--upload.outputDir=.lighthouseci/reports"], { cwd: project });
+        run(lhci, ["autorun", "--collect.staticDistDir=_site", "--upload.target=filesystem", "--upload.outputDir=.lighthouseci/reports"], { cwd: project, env: { CHROME_PATH: chrome } });
     }
 });
