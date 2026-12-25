@@ -82,17 +82,10 @@ test("no other update skips mise.lock", () => {
     assert.equal((rules as { skipArtifactsUpdate?: boolean }).skipArtifactsUpdate, undefined);
 });
 
-test("a release of platform reaches our own repositories at once", () => {
-    for (const repository of ours) assert.equal(forPlatformIn(repository).minimumReleaseAge, null, repository);
-});
-
-test("a release of platform reaches every other repository after 3 days", () => {
-    assert.equal(forPlatformIn("cocreiamo/any-other").minimumReleaseAge, "3 days");
-});
-
-test("only our own repositories are named", () => {
-    const named = rules.packageRules.flatMap((rule) => rule.matchRepositories ?? []);
-    assert.deepEqual(named.toSorted(), ours.toSorted());
+test("a release of platform reaches every repository at once, and no rule names a repository", () => {
+    for (const repository of [...ours, "cocreiamo/any-other"]) assert.equal(forPlatformIn(repository).minimumReleaseAge, null, repository);
+    // The rules are public: a list of repositories here would publish the names of private ones.
+    assert.deepEqual(rules.packageRules.flatMap((rule) => rule.matchRepositories ?? []), []);
 });
 
 test("every update asks the merge queue for itself, in a comment, and is rebased only on a conflict", () => {
