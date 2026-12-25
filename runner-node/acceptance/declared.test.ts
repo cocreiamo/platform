@@ -15,6 +15,6 @@ for (const file of ["pins.yml", "roles/runner_node/defaults/main.yml"]) {
 }
 
 test("the overrides that README.md and prove.sh write are read as YAML reads them", () => {
-    const text = "runner_node_slots: 2\nrunner_node_vm_memory_mib: 2048\nrunner_node_zfs_arc_max_mib: 512\n";
+    const text = "runner_node_slots: 2\nrunner_node_idle_vms: 2\nrunner_node_vm_memory_mib: 2048\nrunner_node_zfs_arc_max_mib: 512\n";
     assert.deepEqual(flatYaml(text, "overrides.yml"), parse(text));
 });

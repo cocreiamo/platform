@@ -8,13 +8,19 @@
 // Nothing for the jobs: a job runs in the container that its workflow names. The build downloads nothing itself
 // but the packages of Ubuntu: the apply downloaded the rest, and this program checks each file again.
 //
-// It builds in a VM of the project of the jobs, so it takes one of the slots while it runs. When every slot is
-// busy it fails, changes nothing, and the timer tries again the next week: the image in use stays.
+// It builds in a VM of the project of the jobs, so it takes one of the slots while it runs. The scale sets keep
+// VMs ready that fill the slots, so the build first empties the node of them (scale-sets.ts, `hold`): the VMs that
+// wait for a job are destroyed, no new one is kept ready, and one slot is left free. A VM that runs a job is not
+// touched: the build waits for one of them to end, a quarter of an hour at most. At the end, built or not, the scale
+// sets are what the node declares again, and GARM makes the ready VMs anew: from the image that was just
+// published, so no VM that waits is older than the image. When the build fails nothing changed: the image in use
+// stays, and the timer tries again the next week.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { declare, garmRuns, hold } from "./scale-sets.ts";
 
 type Pinned = { file: string; sha256: string };
 type Declared = {
@@ -32,6 +38,8 @@ const declared = JSON.parse(declaration.toString()) as Declared;
 const builder = "image-build";
 const base = "image-build-base";
 const work = mkdtempSync(join(tmpdir(), "runner-node-image-"));
+// On a machine where GARM is stopped nothing makes a VM: there is nothing to hold.
+const held = garmRuns();
 
 /** Runs a program and stops the build when it fails. Its output goes where ours goes: the journal. */
 function run(program: string, ...words: string[]): void {
@@ -101,6 +109,7 @@ async function build(): Promise<void> {
     }
 
     takeAway();
+    if (held) await hold(true);
 
     // The cloud image of Ubuntu is a disk. Incus wants a few words about it beside it.
     writeFileSync(join(work, "metadata.yaml"), [
@@ -149,4 +158,10 @@ try {
 } finally {
     takeAway();
     rmSync(work, { recursive: true, force: true });
+    try {
+        if (held) declare();
+    } catch (error) {
+        console.error(`runner-node: the scale sets keep no VM ready until the next apply: ${(error as Error).message}`);
+        process.exitCode = 1;
+    }
 }

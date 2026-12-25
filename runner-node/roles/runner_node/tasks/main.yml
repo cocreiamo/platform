@@ -22,3 +22,6 @@
 
 - name: Build the image of a job, now and every week
   ansible.builtin.import_tasks: image.yml
+
+- name: Hold the scale sets to the slots and the ready VMs, and replace the VMs that wait when a job VM changed
+  ansible.builtin.import_tasks: scale-sets.yml

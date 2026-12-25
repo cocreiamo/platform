@@ -138,3 +138,26 @@
     HOME: /root
   when: runner_node_garm_answer.status | default(409) == 401 and not runner_node_garm_profile.stat.exists
   changed_when: true
+
+# A scale set is registered by hand, and two numbers of it belong to the node: how many VMs it may make, and how
+# many it keeps ready. The program that holds every scale set to them is installed here, before the image is built:
+# the build empties the node of ready VMs with it. The last step of the apply runs it: tasks/scale-sets.yml.
+- name: Write how many VMs the scale sets may make and keep ready
+  ansible.builtin.copy:
+    dest: /etc/runner-node/scale-sets.json
+    content: "{{ runner_node_scale_sets_values | to_nice_json }}\n"
+    mode: "0644"
+  vars:
+    runner_node_scale_sets_values:
+      project: "{{ runner_node_project }}"
+      slots: "{{ runner_node_slots }}"
+      idle_vms: "{{ runner_node_idle_vms }}"
+      password_file: "{{ runner_node_secrets_dir }}/admin-password"
+  register: runner_node_scale_sets_declared
+
+- name: Install the program that holds the scale sets to them
+  ansible.builtin.copy:
+    src: scale-sets.ts
+    dest: /usr/local/lib/runner-node/scale-sets.ts
+    mode: "0644"
+  register: runner_node_scale_sets_program
