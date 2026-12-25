@@ -19,6 +19,9 @@ await task(() => {
     // room for that one, and stops with one line when it has not, before the kernel does it half way.
     workers(machine(), costs["measure-pages"], "measure-pages");
     const lhci = tool("lhci", "npm:@lhci/cli");
+    for (const project of projects) {
+        if (!existsSync(join(project, "_site/index.html"))) throw new Failure(`Build the site first: mise run build (${join(project, "_site/index.html")} is missing)`);
+    }
     const chrome = tool("chrome", "http:chrome-for-testing");
     // Chrome opens libraries of the machine. Where one is missing it says which and ends: one line here, in place of
     // the pages of Lighthouse that would follow.
@@ -26,7 +29,6 @@ await task(() => {
         throw new Failure(`Chrome for Testing does not start on this machine (${chrome} --version): its line above says which library is missing. The image of a job brings them all: job-image/packages of cocreiamo/platform`);
     }
     for (const project of projects) {
-        if (!existsSync(join(project, "_site/index.html"))) throw new Failure(`Build the site first: mise run build (${join(project, "_site/index.html")} is missing)`);
         // The reports stay in .lighthouseci, which git ignores by itself.
         mkdirSync(join(project, ".lighthouseci"), { recursive: true });
         writeFileSync(join(project, ".lighthouseci/.gitignore"), "*\n");
