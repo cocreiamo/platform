@@ -16,7 +16,7 @@ type Rule = {
     matchFileNames?: string[];
     enabled?: boolean;
 };
-type Rules = { extends: string[]; ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; automerge: boolean; automergeType: string; automergeComment: string; ignoreTests: boolean; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[]; datasourceTemplate: string }[] };
+type Rules = { extends: string[]; semanticCommits: string; ignorePaths: string[]; minimumReleaseAge: string; rebaseWhen: string; automerge: boolean; automergeType: string; automergeComment: string; ignoreTests: boolean; packageRules: Rule[]; customManagers: { managerFilePatterns: string[]; matchStrings: string[]; datasourceTemplate: string }[] };
 
 const rules = JSON.parse(readFileSync(join(import.meta.dirname, "dependency-updates.json"), "utf8")) as Rules;
 
@@ -101,6 +101,14 @@ test("every update asks the merge queue for itself, in a comment, and is rebased
     // The pull request of an author starts no job, and the queue is what verifies.
     assert.equal(rules.ignoreTests, true);
     assert.equal(rules.rebaseWhen, "conflicted");
+});
+
+test("every update is named as a conventional commit, whatever the history of its repository", () => {
+    // Without it Renovate reads the last commits of the repository and decides by itself: one whose history it does
+    // not recognise got `Update dependency …`.
+    assert.equal(rules.semanticCommits, "enabled");
+    assert.ok(rules.extends.includes(":semanticCommitTypeAll(chore)"));
+    for (const rule of rules.packageRules as (Rule & { semanticCommits?: string })[]) assert.equal(rule.semanticCommits, undefined);
 });
 
 test("no update is sent to the queue by a label", () => {
