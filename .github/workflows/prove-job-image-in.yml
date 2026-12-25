@@ -12,7 +12,7 @@
 #   jobs:
 #     prove:
 #       permissions: { contents: read }
-#       uses: cocreiamo/platform/.github/workflows/prove-job-image-in.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/prove-job-image-in.yml@<version>
 #       with: { digest: "${{ inputs.digest }}" }
 #
 # The runner must have Docker: GitHub starts a job container with it. The job holds no credential, and the image

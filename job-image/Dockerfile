@@ -1,4 +1,4 @@
-# The image of a job: every job that runs commands runs in it, on a runner of GitHub and on the runner of an
+# The image of a job: the job Verify runs in it, and the other jobs that run commands will, on a runner of GitHub and on the runner of an
 # organization alike. The runner brings a new machine with Docker; this image brings everything else.
 #
 # It holds the packages of Ubuntu that job-image/packages lists, mise, and every tool of the mise.lock of the
