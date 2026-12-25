@@ -56,7 +56,7 @@ export const recorded: Recorded[] = [
     {
         // The same run, one call deeper: lifecycle.yml by the tag, which calls its own verify.yml. The claim names the
         // inner workflow, at the tag. The weekly workflow asks this form through relay-claims.yml, by a commit and
-        // by a branch; by a tag from the first release that holds relay-claims.yml.
+        // by a branch, and by the tag of a release that holds relay-claims.yml.
         run: "https://github.com/cocreiamo/platform/actions/runs/51625772276",
         job: "nested / verify / Verify",
         call: { job: "nested", repository: "cocreiamo/platform", file: "verify.yml", through: "lifecycle.yml", by: "tag", at: "v7.1.0" },

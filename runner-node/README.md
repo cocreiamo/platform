@@ -21,7 +21,7 @@ where.
 | Prove it in a real job | [`runner-canary.yml`](../.github/workflows/runner-canary.yml) |
 | Try all of it on your own computer first | [`throwaway/prove.sh`](throwaway/prove.sh) |
 
-How it works, in four lines:
+How it works:
 
 - [GARM](https://github.com/cloudbase/garm) asks GitHub whether an organization has jobs waiting. GitHub never calls
   the node: no port is open to the internet, and there is no webhook.
@@ -360,17 +360,17 @@ There is no wall between organizations beyond the wall between jobs.
 
 | | In a throwaway VM | On a real node | With the real GitHub |
 |---|---|---|---|
-| The dry run, the apply, a second apply with no change | Yes | No | Not needed |
-| The host side of [`ACCEPTANCE.md`](ACCEPTANCE.md) | Yes | No | Not needed |
-| GARM asks Incus for a VM, and deletes it with its disk | Yes, with the fake GitHub | No | No |
-| The job side, inside a VM that GARM made, and again inside a container in that VM | Yes | No | No |
-| The second job gets the layers of its image from the node | Yes: the log and the files of the cache | No | No |
+| The dry run, the apply, a second apply with no change | Yes | Yes | Not needed |
+| The host side of [`ACCEPTANCE.md`](ACCEPTANCE.md) | Yes | Yes | Not needed |
+| GARM asks Incus for a VM, and deletes it with its disk | Yes, with the fake GitHub | Yes, with the fake GitHub | No: the deletion after a real job was not looked at |
+| The job side, inside a VM that GARM made, and again inside a container in that VM | Yes | Yes | No |
+| The second job gets the layers of its image from the node | Yes: the log and the files of the cache | Yes | Yes: the image of a job was ready in 68 s the first time and in 44 s the second |
 | The cache of images comes back after a restart of the node | No | No | Not needed |
-| A job with `container:` runs in its container | Cannot be | No | No |
+| A job with `container:` runs in its container | Cannot be | Yes | Yes: `Verify` of a private repository |
 | The job side, in a real job (the canary) | Cannot be | No | No |
-| A registration: the App, its permissions, the runner group, the plan of the organization | Cannot be | No | No |
-| A real job runs and its VM is destroyed | Cannot be | No | No |
-| An upgrade from the release before, with the storage, the database of GARM and a registration kept | Yes, from v8.1.0 | No | Not needed |
+| A registration: the App, its permissions, the runner group, the plan of the organization | Cannot be | Yes | Yes, on the Team plan |
+| A real job runs | Cannot be | Yes | Yes |
+| An upgrade from the release before, with the storage, the database of GARM and a registration kept | Yes, from v8.1.0 | Yes, from v8.1.0 to v9.1.0 | Not needed |
 | An apply is refused when the pinned agent is too far behind | Yes, by hand | No | Not needed |
 | Renovate proposes a newer pin, the day and checksum of the image base together, a newer package of Docker, a newer digest of the test image | Cannot be | Cannot be | No: only that its patterns find every pin, and that its transform reads the index of Canonical |
 | The default size, 3 VMs of 3.5 GiB | No: the throwaway VM ran 2 of 2 GiB | No | Not needed |

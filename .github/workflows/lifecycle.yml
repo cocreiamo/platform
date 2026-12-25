@@ -18,7 +18,7 @@
 #   jobs:
 #     lifecycle:
 #       permissions: { actions: read, attestations: write, contents: write, id-token: write, pull-requests: write, security-events: write }
-#       uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<commit> # <version>
+#       uses: cocreiamo/platform/.github/workflows/lifecycle.yml@<version>
 #       with: { do: "${{ inputs.do }}", day: "${{ inputs.day }}", old: "${{ inputs.old }}", new: "${{ inputs.new }}" }
 #       secrets:
 #         WEBSITE_HOSTING_SSH_KEY: ${{ secrets.WEBSITE_HOSTING_SSH_KEY }}

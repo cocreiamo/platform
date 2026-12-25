@@ -33,7 +33,7 @@ function repository(platform: string) {
         follow,
         lock: () => readFileSync(join(folder, "mise.lock"), "utf8"),
         changed: () => git("status", "--porcelain").stdout,
-        /** Runs the checks that need a tool, and the one that reads mise.lock. check:shape is left out: it asks for a release, by its commit. */
+        /** Runs the checks that need a tool, and the one that reads mise.lock. check:shape is left out: it asks for a release, by its tag. */
         check(): { status: number; output: string } {
             installedBin(data, followed, "pipx:reuse", "reuse");
             const { status, output } = runInTest("mise", ["run", "check:workflows", ":::", "check:secrets", ":::", "check:tools", ":::", "check:licences"], { cwd: folder, env: alone(data, folder) });

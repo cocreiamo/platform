@@ -41,7 +41,7 @@ jobs:
         with:
           command: prepare
           dry-run: ${{ inputs.dry-run }}
-          # The platform releases itself through this workflow: then the project is the repository of the workflow.
+          # The dry run of platform-ci.yml calls this workflow for the platform: then the project is the repository of the workflow.
           of-the-platform: ${{ job.workflow_repository == github.repository }}
       - id: attest
         if: ${{ !github.event.repository.private && !inputs.dry-run }}
