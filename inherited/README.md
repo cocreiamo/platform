@@ -38,6 +38,7 @@ With this and its `.github/workflows/lifecycle.yml`, whose two forms are shown a
 | `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
 | `mise run tool <folder> <program>` | Writes the path of a program that another repository of commands locks: see "A repository that offers commands to others" below | |
 | `mise run workers <kind>` | Writes how many workers of a kind of work fit this machine: see "Elastic" below | calls it where it would write a number |
+| `mise run test-output` | Writes the path of a new file, in the temporary folder of the machine, for what one run of the tests writes: a test that fails once and passes at the next run is still named there. Files older than two weeks go | calls it in its `test`: `node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=$(mise run test-output)` |
 | `mise run ci` | Everything the merge queue asks, those that exist: the inherited checks beside `update`, then the checks of the project, `build`, `test`, and the pages measured last. It stops at the first step that fails | |
 
 A repository holds one project at its root, or several, each in a folder of the root, such as `www/` and `site/`. Its
