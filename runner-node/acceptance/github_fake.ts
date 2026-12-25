@@ -94,7 +94,7 @@ function unsignedJwt(subject: string, seconds: number): string {
     return [b64url(JSON.stringify({ alg: "none", typ: "JWT" })), b64url(JSON.stringify({ sub: subject, exp: Math.floor(Date.now() / 1000) + seconds, jti: randomUUID() })), b64url("fake")].join(".");
 }
 
-/** The state of the fake GitHub, and the two things a test tells it: a job is assigned, a job is over. */
+/** The state of the fake GitHub, and the three things a test tells it: a job is assigned, a runner took it, it is over. */
 export class GitHubFake {
     readonly calls: string[] = [];
     readonly unknown: string[] = [];
@@ -149,6 +149,22 @@ export class GitHubFake {
         this.message([{ messageType: "JobAssigned", runnerRequestId: request, jobId: `job-${request}`, ownerName: this.organization, repositoryName: "example-repository",
             jobDisplayName: "acceptance", eventName: "push", queueTime: iso(0), scaleSetAssignTime: iso(0) }]);
         return request;
+    }
+
+    /**
+     * A runner of the scale set took the job: GitHub says which. The job stays assigned until it is over.
+     *
+     * GitHub chooses the runner, among those that wait; here the test does, in its place. GARM v0.2.2 then knows
+     * that the runner is busy (workers/scaleset/scaleset_helper.go, HandleJobsStarted), and no longer counts it
+     * among those it may take away to keep fewer ready (scaleset.go, handleScaleDown: "Active and terminated runners
+     * are not removable capacity at all").
+     */
+    startJob(request: number, runnerName: string): void {
+        const runner = [...this.runners.values()].find((each) => each.name === runnerName);
+        if (!runner) throw new Error(`the fake GitHub has no runner ${runnerName}`);
+        runner.busy = true;
+        this.message([{ messageType: "JobStarted", runnerRequestId: request, jobId: `job-${request}`, ownerName: this.organization, repositoryName: "example-repository",
+            jobDisplayName: "acceptance", eventName: "push", runnerAssignTime: iso(0), runnerName, runnerId: runner.id }]);
     }
 
     /**

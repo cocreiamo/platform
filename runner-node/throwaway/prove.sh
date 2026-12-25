@@ -13,8 +13,8 @@
 # It stays a shell script, like vm.sh: each line is the command line of another program (ssh, scp, qemu, git) with
 # a command for the shell of the guest inside it. In TypeScript every line would be the same words in a spawn.
 #
-# The guest has 8 GB, less than a node. So it declares 2 slots of 2 GiB in place of 3 of 3.5: the one way in
-# which this differs from what a node gets.
+# The guest has 8 GB, less than a node. So it declares 2 slots of 2 GiB, both with a VM that waits for a job, in
+# place of 4 of 3 GiB: the one way in which this differs from what a node gets.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -52,7 +52,7 @@ tests="/var/lib/runner-node/checkout/runner-node/acceptance"
 
 said "the secrets of the admin, and the size that fits a guest of 8 GB"
 vm sudo "umask 077; mkdir -p /etc/runner-node/secrets; cd /etc/runner-node/secrets; openssl rand -hex 16 > database-passphrase; openssl rand -hex 32 > jwt-secret; openssl rand -hex 16 > admin-password"
-vm sudo "printf 'runner_node_slots: 2\nrunner_node_vm_memory_mib: 2048\nrunner_node_zfs_arc_max_mib: 512\n' > /etc/runner-node/overrides.yml"
+vm sudo "printf 'runner_node_slots: 2\nrunner_node_idle_vms: 2\nrunner_node_vm_memory_mib: 2048\nrunner_node_zfs_arc_max_mib: 512\n' > /etc/runner-node/overrides.yml"
 
 # What must be the same node after an upgrade: the storage and its recorded size, the database of GARM (its
 # controller has one identity for life) and what was registered in it.

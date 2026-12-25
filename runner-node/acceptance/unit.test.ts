@@ -1,14 +1,17 @@
-// The rules of the node that need no node: they run anywhere, with Node alone.
+// The rules of the node that need no node: they run anywhere that holds this repository, with Node alone.
 //
 //   node unit.test.ts
 //
 // `mise run test` of the repository runs this file too.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runInTest } from "../../lib/run-in-test.ts";
 import { declared, flatYaml } from "./declared.ts";
-import { type AgentRelease, agentDaysBehind, agentTooOld, freeBytesOfDf, poolBytes } from "./rules.ts";
+import { waits, wanted } from "../roles/runner_node/files/scale-sets.ts";
+import { type AgentRelease, agentDaysBehind, agentTooOld, freeBytesOfDf, memoryNeededMib, poolBytes } from "./rules.ts";
 
 const here = import.meta.dirname;
 const read = (...path: string[]): string => readFileSync(join(here, ...path), "utf8");
@@ -29,6 +32,151 @@ test("an answer that is not of df is refused", () => {
 test("a disk too small for one job is refused, and a share that is not a share", () => {
     assert.throws(() => poolBytes(10 * 1024 ** 3, 95));
     assert.throws(() => poolBytes(894283415552, 100));
+});
+
+// The capacity: README.md, "The capacity, and the VMs that wait".
+test("the default capacity is 4 VMs of 2.75 GiB, and fits a machine of 16 GB with every VM full", () => {
+    const values = declared("/nowhere");
+    assert.deepEqual([values.slots, values.vm_vcpus, values.vm_memory_mib], [4, 4, 2816]);
+    // What the kernel of a machine sold with 16 GB counts: MemTotal, 15743460 kB. Ansible gives it in whole MiB.
+    const machine = Math.floor(15743460 / 1024);
+    const needed = memoryNeededMib(values.slots, values.vm_memory_mib, values.zfs_arc_max_mib);
+    assert.equal(needed, 14336);
+    assert.ok(needed <= machine, `${needed} MiB are needed, the machine has ${machine}`);
+    // The apply refuses by the same rule.
+    assert.ok(read("..", "roles", "runner_node", "tasks", "preflight.yml").includes("(runner_node_slots * runner_node_vm_memory_mib + runner_node_zfs_arc_max_mib + 2048) <= ansible_facts.memtotal_mb"));
+});
+
+test("as many VMs stand ready as the node has slots, and the apply refuses more", () => {
+    const values = declared("/nowhere");
+    assert.equal(values.idle_vms, values.slots, "the node is always full: of VMs that run a job, and of VMs that wait for one");
+    assert.ok(read("..", "roles", "runner_node", "tasks", "preflight.yml").includes("[] if runner_node_idle_vms <= runner_node_slots"));
+});
+
+test("one scale set keeps every ready VM, several share them in whole VMs, and each may fill the node", () => {
+    const set = (id: number, enabled = true, idle = 0, most = 3): { id: number; name: string; enabled: boolean; min_idle_runners: number; max_runners: number } => ({ id, name: `set-${id}`, enabled, min_idle_runners: idle, max_runners: most });
+    assert.deepEqual(wanted([], { slots: 4, idle_vms: 4 }), []);
+    assert.deepEqual(wanted([set(1)], { slots: 4, idle_vms: 4 }), [{ id: 1, name: "set-1", idle: 4, most: 4 }]);
+    assert.deepEqual(wanted([set(1), set(2)], { slots: 4, idle_vms: 4 }).map((each) => [each.idle, each.most]), [[2, 4], [2, 4]]);
+    // Three scale sets and four ready VMs: one each, and the fourth slot is free for whoever has a job.
+    assert.deepEqual(wanted([set(1), set(2), set(3)], { slots: 4, idle_vms: 4 }).map((each) => each.idle), [1, 1, 1]);
+    // A scale set that was turned off keeps no VM ready, and takes no share from the others.
+    assert.deepEqual(wanted([set(1), set(2, false)], { slots: 4, idle_vms: 3 }).map((each) => [each.idle, each.most]), [[3, 4], [0, 4]]);
+    assert.deepEqual(wanted([set(1)], { slots: 4, idle_vms: 0 }).map((each) => [each.idle, each.most]), [[0, 4]]);
+});
+
+test("while the image is built no scale set keeps a VM ready, and each leaves one slot to the build", () => {
+    const sets = [{ id: 1, name: "one", enabled: true }, { id: 2, name: "two", enabled: false }];
+    assert.deepEqual(wanted(sets, { slots: 4, idle_vms: 4 }, true).map((each) => [each.idle, each.most]), [[0, 3], [0, 3]]);
+    assert.deepEqual(wanted(sets, { slots: 1, idle_vms: 1 }, true).map((each) => [each.idle, each.most]), [[0, 0], [0, 0]]);
+});
+
+test("a VM waits until it runs a job: one that runs a job, or is on its way out, is never waited for or taken away", () => {
+    for (const [status, agent] of [["pending_create", "pending"], ["creating", "pending"], ["running", "pending"], ["running", "installing"], ["running", "idle"]]) assert.ok(waits({ name: "job-1", status, runner_status: agent }), `${status}, ${agent}`);
+    for (const [status, agent] of [["running", "active"], ["running", "terminated"], ["running", "failed"], ["pending_delete", "idle"], ["pending_force_delete", "idle"], ["deleting", "idle"], ["deleted", "terminated"], ["error", "pending"]]) assert.ok(!waits({ name: "job-1", status, runner_status: agent }), `${status}, ${agent}`);
+});
+
+// The program that holds the scale sets, with a GARM that is three small programs in a folder: `garm-cli`, which
+// keeps the scale sets in a file and writes down what it was asked, `incus` and `systemctl`. That GARM does what the
+// real one does when a scale set keeps no VM ready any more: it takes away the runners that wait, and no other.
+const FAKE_GARM = `#!/usr/bin/env node
+const { readFileSync, writeFileSync } = require("node:fs");
+const file = process.env.FAKE_GARM_STATE;
+const state = JSON.parse(readFileSync(file, "utf8"));
+const words = process.argv.slice(2).filter((word, index, all) => word !== "--format" && all[index - 1] !== "--format");
+const value = (name) => Number(words[words.indexOf(name) + 1]);
+state.asked.push(words.join(" "));
+let answer = "";
+let code = 0;
+if (words[0] === "profile") state.signedIn = true;
+else if (!state.signedIn) [answer, code] = ["Error: unauthorized", 1];
+else if (words.join(" ") === "scaleset list") answer = JSON.stringify(state.sets);
+else if (words.slice(0, 2).join(" ") === "scaleset update") {
+    const set = state.sets.find((each) => String(each.id) === words[2]);
+    [set.min_idle_runners, set.max_runners] = [value("--min-idle-runners"), value("--max-runners")];
+    answer = JSON.stringify(set);
+} else if (words.slice(0, 3).join(" ") === "scaleset runner list") {
+    answer = JSON.stringify(state.runners);
+    if (state.sets.every((each) => each.min_idle_runners === 0)) state.runners = state.runners.filter((each) => each.runner_status === "active");
+} else [answer, code] = ["Error: not a command of the fake", 1];
+writeFileSync(file, JSON.stringify(state));
+(code === 0 ? process.stdout : process.stderr).write(answer + "\\n");
+process.exit(code);
+`;
+
+/** Runs scale-sets.ts with the fake GARM, on the scale sets and runners given. Gives what it said and what it asked. */
+function holdScaleSets(mode: string[], sets: object[], runners: object[] = [], signedIn = true): { code: number; said: string; asked: string[]; sets: { min_idle_runners: number; max_runners: number }[] } {
+    const folder = mkdtempSync(join(tmpdir(), "runner-node-scale-sets-"));
+    try {
+        writeFileSync(join(folder, "garm-cli"), FAKE_GARM, { mode: 0o755 });
+        writeFileSync(join(folder, "systemctl"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+        // Three VMs are in the project: one slot of the four is free.
+        writeFileSync(join(folder, "incus"), "#!/bin/sh\nprintf 'job-1\\njob-2\\njob-3\\n'\n", { mode: 0o755 });
+        writeFileSync(join(folder, "state.json"), JSON.stringify({ sets, runners, signedIn, asked: [] }));
+        writeFileSync(join(folder, "scale-sets.json"), JSON.stringify({ project: "jobs", slots: "4", idle_vms: 4, password_file: "/nowhere/admin-password" }));
+        const done = runInTest(process.execPath, [join(here, "..", "roles", "runner_node", "files", "scale-sets.ts"), ...mode],
+            { env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, FAKE_GARM_STATE: join(folder, "state.json"), RUNNER_NODE_SCALE_SETS: join(folder, "scale-sets.json") } });
+        const state = JSON.parse(readFileSync(join(folder, "state.json"), "utf8")) as { asked: string[]; sets: { min_idle_runners: number; max_runners: number }[] };
+        return { code: done.status, said: done.output, asked: state.asked, sets: state.sets };
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
+}
+
+test("a scale set that was registered before is given the slots and the ready VMs, and one that has them is left alone", () => {
+    // GARM leaves out a number that is zero: the scale set of a node that kept no VM ready.
+    const before = [{ id: 7, name: "linux-x64-ephemeral", enabled: true, max_runners: 3 }];
+    const changed = holdScaleSets([], before);
+    assert.deepEqual([changed.code, changed.said], [0, "runner-node: the scale set linux-x64-ephemeral keeps 4 VMs ready and makes 4 at most; before, 0 and 3\n"]);
+    assert.deepEqual(changed.asked, ["scaleset list", "scaleset update 7 --min-idle-runners 4 --max-runners 4"]);
+    // A second apply changes nothing, and says nothing: the task of the role reads "changed" from what is said.
+    const same = holdScaleSets([], changed.sets);
+    assert.deepEqual([same.code, same.said, same.asked], [0, "", ["scaleset list"]]);
+});
+
+test("a dry run says what the scale sets would be given, and gives nothing", () => {
+    const dry = holdScaleSets(["--check"], [{ id: 7, name: "linux-x64-ephemeral", enabled: true, max_runners: 3 }]);
+    assert.deepEqual([dry.code, dry.said], [0, "runner-node: the scale set linux-x64-ephemeral would keep 4 VMs ready and makes 4 at most; before, 0 and 3\n"]);
+    assert.deepEqual(dry.asked, ["scaleset list"]);
+});
+
+test("the VMs that wait are replaced by GARM alone: the program asks for none to be kept, waits, and gives the numbers back", () => {
+    const runners = [{ name: "job-1", status: "running", runner_status: "active" }, { name: "job-2", status: "running", runner_status: "idle" }, { name: "job-3", status: "running", runner_status: "idle" }];
+    const replaced = holdScaleSets(["--replace"], [{ id: 7, name: "linux-x64-ephemeral", enabled: true, min_idle_runners: 4, max_runners: 4 }], runners);
+    assert.equal(replaced.code, 0, replaced.said);
+    // Never a command that takes a runner away: GARM does that, and only to a runner that waits.
+    assert.deepEqual(replaced.asked, ["scaleset list", "scaleset update 7 --min-idle-runners 0 --max-runners 3", "scaleset runner list 7", "scaleset runner list 7",
+        "scaleset list", "scaleset update 7 --min-idle-runners 4 --max-runners 4"]);
+    assert.deepEqual(replaced.sets.map((each) => [each.min_idle_runners, each.max_runners]), [[4, 4]]);
+});
+
+test("a sign-in of root that ended is renewed with the password of the admin, once", () => {
+    const renewed = holdScaleSets([], [{ id: 7, name: "linux-x64-ephemeral", enabled: true, min_idle_runners: 4, max_runners: 4 }], [], false);
+    assert.deepEqual([renewed.code, renewed.said], [0, ""]);
+    assert.deepEqual(renewed.asked, ["scaleset list", "profile login --username admin --password-file /nowhere/admin-password", "scaleset list"]);
+});
+
+test("an option that the program does not know changes nothing", () => {
+    const refused = holdScaleSets(["--empty"], [{ id: 7, name: "linux-x64-ephemeral", enabled: true, max_runners: 3 }]);
+    assert.equal(refused.code, 1);
+    assert.deepEqual(refused.asked, []);
+});
+
+test("the scale sets are held last, when the image they make VMs from is there, and the build holds them itself", () => {
+    const steps = [...read("..", "roles", "runner_node", "tasks", "main.yml").matchAll(/import_tasks: (\S+)/g)].map((match) => match[1]);
+    assert.deepEqual(steps.slice(-3), ["garm.yml", "image.yml", "scale-sets.yml"]);
+    const build = read("..", "roles", "runner_node", "files", "build-image.ts");
+    assert.ok(build.indexOf("await hold(true)") > 0 && build.indexOf("await hold(true)") < build.indexOf('incus("launch"'), "the build must empty the node of ready VMs before it starts its own");
+    assert.match(build, /finally \{[^]*if \(held\) declare\(\);/, "the build must give the ready VMs back, built or not");
+});
+
+test("the README and the canary say the declared capacity", () => {
+    const values = declared("/nowhere");
+    const readme = read("..", "README.md");
+    assert.ok(readme.includes(`--min-idle-runners 0 --max-runners ${values.slots} `), "the command that registers a scale set does not give it the slots of the node");
+    assert.ok(readme.includes(`${values.vm_vcpus} processors, ${values.vm_memory_mib / 1024} GiB of memory`), "the size of a job");
+    assert.ok(readme.includes(`${values.slots} VMs of ${values.vm_memory_mib / 1024} GiB`), "the default capacity");
+    assert.match(read("..", "..", ".github", "workflows", "runner-canary.yml"), new RegExp(`memory-mib:[^]*?default: ${values.vm_memory_mib}\n`));
 });
 
 // The pinned agent grows old: README.md, "The agent grows old".

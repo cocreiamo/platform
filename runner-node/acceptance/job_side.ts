@@ -6,8 +6,8 @@
 //
 //   NODE=/home/runner/actions-runner/externals/node24/bin/node
 //   IMAGE=ghcr.io/astral-sh/uv:trixie-slim@sha256:<the digest in pins.yml>
-//   $NODE job_side.ts --vcpus 4 --memory-mib 3584 --garm-port 9997 --mirror-port 5000 --image $IMAGE --marker write
-//   $NODE job_side.ts --vcpus 4 --memory-mib 3584 --garm-port 9997 --mirror-port 5000 --image $IMAGE --marker absent
+//   $NODE job_side.ts --vcpus 4 --memory-mib 2816 --garm-port 9997 --mirror-port 5000 --image $IMAGE --marker write
+//   $NODE job_side.ts --vcpus 4 --memory-mib 2816 --garm-port 9997 --mirror-port 5000 --image $IMAGE --marker absent
 //
 // --image names a public image of ghcr.io by its digest. The tests pull it as a job pulls the image of its
 // `container:`, and then run THIS FILE AGAIN inside a container of it (--inside-container, with --node, the address

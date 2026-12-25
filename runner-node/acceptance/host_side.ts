@@ -4,12 +4,14 @@
 //
 // They read what was declared (the defaults of the role, the pins, and the overrides of the admin if there are any)
 // and compare it with what the node is. They change nothing but one thing, which they take away again: empty VMs,
-// never started, to prove that one more than the slots is refused. One test asks GitHub which runner agents exist.
+// never started, to prove that one more than the slots is refused. For that moment they take the slots that are
+// free: a VM that GARM wanted to make just then is made a little later. One test asks GitHub which runner agents exist.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { describe, test } from "node:test";
+import { type Runner, type ScaleSet, waits, wanted } from "../roles/runner_node/files/scale-sets.ts";
 import { declared } from "./declared.ts";
 import { type AgentRelease, agentDaysBehind, agentTooOld, poolBytes } from "./rules.ts";
 
@@ -216,21 +218,51 @@ describe("the capacity", () => {
     });
 
     test("one VM more than the slots is refused", () => {
+        // The VMs that wait for a job and those that run one are in the project already, and often fill it: the
+        // test adds empty VMs, never started, until one is refused, and the project must then hold exactly the slots.
+        const there = (): number => (incus(`/1.0/instances?project=${D.project}`) as string[]).length;
         const created: string[] = [];
         try {
             for (let index = 0; index <= D.slots; index++) {
                 const name = `acceptance-limit-${index}`;
+                const before = there();
                 const made = spawnSync("incus", ["init", "--project", D.project, "--vm", "--empty", "--profile", D.profile, name], { encoding: "utf8" });
                 if (made.status !== 0) {
-                    assert.equal(created.length, D.slots, `refused too early: ${made.stderr}`);
                     assert.match(made.stderr.toLowerCase(), /reached maximum number of instances/);
+                    // GARM makes and destroys VMs meanwhile: the project was full just before, or is just after.
+                    assert.ok(before === D.slots || there() === D.slots, `refused with ${before} VMs in the project, and the slots are ${D.slots}: ${made.stderr}`);
                     return;
                 }
                 created.push(name);
+                assert.ok(there() <= D.slots, `the project holds ${there()} VMs: its limit is ${D.slots}`);
             }
-            assert.fail(`the project took ${created.length} VMs: its limit is ${D.slots}`);
+            assert.fail(`the project took ${created.length} VMs more: its limit is ${D.slots}`);
         } finally {
             for (const name of created) run("incus", "delete", "--project", D.project, "--force", name);
+        }
+    });
+});
+
+describe("the VMs that wait for a job", () => {
+    const garm = (...words: string[]): any => JSON.parse(run("garm-cli", "--format", "json", ...words) || "null") ?? [];
+
+    test("every scale set may fill the node, and keeps its share of the VMs that the node declares ready", () => {
+        const sets = garm("scaleset", "list") as ScaleSet[];
+        if (sets.length === 0) console.log("no scale set is registered on this node: nothing keeps a VM ready yet");
+        assert.deepEqual(sets.map((each) => ({ id: each.id, name: each.name, idle: each.min_idle_runners ?? 0, most: each.max_runners ?? 0 })), wanted(sets, { slots: D.slots, idle_vms: D.idle_vms }),
+            "sudo node /usr/local/lib/runner-node/scale-sets.ts");
+    });
+
+    test("no VM that waits for a job was made from an image older than the one of today", () => {
+        // Incus writes on a VM the image it was made from. A VM that runs a job is not looked at: it ends with its job.
+        const fingerprint = image().fingerprint;
+        for (const scaleSet of garm("scaleset", "list") as ScaleSet[]) {
+            for (const runner of (garm("scaleset", "runner", "list", String(scaleSet.id)) as Runner[]).filter(waits)) {
+                const found = spawnSync("incus", ["query", `/1.0/instances/${runner.name}?project=${D.project}`], { encoding: "utf8" });
+                // GARM has it in its list and has not made it yet, or took it away since the list.
+                if (found.status !== 0) continue;
+                assert.equal(JSON.parse(found.stdout).config["volatile.base_image"], fingerprint, `${runner.name} waits for a job with an image that is not the one of today: sudo node /usr/local/lib/runner-node/scale-sets.ts --replace`);
+            }
         }
     });
 });

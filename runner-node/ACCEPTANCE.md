@@ -11,8 +11,10 @@ Run them on the node, from the checkout that the bootstrap made. `node` is the N
     sudo node github_side.ts     # the whole chain with a fake GitHub; it runs job_side.ts inside the VMs
 
 Each ends with its totals, and `fail 0` is what matters. `github_side.ts` needs an empty project: run it when no
-job is running. It registers a fake organization in the GARM of the node and takes it away at the end. It talks to
-no GitHub. `host_side.ts` asks GitHub one thing, without signing in: which runner agents exist.
+job is running. It first destroys the VMs that wait for a job, and the scale sets of the node keep none ready
+while it runs; a job that arrives meanwhile still gets a VM, and fails the test. It registers a fake organization
+in the GARM of the node and takes it away at the end, when the scale sets get their VMs back. It talks to no
+GitHub. `host_side.ts` asks GitHub one thing, without signing in: which runner agents exist.
 
 ## A. The apply (`bootstrap.sh`, read by `throwaway/prove.sh`)
 
@@ -38,7 +40,7 @@ no GitHub. `host_side.ts` asks GitHub one thing, without signing in: which runne
 | B6 | The storage is ZFS on a file of the root filesystem, of the share of the space that was free at the first apply | `the storage`, and `unit.test.ts` for the rule itself, from a fixture |
 | B7 | The storage is the one of the first apply: it was not made again | `the pool is the one of the first install` |
 | B8 | The limits of the project are the totals of the pool: slots, slots × memory, slots × processors | `the limits of the project are the totals of the pool` |
-| B9 | One VM more than the slots is refused | `one VM more than the slots is refused` |
+| B9 | One VM more than the slots is refused, with the VMs that wait and those that run a job counted | `one VM more than the slots is refused` |
 | B10 | The bridge has the declared range, no IPv6, and every VM is alone on it | `the network` |
 | B11 | The rules that the kernel holds are the rules of the file | `the rules are loaded as they are written` |
 | B12 | The image of a job is there, is a VM image, and is younger than the declared age | `the image is there, is a VM image, and is young` |
@@ -49,6 +51,8 @@ no GitHub. `host_side.ts` asks GitHub one thing, without signing in: which runne
 | B17 | The cache of images runs as its own user and answers on the address of the bridge and on no other | `the cache of images runs as its own user, on the bridge and nowhere else` |
 | B18 | The cache mirrors ghcr.io, holds no credential, and deletes by itself what it fetched long ago | `the cache mirrors ghcr.io, holds no credential, and deletes what is old` |
 | B19 | The cache lives in the storage of the jobs, not on the root filesystem, and has a limit of size | `the cache lives in the storage of the jobs, with a limit` |
+| B20 | Every scale set may fill the node and keeps its share of the VMs that the node declares ready | `every scale set may fill the node, and keeps its share of the VMs that the node declares ready`, and `unit.test.ts` for the rule |
+| B21 | No VM that waits for a job was made from an image older than the one of today | `no VM that waits for a job was made from an image older than the one of today` |
 
 ## C. The job side (`job_side.ts`, inside a job VM)
 
@@ -82,18 +86,21 @@ does not exist, which proves nothing about the rule.
 
 | | Property | Test |
 |---|---|---|
-| D1 | An organization is registered with the commands of the README: endpoint, App credentials, organization, scale set | the `before` of `from a job to no VM` |
-| D2 | GitHub assigns a job: GARM asks for a just-in-time runner and the provider makes a VM, a virtual machine, in the project | `a job gets a fresh VM and leaves nothing` |
-| D3 | The VM reaches GARM through the one open port and reports its runner agent installed | the same test |
-| D4 | The tests of the job side pass inside that VM | the same test |
+| D1 | An organization is registered with the commands of the README: endpoint, App credentials, organization, scale set. The scale set is then given the VMs that stand ready, as the apply gives them to one that exists | the `before` of `from a job to no VM` |
+| D2 | Before any job is assigned, GARM asks for as many just-in-time runners as the node declares ready and the provider makes their VMs, and no more | `the VMs that the node declares are ready before any job is assigned` |
+| D3 | Each VM reaches GARM through the one open port and reports its runner agent installed: it waits for a job | the same test |
+| D10 | GitHub assigns a job and gives it to a VM that waits: GARM knows that the VM runs a job. The VM is a virtual machine, in the project | `a job gets a fresh VM and leaves nothing` |
+| D4 | The tests of the job side pass inside that VM | `a job gets a fresh VM and leaves nothing` |
 | D5 | The job is over: the VM is gone, its disk is gone, and GARM has forgotten the runner | the same test |
+| D11 | A VM serves one job: after it, as many VMs wait as before, and the one that served is not among them | the same test |
 | D6 | The next VM is another one and holds nothing of the first | the same test |
 | D7 | Two VMs at once do not reach each other | the same test |
 | D8 | GARM made no call that the contract of the fake does not describe, and none was refused | `GARM made no call outside the contract` |
 | D9 | The second job gets every layer of its image from the node: the cache answered both jobs for the same layers, and each is a whole file of the cache that was there before the second job asked | `the second job got every layer of its image from the node` |
+| D12 | When the scale set is taken away, the VMs that waited go with it: no VM and no disk is left | `when the scale set is taken away, no VM and no disk is left` |
 
 Where D stops is written at the top of `github_fake.ts`: the runner agent in the VM gets an invented
-configuration and never takes a job. And the fake forgets a runner when its job is over, because we believe
+configuration and never takes a job: the test says which VM took the job, in the place of GitHub. And the fake forgets a runner when its job is over, because we believe
 GitHub does: GARM v0.2.2 does not ask for it. That a real job runs, on the real GitHub, is the canary:
 `.github/workflows/runner-canary.yml`, which runs group C in two real jobs.
 
@@ -104,3 +111,14 @@ GitHub does: GARM v0.2.2 does not ask for it. That a real job runs, on the real 
 | E1 | Everything that is downloaded is a pin with a checksum, and Renovate finds every pin | `unit.test.ts`: `Renovate finds every pin, with where its releases are`, `every version in pins.yml is one that Renovate finds, and has a checksum beside it`, `nothing of the image is taken by a name that moves` |
 | E2 | Nothing on the node follows the releases by itself | `unit.test.ts`: `nothing on the node follows the releases by itself`; B16 |
 | E3 | The cache of images mirrors ghcr.io alone and holds no credential; the canary pulls the image that the pins name | `unit.test.ts`: `the cache of images mirrors ghcr.io alone, and holds no credential`, `the canary pulls the image that the pins name, by its digest` |
+
+## F. The capacity
+
+| | Property | How it is tested |
+|---|---|---|
+| F1 | The default capacity fits a machine of 16 GB with every VM full, by the rule of the apply | `unit.test.ts`: `the default capacity is 4 VMs of 2.75 GiB, and fits a machine of 16 GB with every VM full` |
+| F2 | As many VMs stand ready as the node has slots, and the apply refuses more | `unit.test.ts`: `as many VMs stand ready as the node has slots, and the apply refuses more`; B20, D2 |
+| F3 | The VMs that stand ready are divided between the scale sets in whole VMs, and each scale set may fill the node | `unit.test.ts`: `one scale set keeps every ready VM, several share them in whole VMs, and each may fill the node` |
+| F4 | The build of the image destroys the VMs that wait before it takes its slot, and the scale sets get their numbers back, built or not | `unit.test.ts`: `while the image is built no scale set keeps a VM ready, and each leaves one slot to the build`, `the scale sets are held last, when the image they make VMs from is there, and the build holds them itself`. On a node: B21 after a build |
+| F5 | A VM that runs a job is never waited for or taken away | `unit.test.ts`: `a VM waits until it runs a job: one that runs a job, or is on its way out, is never waited for or taken away` |
+| F6 | The README and the canary say the declared capacity | `unit.test.ts`: `the README and the canary say the declared capacity` |
