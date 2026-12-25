@@ -95,7 +95,7 @@ test("the code of others that .copied lists is skipped", () => {
 });
 
 test("it is part of what check:shape asks of every repository, and of the platform itself", () => {
-    const lost = said({ "mise.toml": `[settings]\nlockfile_platforms = ["linux-x64"]\n\n[tasks.test]\nrun = "node --test --test-concurrency=8"\n` }, lostEverywhere);
+    const lost = said({ ".gitignore": ".claude/\n", "mise.toml": `[settings]\nlockfile_platforms = ["linux-x64"]\n\n[tasks.test]\nrun = "node --test --test-concurrency=8"\n` }, lostEverywhere);
     assert.equal(lost.length, 1, lost.join("\n"));
     assert.match(lost[0]!, /^mise\.toml:5: `--test-concurrency=8`/);
     assert.deepEqual(notElastic(join(import.meta.dirname, "..")), []);

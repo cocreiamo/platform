@@ -11,11 +11,13 @@
 // script was wrong: the tests say where, each with "the script".
 //
 // Each step names the release that brought it. A step may be deleted 30 days after that release was published: no
-// supported repository is older than that. Steps 2, 6, 7, 9, 10 and 11 are for every release and stay: 2, 6 and 11
-// write the tag of the release, and read a commit with its version too until v9 is 30 days old.
+// supported repository is older than that. Steps 2, 6, 7, 9, 10, 11 and 12 are for every release and stay: 2, 6 and 11
+// write the tag of the release, and read a commit with its version too until v9 is 30 days old; 12 writes the line
+// that a repository made before v10 lacks, and that one made later can lose.
 //
 // It imports nothing that `npm ci` brings: a repository runs it from a fresh checkout of the release.
 import { chmodSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { devNull } from "node:os";
 import { join } from "node:path";
 import { lockPlatforms, lockPlatformsSetting } from "../lib/lock-platforms.ts";
 import { run } from "../lib/run.ts";
@@ -34,6 +36,7 @@ export const breakingReleases: Record<number, string> = {
     7: "nothing: it breaks only a repository that runs Composer, and check:shape says there which lines to write",
     8: "step 10: the tools are locked for Linux alone",
     9: "steps 2, 6 and 11: the platform is named by the tag of its release, no longer by a commit: in the include of mise.toml, in the call of lifecycle.yml, and in every other call of a workflow of the platform. By hand: a change of resources.yaml that takes a resource away, or changes one so that it is made again, is refused until `destroys` in resources.yaml names the resource; the refusal says the word to write Where an organization named a runner of its own, every job of a private repository now runs on it, the jobs with a credential too: the brokers of the organization must accept that runner for a private repository before this release is followed. `main-green` and the workflow that moved it are gone: main is what the merge queue verified",
+    10: "step 12: `.gitignore` gets the line `.claude/`, where git does not ignore that folder already: check:shape refuses a repository that does not ignore it, or that tracks a file under it. By hand, where the command says that a file under `.claude/` is tracked: `git rm -r --cached .claude`",
 };
 
 /**
@@ -181,6 +184,17 @@ export function migrate(repository: string, platform: string, say: (line: string
         .filter((name) => !["lifecycle.yml", "scorecard.yml"].includes(name) && !declared.split("\n").some((each) => each.startsWith(`${name}:`)));
     if (own.length > 0) note(`.github/own-workflows: WRITE THE REASON after the colon, or move the workflow to a command: ${own.join(", ")}`);
 
+    // 12. (v10) Git ignores `.claude/`, the folder that Claude Code keeps for one person on one machine: the line is
+    //     added to .gitignore where git does not ignore the folder already, by any pattern (inherited/shape.ts asks
+    //     git the same way, and says why). A file under it that git tracks is left for a person: taking a file out of
+    //     a repository is not for a command to decide.
+    const ignoreFile = ".gitignore";
+    const ignored = existsSync(here(ignoreFile)) ? read(ignoreFile) : "";
+    const claudeIgnored = run("git", ["-c", `core.excludesFile=${devNull}`, "check-ignore", "--quiet", "--no-index", ".claude/any-file"], { cwd: repository, capture: true, accept: [0, 1] }).status === 0;
+    if (!claudeIgnored) note(`${ignoreFile}: added the line \`.claude/\`: git ignores the folder that Claude Code keeps for one person on one machine`);
+    const claudeTracked = git(["ls-files", "--", ".claude"]).trim().split("\n").filter(Boolean);
+    if (claudeTracked.length > 0) note(`.claude/: RUN \`git rm -r --cached .claude\`: git tracks ${claudeTracked.slice(0, 5).join(", ")}${claudeTracked.length > 5 ? ` and ${claudeTracked.length - 5} more` : ""}, and check:shape refuses a file there`);
+
     // 9. The lock holds the tools of the repository only (v5: the lock of Lighthouse CI is the platform's), for the
     //    platforms of step 10 only. A plain `mise lock` over the old lock does both: it takes away the tools and the
     //    platforms that the new mise.toml no longer names, and keeps the version and the packages that each other tool
@@ -210,6 +224,7 @@ export function migrate(repository: string, platform: string, say: (line: string
         writeFileSync(here(path), bytes);
         chmodSync(here(path), mode);
     }
+    if (!claudeIgnored) writeFileSync(here(ignoreFile), `${ignored === "" || ignored.endsWith("\n") ? ignored : `${ignored}\n`}.claude/\n`);
     if (own.length > 0) writeFileSync(here(".github/own-workflows"), declared + own.map((name) => `${name}:\n`).join(""));
     for (const folder of gone) rmSync(here(folder), { recursive: true, force: true });
     for (const folder of [".mise/locks", ".mise"]) {

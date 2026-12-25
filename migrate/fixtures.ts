@@ -101,10 +101,17 @@ uv = "0.13.15"
         "mise.lock": "the tools of the repository\n",
     },
     // Each is the repository that release/breaking.ts asks for before the next breaking release: v6 for v7, v7 for v8,
-    // v8 for v9.
+    // v8 for v9, v9 for v10.
     v6: movedTo(V6, "v6.0.0"),
     v7: movedTo(V7, "v7.1.0"),
     v8: movedToV8,
+    // As v9 left a repository: the platform named by the tag of its release, and a .gitignore without `.claude/`.
+    v9: {
+        ...movedToV8,
+        "mise.toml": movedToV8["mise.toml"]!.replace(`${V8}", # v8.2.1`, 'v9.5.0",'),
+        ".github/workflows/lifecycle.yml": lifecycle(V8, "v8.2.1").replace(`${V8} # v8.2.1`, "v9.5.0"),
+        ".gitignore": "node_modules/\n",
+    },
     // Calls other workflows of the platform from workflows of its own: two by a commit with its version, of the release
     // it follows and of an older one, and one by a commit with no version beside it, which somebody chose on purpose.
     "other-workflows-of-the-platform": {
