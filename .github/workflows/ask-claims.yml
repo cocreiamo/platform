@@ -36,7 +36,7 @@ jobs:
   by-tag:
     permissions:
       id-token: write
-    uses: cocreiamo/platform/.github/workflows/tell-claims.yml@v8.1.0
+    uses: cocreiamo/platform/.github/workflows/tell-claims.yml@v8.2.1
 
   # Two calls deep. The commit that added relay-claims.yml: it holds tell-claims.yml too, which that file calls.
   nested-by-commit:
@@ -53,7 +53,7 @@ jobs:
   nested-by-tag:
     permissions:
       id-token: write
-    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@v9.2.1
+    uses: cocreiamo/platform/.github/workflows/relay-claims.yml@v9.2.2
 
   compare:
     name: Compare
