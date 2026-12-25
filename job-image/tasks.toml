@@ -1,0 +1,15 @@
+# The commands of job-image/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+# publish-job-image.yml calls these two, the second in the one step that holds the token. A person runs the first to try the Dockerfile.
+["job-image:build"]
+description = "Build the image of a job on this machine, from job-image/Dockerfile, and tell its size: nothing is published"
+run = "node job-image/build.ts"
+
+["job-image:publish"]
+description = "Publish the image of a job that was built on this machine, and tell the digest that a job names it by"
+run = "node job-image/publish.ts"
+
+# job-image/action.yml calls this one, in a job that runs in the image.
+["job-image:prove"]
+description = "Prove that `mise run ci` of a project runs in the image of a job with no tool of the platform downloaded"
+run = "node job-image/prove.ts"

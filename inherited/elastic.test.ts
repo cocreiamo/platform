@@ -67,6 +67,10 @@ test("a number given through the environment is refused", () => {
     refuses({ "mise.toml": `[env]\nMISE_JOBS = "2"\n` }, /^mise\.toml:2: `MISE_JOBS = 2`/);
 });
 
+test("a file of commands that `includes` names is read as mise.toml is", () => {
+    refuses({ "mise.toml": `[task_config]\nincludes = ["site/tasks.toml"]\n`, "site/tasks.toml": `["site:build"]\nrun = "make -j8"\n` }, /^site\/tasks\.toml:2: `-j8`/);
+});
+
 test("one at a time fits every machine, and a number that the machine gives is no fixed number", () => {
     accepts(task("node --test --test-concurrency=1 'tests/*.ts'"));
     accepts(task("mise run --jobs 1 build:*"));

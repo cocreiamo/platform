@@ -239,6 +239,14 @@ test("a copy of a command that the platform gives fails: it is inherited", () =>
     fails({ "mise-tasks/check/secrets.ts": "#!/usr/bin/env node\n" }, says("mise-tasks/check/secrets\\.ts", "check:secrets"));
 });
 
+test("a copy of a command in a file of commands that `includes` names fails too", () => {
+    const including = miseToml.replace('  "mise-tasks",\n', '  "mise-tasks",\n  "site/tasks.toml",\n');
+    const says = (where: string, name: string) => new RegExp(`^${where} defines \`${name}\`, which the platform already gives`, "m");
+    fails({ "mise.toml": including, "site/tasks.toml": `["check:licences"]\nrun = "reuse lint"\n` }, says("site/tasks\\.toml, \\[\"check:licences\"\\]", "check:licences"));
+    fails({ "mise.toml": including, "site/tasks.toml": `[ci]\nrun = "true"\n` }, says("site/tasks\\.toml, \\[ci\\]", "ci"));
+    passes({ "mise.toml": including, "site/tasks.toml": `["site:build"]\ndescription = "Build the site"\nrun = "true"\n\n["site:build".env]\nsetup = "1"\n` });
+});
+
 test("every command of inherited/tasks is one that a repository cannot copy, the new ones too: they are read from the folder", () => {
     for (const name of ["check", "check:shape", "check:tools", "check:workflows", "check-commit-message", "copybara", "measure-pages", "build-cache:connect"]) {
         fails({ "mise.toml": `${miseToml}\n[tasks."${name}"]\nrun = "true"\n` }, new RegExp(`defines \`${name}\`, which the platform already gives`));

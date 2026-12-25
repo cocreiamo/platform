@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { lockPlatformsSetting } from "../lib/lock-platforms.ts";
 import { notElastic } from "./elastic.ts";
-import { isAction, isWorkflow, notHermetic, ours, taskFolders } from "./hermetic.ts";
+import { isAction, isWorkflow, notHermetic, ours, taskFolders, taskTables } from "./hermetic.ts";
 
 const template = "https://github.com/cocreiamo/template";
 const entryWorkflow = ".github/workflows/lifecycle.yml";
@@ -257,19 +257,25 @@ function commandsIn(files: string[], folder: string): Map<string, string> {
     return commands;
 }
 
-/** The commands that mise.toml defines, each with where: `[tasks.build]`, `[tasks."check:types"]`, a key of `[tasks]`. */
-function commandsOf(miseToml: string): Map<string, string> {
+const tableName = /^(?:"([^"]+)"|'([^']+)'|([\w-]+))$/;
+
+/**
+ * The commands that a file defines in tables, each with where. In mise.toml: `[tasks.build]`, `[tasks."check:types"]`,
+ * a key of `[tasks]`. In a file of commands that `includes` names, every table is a command: `[build]`, `["check:types"]`.
+ */
+function commandsOf(text: string, file: string): Map<string, string> {
     const commands = new Map<string, string>();
+    const onlyCommands = file !== "mise.toml";
     let inTasks = false;
-    for (const line of said(miseToml)) {
+    for (const line of said(text)) {
         const table = /^\s*\[+\s*([^\]]*?)\s*\]+/.exec(line)?.[1];
         if (table !== undefined) {
-            inTasks = table === "tasks";
-            const name = /^tasks\.(?:"([^"]+)"|'([^']+)'|([\w-]+))$/.exec(table);
-            if (name) commands.set(name[1] ?? name[2] ?? name[3]!, `mise.toml, [${table}]`);
+            inTasks = table === "tasks" && !onlyCommands;
+            const name = onlyCommands ? tableName.exec(table) : /^tasks\.(.+)$/.exec(table)?.[1]?.match(tableName);
+            if (name) commands.set(name[1] ?? name[2] ?? name[3]!, `${file}, [${table}]`);
         } else if (inTasks) {
             const name = /^\s*(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*=/.exec(line);
-            if (name) commands.set(name[1] ?? name[2] ?? name[3]!, "mise.toml, [tasks]");
+            if (name) commands.set(name[1] ?? name[2] ?? name[3]!, `${file}, [tasks]`);
         }
     }
     return commands;
@@ -279,7 +285,8 @@ function commandsOf(miseToml: string): Map<string, string> {
 function copiedCommands(repository: string, platform: string, miseToml: string): string[] {
     const inherited = commandsIn(filesUnder(join(platform, inheritedTasks)).map((path) => `${inheritedTasks}/${path}`), inheritedTasks);
     const files = ours(repository);
-    const own = new Map([...taskFolders(miseToml).flatMap((folder) => [...commandsIn(files, folder)]), ...commandsOf(miseToml)]);
+    const tables = taskTables(miseToml).filter((file) => file === "mise.toml" || files.includes(file)).flatMap((file) => [...commandsOf(file === "mise.toml" ? miseToml : readFileSync(join(repository, file), "utf8"), file)]);
+    const own = new Map([...taskFolders(miseToml).flatMap((folder) => [...commandsIn(files, folder)]), ...tables]);
     return [...own].filter(([name]) => inherited.has(name)).sort().map(([name, where]) =>
         name in replaceable
             ? undefined

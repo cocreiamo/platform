@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { costs } from "../lib/costs.ts";
-import { isAction, isComment, isWorkflow, ours, taskFolders } from "./hermetic.ts";
+import { holdsCommands, isAction, isComment, isWorkflow, ours } from "./hermetic.ts";
 
 /**
  * The flags that say how many to start at a time, in the programs that we met: mise, Bazel and make (`--jobs`), Node
@@ -49,14 +49,14 @@ function fixed(line: string): string[] {
 
 /**
  * Says where the repository in `repository` fixes a number of workers, one line for each, with the file and the
- * line. It reads the workflows, the actions, mise.toml and the folders of the commands.
+ * line. It reads the workflows, the actions, mise.toml, the files of commands that it includes and the folders of
+ * the commands.
  */
 export function notElastic(repository: string): string[] {
     const miseToml = existsSync(join(repository, "mise.toml")) ? readFileSync(join(repository, "mise.toml"), "utf8") : "";
-    const folders = taskFolders(miseToml);
     const losses: string[] = [];
     for (const path of ours(repository)) {
-        if (!isWorkflow(path) && !isAction(path) && path !== "mise.toml" && !folders.some((folder) => path.startsWith(`${folder}/`))) continue;
+        if (!isWorkflow(path) && !isAction(path) && !holdsCommands(path, miseToml)) continue;
         readFileSync(join(repository, path), "utf8").split("\n").forEach((line, index) => {
             if (isComment(line)) return;
             for (const loss of fixed(line.replace(/["'`,()[\]]/g, " ").replace(/\s+/g, " "))) losses.push(`${path}:${index + 1}: ${loss}`);

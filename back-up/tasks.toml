@@ -1,0 +1,13 @@
+# The commands of back-up/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+["back-up:wordpress"]
+description = "Store an encrypted copy of a WordPress site and read it back"
+run = "node back-up/wordpress/back-up.ts"
+
+["test:wordpress-backup"]
+description = "Bring the latest copy of a WordPress site to life on this machine, and open its home page"
+run = "node back-up/wordpress/test-backup.ts"
+
+["restore:wordpress"]
+description = "Put a stored copy of a WordPress site in a new folder beside the site"
+run = "node back-up/wordpress/restore.ts"
