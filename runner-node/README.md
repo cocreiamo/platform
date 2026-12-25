@@ -299,8 +299,8 @@ There is no wall between organizations beyond the wall between jobs.
 | The default size, 3 VMs of 3.5 GiB | No: the throwaway VM ran 2 of 2 GiB | No | Not needed |
 | What GARM does when Incus refuses a VM over the limit | No | No | No |
 
-"Yes" is two whole runs of [`throwaway/prove.sh`](throwaway/prove.sh), each from a new guest, on 2026-12-24, at
-commit `90da34fbe2658f68b2a9e193fe455cdf951fc17e`: one on a clean machine, and one with `FROM=v8.1.0`, on a machine
+"Yes" is two whole runs of [`throwaway/prove.sh`](throwaway/prove.sh), each from a new guest, on 2026-12-25, at
+commit `a616ab409fa4c96f13d91a8aedd41eecbe2f1526`: one on a clean machine, and one with `FROM=v8.1.0`, on a machine
 first prepared with that release. Only this page changed after them. Ubuntu 26.04 under QEMU on a laptop with an AMD
 processor, with the same Incus, QEMU and ZFS packages as a node. It is not the node: other hardware, an Intel
 processor there, a rotational disk there. The fake GitHub is [`acceptance/github_fake.ts`](acceptance/github_fake.ts);
