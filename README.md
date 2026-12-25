@@ -99,8 +99,8 @@ the repository, with a Node that mise brings without reading the `mise.toml` the
 
 It writes the tag of that release in the two places, and in every other call of a workflow of this repository that
 named a commit with its version. It takes away what the release made inherited, copies the files that are the same
-everywhere, writes the platforms that the tools are locked for, and asks mise to lock for them over the `mise.lock`
-that is there. It prints what it took away, what it kept and why, and what is left for a person. It does not commit:
+everywhere, writes the platforms that the tools are locked for, adds `.claude/` to `.gitignore` where git does not
+ignore that folder, and asks mise to lock for them over the `mise.lock` that is there. It prints what it took away, what it kept and why, and what is left for a person. It does not commit:
 read `git diff`, commit, and run `mise run ci`. It can be run again, and it moves a repository from any release that
 is still supported, which is 30 days. `mise lock` needs the network: when it fails, the command leaves the repository
 as it was, and the next run moves it.
