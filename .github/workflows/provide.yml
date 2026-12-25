@@ -13,8 +13,8 @@
 # A plan that fails in the queue, or one that would destroy something with no word for it, fails this check there.
 # The change then stays out of main where the queue waits for this check, `lifecycle / provide / Provide`: that is
 # for the rules of the repository to say, not for this file. Where the queue does not wait for it, the change can
-# reach main with a plan that failed, or before the plan is kept, since GitHub gives an artifact to other runs only
-# when the run that made it has ended: main then finds no plan, fails and applies nothing, as below.
+# reach main with a plan that failed, or before the plan is kept: main then finds no plan, fails and applies
+# nothing, as below.
 #
 # When the queue tests several pull requests together, each is merged into main by itself, one push each, and only
 # the last merge has the tree that was planned. For the others Atmos asks for the plan of the last commit of the pull
