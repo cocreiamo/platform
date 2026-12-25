@@ -7,3 +7,4 @@ services/tag-manager/wrangler.*.jsonc
 services/status/checker.with-store.wrangler.json
 /cache/bazel-project/bazel-*
 services/vitals/public/
+.claude/

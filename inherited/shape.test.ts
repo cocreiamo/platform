@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { runInTest } from "../lib/run-in-test.ts";
+import { lostEverywhere } from "./shape.ts";
 
 const platform = join(import.meta.dirname, "..");
 const task = join(import.meta.dirname, "tasks/check/shape.ts");
@@ -20,7 +21,7 @@ const security = readFileSync(join(platform, "SECURITY.md"), "utf8");
 const made: Record<string, string> = {
     "README.md": "# <name>\n",
     "LICENSE": "All rights reserved.\n",
-    ".gitignore": "node_modules/\n",
+    ".gitignore": "node_modules/\n.claude/\n",
     "REUSE.toml": `version = 1\n\n[[annotations]]\npath = "**"\nprecedence = "aggregate"\nSPDX-FileCopyrightText = "2026 Somebody"\nSPDX-License-Identifier = "LicenseRef-Ours"\n`,
     "LICENSES/LicenseRef-Ours.txt": "All rights reserved.\n",
     "mise.toml": `min_version = "2026.12.5"\n\n[settings]\nexperimental = true\nlockfile = true\nlockfile_platforms = ["linux-x64"]\n\n[task_config]\nincludes = [\n  "mise-tasks",\n${include()}\n]\n\n[tools]\nnode = "26"\n`,
@@ -30,7 +31,7 @@ const made: Record<string, string> = {
 };
 
 /** Runs the check in a repository with these files in place of those of `made`; null takes a file away. */
-function check(changed: Record<string, string | null> = {}): { status: number; output: string } {
+function check(changed: Record<string, string | null> = {}, { added = [] as string[] } = {}): { status: number; output: string } {
     const folder = mkdtempSync(join(tmpdir(), "check-shape-"));
     for (const [path, text] of Object.entries({ ...made, ...changed })) {
         if (text === null) continue;
@@ -39,6 +40,8 @@ function check(changed: Record<string, string | null> = {}): { status: number; o
     }
     // The check asks git which files are of the repository; none needs to be committed.
     runInTest("git", ["init", "--quiet"], { cwd: folder });
+    // What somebody added although git ignores it: `git add --force`.
+    if (added.length > 0) assert.equal(runInTest("git", ["add", "--force", "--", ...added], { cwd: folder }).status, 0);
     const { status, output } = runInTest("node", [task], { cwd: folder });
     rmSync(folder, { recursive: true });
     return { status, output };
@@ -50,8 +53,8 @@ function passes(changed: Record<string, string | null> = {}): void {
     assert.equal(output, "");
 }
 
-function fails(changed: Record<string, string | null>, says: RegExp): void {
-    const { status, output } = check(changed);
+function fails(changed: Record<string, string | null>, says: RegExp, options: { added?: string[] } = {}): void {
+    const { status, output } = check(changed, options);
     assert.equal(status, 1, output);
     assert.match(output, says);
 }
@@ -195,7 +198,7 @@ test("an entry workflow that no longer starts on a pull request or on a push fai
 test("what a repository adds of its own passes", () => {
     passes({
         "README.md": "# A site\n\nIts own words.\n",
-        ".gitignore": "_site/\n",
+        ".gitignore": "_site/\n.claude/\n",
         "resources.yaml": "version: 1\npublish:\n  site: { built-files: _site }\n",
         "mise.toml": `${miseToml}hugo = "0.160.0"\n\n[tasks.build]\nrun = "npx @11ty/eleventy"\n`,
         ".github/CODEOWNERS": "/www/ @somebody\n",
@@ -291,4 +294,58 @@ test("the platform, which holds the shape and follows no release of itself, pass
 
 test("mise can start the check: its file is executable", () => {
     accessSync(task, constants.X_OK);
+});
+
+const claudeLine = /^\.gitignore does not make git ignore \.claude\/, the folder that Claude Code keeps for one person on one machine: add the line `\.claude\/` to \.gitignore$/m;
+
+test("a repository where git does not ignore .claude/ fails, and the message is the line to add", () => {
+    fails({ ".gitignore": "node_modules/\n" }, claudeLine);
+    // Whether the folder is there today or not: the line is there before the folder is.
+    fails({ ".gitignore": "node_modules/\n", ".claude/settings.local.json": "{}\n" }, claudeLine);
+});
+
+test("git is asked whether .claude/ is ignored, the words of .gitignore are not read: another pattern that covers it passes, a line that only looks like it does not", () => {
+    passes({ ".gitignore": "node_modules/\n/.claude\n", ".claude/settings.local.json": "{}\n" });
+    passes({ ".gitignore": "node_modules/\n.*/\n!.github/\n" });
+    fails({ ".gitignore": "node_modules/\n# .claude/\n" }, claudeLine);
+    fails({ ".gitignore": "node_modules/\n.claude/\n!.claude/\n" }, claudeLine);
+    fails({ ".gitignore": "node_modules/\ndocs/.claude/\n" }, claudeLine);
+});
+
+test("what the person's own git ignores on that machine does not count: the line is in the repository", () => {
+    const home = mkdtempSync(join(tmpdir(), "check-shape-home-"));
+    mkdirSync(join(home, ".config/git"), { recursive: true });
+    writeFileSync(join(home, ".config/git/ignore"), ".claude/\n");
+    writeFileSync(join(home, ".gitconfig"), `[core]\n\texcludesFile = ${join(home, ".config/git/ignore")}\n`);
+    const before = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+    process.env.HOME = home;
+    process.env.XDG_CONFIG_HOME = join(home, ".config");
+    try {
+        fails({ ".gitignore": "node_modules/\n" }, claudeLine);
+    } finally {
+        for (const [name, value] of Object.entries(before)) {
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+        }
+        rmSync(home, { recursive: true });
+    }
+});
+
+test("a file under .claude/ that git tracks fails although the folder is ignored, and the message names the file and the command that lets it go", () => {
+    fails(
+        { ".claude/settings.json": "{}\n", ".claude/skills/one/SKILL.md": "# One\n" },
+        /^\.claude\/settings\.json \(and 1 more\) is tracked by git, and \.claude\/ is the folder that Claude Code keeps for one person on one machine: run `git rm -r --cached \.claude`, which keeps the files here and takes them out of the repository$/m,
+        { added: [".claude/settings.json", ".claude/skills/one/SKILL.md"] },
+    );
+    const { output } = check({ ".claude/settings.json": "{}\n" }, { added: [".claude/settings.json"] });
+    assert.doesNotMatch(output, claudeLine);
+});
+
+test("the platform itself is asked the same of .claude/", () => {
+    const folder = mkdtempSync(join(tmpdir(), "check-shape-"));
+    runInTest("git", ["init", "--quiet"], { cwd: folder });
+    assert.match(lostEverywhere(folder).join("\n"), claudeLine);
+    writeFileSync(join(folder, ".gitignore"), ".claude/\n");
+    assert.doesNotMatch(lostEverywhere(folder).join("\n"), /\.claude/);
+    rmSync(folder, { recursive: true });
 });

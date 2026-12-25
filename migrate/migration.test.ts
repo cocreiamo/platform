@@ -102,9 +102,11 @@ function moved(name: string): { folder: string; printed: string[]; files: Files 
 const afterEvery = (name: string): Files => ({
     ...repositories[name]!,
     ...SAME_EVERYWHERE,
-    ".github/workflows/lifecycle.yml": repositories[name]![".github/workflows/lifecycle.yml"]!.replace(/@[0-9a-f]{40} # v[0-9.]+/, "@v6.0.0"),
+    ".github/workflows/lifecycle.yml": repositories[name]![".github/workflows/lifecycle.yml"]!.replace(/@(?:[0-9a-f]{40} # v[0-9.]+|v[0-9.]+)/, "@v6.0.0"),
     "mise.lock": LOCK,
+    ".gitignore": `${repositories[name]![".gitignore"] ?? ""}.claude/\n`,
 });
+const CLAUDE = ".gitignore: added the line `.claude/`: git ignores the folder that Claude Code keeps for one person on one machine";
 const without = (files: Files, ...gone: string[]): Files => Object.fromEntries(Object.entries(files).filter(([path]) => !gone.includes(path)));
 
 const START = `# What is not here is inherited: https://github.com/cocreiamo/platform/blob/main/inherited/README.md
@@ -126,7 +128,7 @@ const PLATFORM_LOCK = ".mise/locks/npm-lhci-cli/0.15.1/package.json";
 for (const name of ["v2", "v4"]) {
     test(`a repository on ${name} gets one include, its own Node, the inherited check of the licences, and a lock of its own tools`, () => {
         const { printed, files } = moved(name);
-        assert.deepEqual(printed, ['mise.toml: took away tasks."check:licences"', "mise.toml: took away uv", LINUX, NOW]);
+        assert.deepEqual(printed, ['mise.toml: took away tasks."check:licences"', "mise.toml: took away uv", LINUX, CLAUDE, NOW]);
         assert.deepEqual(files, {
             ...without(afterEvery(name), PLATFORM_LOCK),
             "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n`,
@@ -136,14 +138,14 @@ for (const name of ["v2", "v4"]) {
 
 test("a repository on v5 keeps the Node it names", () => {
     const { printed, files } = moved("v5");
-    assert.deepEqual(printed, ['mise.toml: took away tasks."check:licences"', "mise.toml: took away uv", LINUX, NOW]);
+    assert.deepEqual(printed, ['mise.toml: took away tasks."check:licences"', "mise.toml: took away uv", LINUX, CLAUDE, NOW]);
     assert.deepEqual(files, { ...afterEvery("v5"), "mise.toml": `${START}\n[tools]\nnode = "26.15.0"\n` });
 });
 
 for (const name of ["v6", "v7"]) {
     test(`a repository on ${name}, which this command moved before, only gets the platforms it is locked for`, () => {
         const { printed, files } = moved(name);
-        assert.deepEqual(printed, [LINUX, NOW]);
+        assert.deepEqual(printed, [LINUX, CLAUDE, NOW]);
         assert.deepEqual(files, { ...afterEvery(name), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n` });
     });
 }
@@ -157,7 +159,7 @@ test("a repository on v8 gets the platform named by the tag of the release in it
     assert.ok(before["mise.toml"]!.includes(`${INCLUDE}${V8}", # v8.2.1\n`));
     assert.ok(before[".github/workflows/lifecycle.yml"]!.includes(`${CALL}${V8} # v8.2.1\n`));
     const { printed, files } = moved("v8");
-    assert.deepEqual(printed, [NOW]);
+    assert.deepEqual(printed, [CLAUDE, NOW]);
     const expected: Files = { ...afterEvery("v8"), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n` };
     assert.deepEqual(files, expected);
     assert.ok(files["mise.toml"]!.includes(`${INCLUDE}v6.0.0",\n`));
@@ -184,6 +186,7 @@ test("every other workflow of the platform that the repository calls by a commit
     assert.deepEqual(printed, [
         ".github/workflows/publish-status.yml: the platform is named by the tag v6.0.0, no longer by a commit",
         ".github/workflows/share-vitals.yml: the platform is named by the tag v6.0.0, no longer by a commit",
+        CLAUDE,
         NOW,
     ]);
     const at = (file: string) => /@(.*)\n/.exec(files[`.github/workflows/${file}.yml`]!)![1];
@@ -191,6 +194,44 @@ test("every other workflow of the platform that the repository calls by a commit
     assert.equal(at("share-vitals"), "v6.0.0");
     // Somebody wrote that commit for a reason that a version does not say: check:shape accepts a commit there.
     assert.equal(files[".github/workflows/restore.yml"], repositories[name]![".github/workflows/restore.yml"]);
+});
+
+test("a repository on v9 gets the line `.claude/` at the end of its .gitignore, and nothing else but the tag of the release", () => {
+    const { folder, printed, files } = moved("v9");
+    assert.deepEqual(printed, [CLAUDE, NOW]);
+    const expected: Files = { ...afterEvery("v9"), "mise.toml": `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n` };
+    assert.deepEqual(files, expected);
+    assert.equal(files[".gitignore"], "node_modules/\n.claude/\n");
+    // Git is the judge, as in check:shape: a file placed in the folder is not a new file of the repository.
+    write(folder, { ".claude/settings.local.json": "{}\n" });
+    assert.doesNotMatch(git(folder, "status", "--porcelain"), /\.claude/);
+});
+
+test("a .gitignore that does not end with a new line, or that is not there, gets the line on a line of its own", () => {
+    for (const [before, after] of [["node_modules/", "node_modules/\n.claude/\n"], [undefined, ".claude/\n"]] as const) {
+        const folder = repository(before === undefined ? without(repositories.v9!, ".gitignore") : { ...repositories.v9!, ".gitignore": before });
+        migrate(folder, release.folder, () => {});
+        assert.equal(filesOf(folder)[".gitignore"], after);
+    }
+});
+
+test("a .gitignore that makes git ignore .claude/ already, in other words, is left as it is; a line that a later one undoes is not enough", () => {
+    for (const [before, after] of [["/.claude\n", "/.claude\n"], [".claude/\n", ".claude/\n"], [".claude/\n!.claude/\n", ".claude/\n!.claude/\n.claude/\n"]] as const) {
+        const folder = repository({ ...repositories.v9!, ".gitignore": before });
+        const printed: string[] = [];
+        migrate(folder, release.folder, (line) => printed.push(line));
+        assert.equal(filesOf(folder)[".gitignore"], after);
+        assert.equal(printed.includes(CLAUDE), before !== after, printed.join("\n"));
+    }
+});
+
+test("a file under .claude/ that git tracks is left where it is, and the line for the person says the command", () => {
+    const folder = repository({ ...repositories.v9!, ".claude/settings.json": "{}\n" });
+    const printed: string[] = [];
+    migrate(folder, release.folder, (line) => printed.push(line));
+    assert.deepEqual(printed, [CLAUDE, ".claude/: RUN `git rm -r --cached .claude`: git tracks .claude/settings.json, and check:shape refuses a file there", NOW]);
+    assert.equal(filesOf(folder)[".claude/settings.json"], "{}\n");
+    assert.equal(git(folder, "ls-files", "--", ".claude"), ".claude/settings.json");
 });
 
 test("a tag that is not a release of three numbers moves no repository: check:shape would refuse what it writes", () => {
@@ -218,6 +259,7 @@ test("a workflow of its own is declared without a reason, which is left to a per
         "mise.toml: took away uv",
         LINUX,
         ".github/own-workflows: WRITE THE REASON after the colon, or move the workflow to a command: catalogs.yml",
+        CLAUDE,
         NOW,
     ]);
     assert.equal(files[".github/own-workflows"], "pages.yml: the pages are published where the standard asks\ncatalogs.yml:\n");
@@ -235,6 +277,7 @@ test("a check of the licences under another name goes away with reuse, its lock,
         "mise.toml: took away UV_PYTHON_PREFERENCE of [env]",
         "mise.toml: took away python",
         LINUX,
+        CLAUDE,
         NOW,
     ]);
     assert.deepEqual(files, {
@@ -259,7 +302,7 @@ test("[env] stays when it holds something else, and the setting of uv stays when
 test("a mise.toml with no [tools] gets the table, with Node in it", () => {
     // The script stopped here, with "no [tools]".
     const { printed, files } = moved("no-tools-table");
-    assert.deepEqual(printed, [LINUX, NOW]);
+    assert.deepEqual(printed, [LINUX, CLAUDE, NOW]);
     assert.equal(files["mise.toml"], `${START}\n[tools]\n# The inherited commands run on it.\nnode = "${NODE}"\n`);
 });
 
@@ -271,6 +314,7 @@ test("uv and Python stay when the repository's own files use them, and the line 
         "mise.toml: kept python, used by .github/workflows/catalogs.yml, pyproject.toml, scripts/convert.py",
         LINUX,
         ".github/own-workflows: WRITE THE REASON after the colon, or move the workflow to a command: catalogs.yml",
+        CLAUDE,
         NOW,
     ]);
     assert.equal(files["mise.toml"], `${START}
@@ -433,7 +477,7 @@ test("the command runs from a fresh checkout of the release, with no package ins
     const folder = repository(repositories.v4!);
     const ran = runInTest(process.execPath, [join(checkout.folder, "migrate/migrate.ts")], { cwd: folder });
     assert.equal(ran.status, 0, ran.stderr);
-    assert.equal(ran.stdout, `mise.toml: took away tasks."check:licences"\nmise.toml: took away uv\n${LINUX}\n${NOW}\n`);
+    assert.equal(ran.stdout, `mise.toml: took away tasks."check:licences"\nmise.toml: took away uv\n${LINUX}\n${CLAUDE}\n${NOW}\n`);
     const files = filesOf(folder);
     assert.ok(files["mise.toml"]!.includes(`${INCLUDE}v6.1.0",\n`), files["mise.toml"]);
     assert.ok(files[".github/workflows/lifecycle.yml"]!.includes(`${CALL}v6.1.0\n`), files[".github/workflows/lifecycle.yml"]);

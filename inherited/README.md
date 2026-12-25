@@ -62,6 +62,9 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   `.github/workflows/scorecard.yml` are those of this repository, to the letter, in every repository, public or
   private: the job of Scorecard skips itself where the repository is private. What a repository writes itself is not
   compared.
+- **`.claude/`** is in no repository: it is the folder that Claude Code keeps in a clone for one person on one machine.
+  `check:shape` asks git whether it ignores the folder, and fails with the line to add to `.gitignore`, `.claude/`; it
+  fails on a file under it that git tracks, too. The template has the line, and the platform as well.
 - **Workflows**: `.github/workflows/` holds `lifecycle.yml` and `scorecard.yml`, and no other file. What a project
   verifies, builds or publishes is a command that `lifecycle.yml` runs. A repository that needs a workflow of its own
   all the same names it in `.github/own-workflows`, one on a line with the reason, and `check:shape` fails on a file
