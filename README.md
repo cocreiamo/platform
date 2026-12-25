@@ -95,7 +95,9 @@ The weekly update of the dependencies proposes the next release.
 - Each capability has its folder, named after what it does, with its commands, its logic, its tests and its page.
   The commands of a folder are declared in its `tasks.toml`, which the root `mise.toml` includes. What two folders
   share is in `lib/`; a folder imports no other folder, and `check:boundaries` holds that.
-- The commands are TypeScript, run by Node. No shell scripts.
+- The commands are TypeScript, run by Node. No shell scripts. The compiler is strict, and checks every read by an
+  index and every optional property (`check:types`); oxlint adds two rules and no other (`check:lint`,
+  [`.oxlintrc.json`](.oxlintrc.json)): a promise is awaited, and a `!` that declares a value present is not added.
 - A test starts a program through [`lib/run-in-test.ts`](lib/run-in-test.ts) and no other way: the program is asked
   for no colours, is not told that it is in a job, and has no terminal, so it writes the same text everywhere.
 - A job that holds a credential runs no code of the project, and a job that runs code of the project holds none. No
