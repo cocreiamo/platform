@@ -7,7 +7,9 @@
 //
 //   the platform    It checks out this repository, at the commit of the workflow, or nothing. Every command it runs is
 //                   then ours. Files of the project come beside, by name, or as an artifact. It asks for the
-//                   credential last, before the one step that uses it: no step that needs none can see it.
+//                   credential last, before the one step that uses it: no step that needs none can see it. A step
+//                   that takes a credential itself may be followed only by steps that do the same, as the push of
+//                   the image of a job is followed by the step that signs it (publish-job-image.yml).
 //   the project     It checks out the project and runs its commands. It may hold an identity, and the broker step of
 //                   cache/action.yml, which asks for the build cache alone. No secret, no other permission that writes.
 //   only read       It checks out the project and runs no command at all: its steps are actions, and mise installs
@@ -65,7 +67,7 @@ for (const { where, job, steps, why } of holders) {
             const last = steps.length - 1;
             assert.ok(!asks[last], `${where}: ${called(steps[last]!, last)} asks for a credential that no step uses. Take it away`);
             for (let index = first; index < last; index++) {
-                assert.ok(asks[index], `${where}: ${called(steps[index]!, index)} ${index === first ? "reads a secret or the identity of the job before the last step" : "runs after the credential was given and is not the step that uses it"}. A credential is asked last: only steps that ask a broker, then the one step that does the work. Move the others above the first of them`);
+                assert.ok(asks[index] || (takes[index] && takes[index + 1]), `${where}: ${called(steps[index]!, index)} ${takes[index] ? "reads a secret or the identity of the job, and the step after it takes no credential" : "runs after the credential was given and is not the step that uses it"}. A credential is asked last: only steps that ask a broker or take a credential themselves, then the one step that does the work. Move the others above the first of them`);
             }
             return;
         }

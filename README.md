@@ -51,6 +51,7 @@ Each folder is named after what it does for a project, and holds its command, it
 | `provide/`, `publish/`, `back-up/`, `cache/` | Make what `resources.yaml` asks for, put a site or a theme online, store and restore a backup, share the build cache |
 | `services/` | What all the projects share and somebody must keep running: `vitals`, `tag-manager`, `status`, `build-cache`, `github-credential-broker`. Who may get which credential is decided in `cocreiamo/organization` |
 | `services/status/upstream/` | [UptimeFlare](https://github.com/lyc8503/UptimeFlare) as its authors wrote it, copied at the commit that [`copy.bara.sky`](copy.bara.sky) pins: all of it but their check proxy, which nothing here installs. Never edited here: what we need different goes in `services/status/uptime.config.ts`, or to them as a pull request |
+| `job-image/` | The one image that a job runs in, on any runner: its Dockerfile, the list of its packages with their reasons, and the commands that build, publish and prove it |
 | `runner-node/` | Prepares one bare-metal machine to run the jobs of private repositories, each in a virtual machine that is destroyed after it: [`runner-node/README.md`](runner-node/README.md). The one folder that is applied on a machine and not by a workflow |
 | `claims/` | Asks GitHub every week which claims it gives a job of a called workflow, called directly and two calls deep as a project calls it, and compares them with the recorded ones: the brokers decide on them |
 | `inherited/` | What every repository inherits |
@@ -150,6 +151,49 @@ libraries for `measure-pages`, a C compiler for a build that needs one.
 
 To turn it off, take the variable away: the next job runs at GitHub. While the variable names a label that no
 runner has, the jobs of private repositories wait for one and do not start.
+
+## The image of a job
+
+A runner is bare compute: a new machine with the runner agent and Docker, on GitHub's side and on an organization's
+own. Everything else that a job needs is in one image, `ghcr.io/cocreiamo/job`, which this repository publishes and
+anybody can pull. A job runs in it with `container:`, the same image on both runners. There is no image of one
+repository, and no secret in the image.
+
+No job that a repository uses runs in it yet. [`prove-job-image.yml`](.github/workflows/prove-job-image.yml) runs
+`mise run ci` in it when a person asks, here on a runner of GitHub, and from a private repository on the runner of
+its organization. `verify.yml` moves to it when both have passed.
+
+What it holds, all of it in [`job-image/`](job-image/Dockerfile):
+
+- Ubuntu 24.04, named by its digest, with the packages that [`job-image/packages`](job-image/packages) lists, each
+  with its reason, at the versions of one dated snapshot of Ubuntu. The shell, git, tar, the certificates, and the
+  libraries that the locked tools and a Chrome open.
+- mise, at the version that the jobs install today, checked against its checksum.
+- Every tool of the [`mise.lock`](mise.lock) of this repository, installed in `/opt/mise`: Node, the scanners, Java,
+  Python and the others. An inherited command finds its tool there and downloads nothing.
+
+What it does not hold: a tool of one project, Chrome, an ssh client, `gh`, a compiler, Docker. Its user is root:
+the runner starts the container and mounts the workspace, which belongs to the user of the runner, and gives the
+job a `HOME` of its own. GitHub says of the images of its Docker actions that another user cannot reach the
+workspace, and says nothing else for a job container.
+
+**A tool of its own.** A project does nothing new: it names the tool in `[tools]` of its `mise.toml`, and mise
+installs it when the job runs, as today.
+
+**How a version is chosen.** A job names the image by its digest, which no later build can change. The workflows
+of a release of the platform will name the digest of the image built from the tools of that release, so a
+repository gets the image with the release it follows, and chooses nothing. The tag of an image is only the hash
+of the files it was built from (`inputs-…`): it says which inputs, and moves when the same inputs are built again.
+
+**Publishing it.** [`publish-job-image.yml`](.github/workflows/publish-job-image.yml) builds and pushes when a file
+that the image is built from changes on `main`, signs the provenance of what it pushed, and prints the digest.
+Anyone checks an image with `gh attestation verify oci://ghcr.io/cocreiamo/job@<digest> --repo cocreiamo/platform`.
+To try the Dockerfile on a computer with Docker: `mise run job-image:build`, which publishes nothing.
+
+Two things stay with a person. The first publish creates the package, and an owner of the organization makes it
+public, once, in its settings. And Renovate proposes a newer digest of Ubuntu, but nothing proposes a newer date
+of the snapshot, nor the checksum of a newer mise: `ARG SNAPSHOT` and `ARG MISE_SHA256` of the Dockerfile are
+changed by hand, the second together with the version in `.github/actions/mise/action.yml`.
 
 ## Going back after a wrong publish
 
