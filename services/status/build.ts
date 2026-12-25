@@ -24,7 +24,10 @@ await task(() => {
     cpSync("services/status/uptime.config.ts", join(copy, "uptime.config.ts"));
     writeFileSync(join(copy, "sites.json"), JSON.stringify(sites));
     // Their tools report how they are used to their makers unless told not to.
-    const env = { NEXT_TELEMETRY_DISABLED: "1", VERCEL_TELEMETRY_DISABLED: "1", WRANGLER_SEND_METRICS: "false" };
+    // Before its banner, wrangler asks the npm registry for its newest version, once an hour for the whole machine
+    // (update-check 1.5.4, read in wrangler 4.54.0). When that answer breaks off half way, wrangler ends with 0,
+    // says nothing and builds nothing. Without the banner it does not ask: this build needs no network after `npm ci`.
+    const env = { NEXT_TELEMETRY_DISABLED: "1", VERCEL_TELEMETRY_DISABLED: "1", WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" };
     const worker = join(copy, "worker");
     // What their lock files name, and nothing newer. No package runs a program of its own while it is installed.
     for (const folder of INSTALLED) run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: join(copy, folder), env });
