@@ -221,8 +221,9 @@ describe("the machine", { skip: inside ? "inside a container" : false }, () => {
 
     test("the image holds no tool of a project", () => {
         // The node does not decide what the environment of a job contains: a job names a container image. What
-        // the cloud image of Ubuntu brings is there (bash, curl, git, tar, python3), and nothing was added for a job.
-        const added = ["node", "npm", "npx", "mise", "gcc", "cc", "g++", "make", "go", "cargo", "rustc", "java", "pip", "pip3", "google-chrome", "chromium", "chromium-browser", "firefox", "ansible", "tofu", "terraform", "kubectl", "podman", "unzip", "zstd"];
+        // the cloud image of Ubuntu brings is there (bash, curl, git, tar, python3), and nothing was added for a job but git, unzip, xz and zstd,
+        // which stay until every job runs in a container (defaults/main.yml).
+        const added = ["node", "npm", "npx", "mise", "gcc", "cc", "g++", "make", "go", "cargo", "rustc", "java", "pip", "pip3", "google-chrome", "chromium", "chromium-browser", "firefox", "ansible", "tofu", "terraform", "kubectl", "podman"];
         assert.deepEqual(added.filter((tool) => onPath(tool)), []);
     });
 
