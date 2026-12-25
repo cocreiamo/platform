@@ -3,7 +3,7 @@
 # that a mise.lock names: of the platform, already in the image, or of the project, installed when the job runs.
 # To add a program: lock it as a tool if a tool brings it. Write it here only when the machine must bring it.
 #
-# Not here: python3 (a project that needs Python locks it), an ssh client, gh, jq, a compiler, Docker.
+# Not here: python3 (a project that needs Python locks it), an ssh client, jq, a compiler, Docker.
 
 # Programs.
 dash: mise starts every command of a mise.toml with `sh -c`, and npm starts every script of a package.json with it
@@ -28,7 +28,7 @@ libstdc++6: libstdc++.so.6, which the locked Node opens
 libgcc-s1: libgcc_s.so.1, which the locked Node, Python, uv and zizmor open
 
 # No program: what a Chrome for Testing opens. `measure-pages` starts a Chrome, and no archive of Chrome brings these.
-# The Chrome itself is not in the image: it is not a tool of the platform yet.
+# The Chrome itself is a locked tool of the platform, and so in the image with the others.
 libasound2t64: libasound.so.2, which Chrome opens
 libatk1.0-0t64: libatk-1.0.so.0, which Chrome opens
 libatk-bridge2.0-0t64: libatk-bridge-2.0.so.0, which Chrome opens
