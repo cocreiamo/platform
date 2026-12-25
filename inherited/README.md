@@ -202,18 +202,22 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   reaches main but through the queue. The rules of the organization refuse any other way, and the platform does not
   take their word for it: it asks GitHub who merged, and a push to main that the queue did not make is verified
   there, whole, as before.
-- **A change of `resources.yaml` asks for its plan with the label `plan`** on its pull request:
+- **A change of `resources.yaml` is planned by the merge queue, and main applies that plan or nothing.** The queue
+  plans main with the change, which is what reaches main. A plan that fails there keeps the change out where the
+  queue waits for the check `lifecycle / provide / Provide`; where it does not, main finds no plan and applies
+  nothing. To read the plan before asking for the merge, put the label `plan` on the pull request:
 
       gh pr edit <number> --add-label plan
 
   One small job then runs on that pull request, Read, which runs no code of the project, and when the change touches
-  `resources.yaml` it starts the plan, shown as a comment there for a person to read before asking for the merge.
+  `resources.yaml` it starts the plan, shown as a comment there.
   GitHub reads the labels when a pull request is opened, pushed to or opened again, so put the label before the last
   push; a label put after it is read at the next push, or with `gh pr close <number>` and `gh pr reopen <number>`.
   A repository that never had the label makes it first, once: `gh label create plan`. The update that moves the
-  release of the platform gets its plan with no label: its branch, `renovate/platform`, asks for it. A change of
-  `resources.yaml` that reached main with no plan is not applied, and the job Provide fails there: main applies the
-  plan that the pull request showed, or nothing. [`provide.yml`](../.github/workflows/provide.yml) says what to do then.
+  release of the platform shows its plan with no label: its branch, `renovate/platform`, asks for it. A change of
+  `resources.yaml` that reached main with no plan of the queue is not applied, and the job Provide fails there.
+  [`provide.yml`](../.github/workflows/provide.yml) says what to do then, and what happens when the queue tests
+  several pull requests together.
 - **OpenSSF Scorecard** measures a public project every week and on main, and publishes the result on
   [scorecard.dev](https://scorecard.dev) and in the Security tab. Its workflow cannot be called from here, so a project
   keeps a copy of [`.github/workflows/scorecard.yml`](../.github/workflows/scorecard.yml), which cocreiamo/template brings.

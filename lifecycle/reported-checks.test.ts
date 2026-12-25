@@ -90,7 +90,7 @@ test("on the pull request of an author Read starts no machine, unless the label 
 });
 
 // Not proven here: that Renovate names the branch so. It was seen to (2026-12-25, `renovate/platform` and
-// `renovate/major-platform` in this repository); when it does not, no plan is made and main refuses to apply.
+// `renovate/major-platform` in this repository); when it does not, no plan is shown there, and the queue makes its own all the same.
 test("the branch that Read knows is the one of the group that the rules of the updates give to a release of the platform", () => {
     const rules = JSON.parse(readFileSync(new URL("../inherited/dependency-updates.json", import.meta.url), "utf8")) as Record<string, unknown> & { packageRules: Record<string, unknown>[] };
     const ofThePlatform = rules.packageRules.filter((rule) => (rule.matchPackageNames as string[] | undefined)?.includes("cocreiamo/platform"));
@@ -120,10 +120,11 @@ test("with Read skipped no job starts a machine, and the two checks that the rul
     for (const name of ["release", "publish", "publish-tag-manager", "back-up", "restore"]) assert.ok(!job(text, name).includes("always()"), name);
 });
 
-// Not proven here: what Atmos does on main. reviewed-plan.test.ts holds the words it was seen to write.
-test("a change of what is provided that got no plan is refused on main: the apply needs the plan of the pull request", () => {
+// Not proven here: what Atmos does on main. reviewed-plan.test.ts holds the words it was seen to write, and
+// provide/test-kept-plan.ts asks the real Atmos.
+test("a change of what is provided that got no plan is refused on main: the apply needs the plan that the queue made", () => {
     const atmos = parse(readFileSync(new URL("../provide/atmos.yaml", import.meta.url), "utf8")) as { components: { terraform: { planfiles: Record<string, unknown>; apply_auto_approve: boolean } } };
-    assert.equal(atmos.components.terraform.planfiles.required, true, "with no plan kept for the merged pull request, the deploy fails");
+    assert.equal(atmos.components.terraform.planfiles.required, true, "with no plan kept for what was merged, the deploy fails");
     assert.equal(atmos.components.terraform.planfiles.verify, "fail", "with a plan that no longer fits, the deploy fails");
     assert.equal(atmos.components.terraform.apply_auto_approve, false);
     // Main still asks for the apply, whatever happened on the pull request: Read always runs there.
@@ -148,11 +149,13 @@ test("provide.yml is called whenever Read ended well or was skipped, so that its
     assert.ok(inner.includes("    name: Provide\n"), "the rules of a repository can ask for `lifecycle / provide / Provide`");
     assert.ok(inner.includes("    if: inputs.provide && inputs.move-state-old == ''\n"), "with nothing to provide the job skips itself, and is reported");
     assert.ok(!/\n    needs:/.test(inner), "a job that waits for a skipped job is not reported the same way");
-    // The pull request of the queue plans nothing, and the one of an author does when the declaration changed.
+    // The pull request of the queue plans when the declaration changed, and so does the one of an author where Read starts.
     const quiet = { ref: "refs/pull/1/merge", actor: "a-person", do: "", day: "", old: "", new: "", changed: ["resources.yaml"] };
     const declared = "version: 1\ndomain: { name: a.example, records: {} }\n";
-    assert.equal(jobsFor({ ...quiet, name: "pull_request", headRef: "trunk-merge/pr-1/0a1b" }, declared).provide, "");
-    assert.equal(jobsFor({ ...quiet, name: "pull_request", headRef: "feat/a-shop" }, declared).provide, "true");
+    for (const headRef of ["trunk-merge/pr-1/0a1b", "feat/a-shop"]) {
+        assert.equal(jobsFor({ ...quiet, name: "pull_request", headRef }, declared).provide, "true", headRef);
+        assert.equal(jobsFor({ ...quiet, name: "pull_request", headRef, changed: ["README.md"] }, declared).provide, "", headRef);
+    }
 });
 
 test("verify.yml is called also when the first job was skipped, so that its checks are reported", () => {
