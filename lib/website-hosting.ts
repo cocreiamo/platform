@@ -40,7 +40,7 @@ export function sshSettings(folder: string, { host, port, user }: Server): strin
 }
 
 export interface Hosting {
-    /** The name of the repository of the site. */
+    /** The name of the repository of the site today, for a person to recognise it. It finds nothing: a rename changes it. */
     name: string;
     server: Server;
     /** A folder only this user can read. It always has the same path: restic looks there for the files it already stored. */

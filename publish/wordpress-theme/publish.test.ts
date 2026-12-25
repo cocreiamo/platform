@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -15,15 +15,16 @@ const write = (path: string, text: string) => {
 
 /**
  * A site whose home page shows the stylesheet that is online, and breaks when that says so. ssh runs the command here.
- * rsync is the real one, of the platform.
+ * rsync is the real one, of the platform. The folder of the theme has a name that nothing here is called by:
+ * WordPress says which one it is.
  */
 async function pretendSite(t: TestContext) {
     const root = mkdtempSync(join(tmpdir(), "publish-theme-test-"));
-    const online = join(root, "home/public html/wp-content/themes/site-theme");
+    const online = join(root, "home/public html/wp-content/themes/named-long-ago");
     const server = createServer((_, answer) => {
         const style = readFileSync(join(online, "theme/style.css"), "utf8");
         answer.statusCode = style === "breaks the site" ? 500 : 200;
-        answer.end(`<link href="/wp-content/themes/site-theme/theme/style.css"> ${style}`);
+        answer.end(`<link href="/wp-content/themes/named-long-ago/theme/style.css"> ${style}`);
     }).listen(0, "127.0.0.1");
     await new Promise((ready) => server.once("listening", ready));
     t.after(() => {
@@ -36,7 +37,9 @@ async function pretendSite(t: TestContext) {
     };
     // ssh -F <settings> wordpress <command>
     program("ssh", `cd "${root}/home"; shift 3; exec sh -c "$*"`);
-    program("wp", `case "$*" in *"option get home"*) echo http://127.0.0.1:${(server.address() as AddressInfo).port};; *) exit 1;; esac`);
+    program("wp", `case "$*" in *"option get home"*) echo http://127.0.0.1:${(server.address() as AddressInfo).port};; *"option get stylesheet"*) cat "${root}/active-theme";; *) exit 1;; esac`);
+    const activate = (theme: string) => write(join(root, "active-theme"), `${theme}\n`);
+    activate("named-long-ago/theme");
     program("php", `! grep -q "not PHP" "$2" || { echo "Parse error in $2"; exit 255; }`);
     write(join(online, "theme/style.css"), "old");
     write(join(online, "theme/removed.php"), "<?php");
@@ -45,14 +48,14 @@ async function pretendSite(t: TestContext) {
     write(join(root, "built/vendor/autoload.php"), "<?php");
     mkdirSync(join(root, "job"));
     return {
-        root, online,
+        root, online, activate,
         style: () => readFileSync(join(online, "theme/style.css"), "utf8"),
         build: (file: string, text: string) => write(join(root, "built", file), text),
-        publish: (preview = false) => runInTestBeside(process.execPath, [join(import.meta.dirname, "publish.ts")], {
+        publish: (preview = false, repository = "example/site") => runInTestBeside(process.execPath, [join(import.meta.dirname, "publish.ts")], {
             env: {
                 ...storeOfThisComputer(),
                 PATH: `${join(root, "programs")}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: join(root, "job"), PATIENCE: "10", PREVIEW: String(preview),
-                GITHUB_REPOSITORY: "example/site", WEBSITE_ADDRESS: `ssh://site@example.com${root}/home/public%20html`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
+                GITHUB_REPOSITORY: repository, WEBSITE_ADDRESS: `ssh://site@example.com${root}/home/public%20html`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
                 WEBSITE_HOSTING_SSH_KEY: "the-private-key", THEME_FILES: join(root, "built"), COMMIT: "1111111111111111111111111111111111111111",
             },
         }),
@@ -66,11 +69,37 @@ test("publishes the theme and keeps the previous one", async (t) => {
     assert.equal(style(), "new");
     assert.equal(existsSync(join(online, "vendor/autoload.php")), true);
     assert.equal(existsSync(join(online, "theme/removed.php")), false);
-    assert.equal(readFileSync(join(root, "home/previous-site-theme/theme/style.css"), "utf8"), "old");
+    assert.equal(readFileSync(join(root, "home/previous-named-long-ago/theme/style.css"), "utf8"), "old");
     assert.equal(readFileSync(join(online, "version"), "utf8"), "1111111111111111111111111111111111111111\n", "the folder online says which commit it is of");
     assert.match(output, /Published: http:\/\/127\.0\.0\.1:\d+ \(1111111111111111111111111111111111111111\)/);
     assert.doesNotMatch(output, /the-private-key/);
     assert.equal((await publish()).status, 0, "it can run again");
+});
+test("a repository that got another name publishes to the same folder", async (t) => {
+    const { style, publish } = await pretendSite(t);
+    const { status, output } = await publish(false, "example/renamed");
+    assert.equal(status, 0, output);
+    assert.equal(style(), "new");
+});
+test("says in words that the theme folder is not on the server", async (t) => {
+    const { root, style, activate, publish } = await pretendSite(t);
+    activate("gone/theme");
+    const { status, output } = await publish();
+    assert.equal(status, 1);
+    assert.ok(output.includes(`The theme folder ${root}/home/public html/wp-content/themes/gone is not on the server`), output);
+    assert.doesNotMatch(output, /ended with/);
+    assert.equal(style(), "old");
+});
+test("a site whose active theme is not one that a publish wrote is left alone", async (t) => {
+    const { root, style, activate, publish } = await pretendSite(t);
+    for (const [active, said] of [["twentytwentyfive", "twentytwentyfive"], ["../theme", "\\.\\./theme"], ["./theme", "\\./theme"], ["", "not set"]] as const) {
+        activate(active);
+        const { status, output } = await publish();
+        assert.equal(status, 1);
+        assert.match(output, new RegExp(`The active theme of the site is ${said}, and this publish replaces only a theme that lives in <folder>/theme`));
+    }
+    assert.equal(style(), "old");
+    assert.deepEqual(readdirSync(join(root, "home")), ["public html"], "nothing was sent");
 });
 test("copies with the rsync of the platform, not with the one that the machine has", async (t) => {
     const { root, style, publish } = await pretendSite(t);
@@ -111,7 +140,7 @@ test("a preview says what changes and publishes nothing", async (t) => {
     assert.equal(status, 0, output);
     assert.match(output, /removed\.php/);
     assert.equal(style(), "old");
-    assert.equal(existsSync(join(root, "home/next-site-theme")), false);
+    assert.equal(existsSync(join(root, "home/next-named-long-ago")), false);
 });
 test("an empty build is refused", async (t) => {
     const { root, publish } = await pretendSite(t);
