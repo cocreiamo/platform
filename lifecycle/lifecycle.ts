@@ -72,7 +72,8 @@ export function jobsFor(event: Event, resources: string): Jobs {
     const verifiedByTheQueue = main && ((by.push && event.actor === QUEUE) || asked("publish"));
     const verifies = by.pullRequest || (by.push && !tag) || asked("publish");
     // The pull request of an author is not verified: the queue will. It is the one that a person reads, so it is the
-    // one that shows the plan; the pull request of the queue, which nobody opens, plans nothing.
+    // one that shows the plan; the pull request of the queue, which nobody opens, plans nothing. This is asked there
+    // only when lifecycle.yml starts the job: with the label `plan`, or for a release of the platform.
     const ofAnAuthor = by.pullRequest && !event.headRef.startsWith(BRANCHES_OF_THE_QUEUE);
     const verify = !verifies ? "" : ofAnAuthor ? "nothing" : !verifiedByTheQueue ? "all" : Object.keys(built).length > 0 ? "build" : "nothing";
     const redeclared = event.changed.some((file) => DECLARES.includes(file));
