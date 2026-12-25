@@ -54,6 +54,11 @@ jobs:
     name: Verify
     if: inputs.run != 'nothing' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/'))
     runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
+    # The image of a job (README.md, "The image of a job"): the same on a runner of GitHub and on the runner of an
+    # organization, which bring a machine with Docker and nothing that a command needs. It holds mise and every
+    # tool of the platform.
+    container:
+      image: ghcr.io/cocreiamo/job@sha256:cf910dac02d985d42b43ac13bb57fe9266b86be697fab894fffce3f35c25033b
     timeout-minutes: 30
     permissions:
       contents: read
@@ -63,14 +68,19 @@ jobs:
         with:
           fetch-depth: 0 # some checks read every commit
           persist-credentials: false
-      - uses: $/.github/actions/mise
+      # The tools that the project names in its own mise.toml, from its mise.lock. The later steps trust the same
+      # folder, read from the variable of the runner: `github.workspace` holds the path outside the container.
+      - run: |
+          echo "MISE_TRUSTED_CONFIG_PATHS=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          MISE_TRUSTED_CONFIG_PATHS="$GITHUB_WORKSPACE" MISE_YES=1 mise install
       # A pull request from a fork gets no identity, hence no cache. Without the cache the build is slower, not broken.
       - if: github.event.pull_request.head.repo.fork != true
         continue-on-error: true
         uses: $/cache
-      # The step above installed the tools of the project. The inherited commands install their own here the first
-      # time each runs, from the mise.lock of the platform at the release that the project follows: downloads that
-      # anybody can fetch, checked by their checksum, so the step needs no token.
+      # The step above installed the tools of the project. The inherited commands find their own in the image; one
+      # that the image does not hold yet is installed here the first time it runs, from the mise.lock of the platform
+      # at the release that the project follows: a download that anybody can fetch, checked by its checksum, so the
+      # step needs no token.
       - if: inputs.run != 'build'
         run: mise run ci
       - if: inputs.run == 'build'

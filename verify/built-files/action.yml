@@ -9,21 +9,19 @@ inputs:
 outputs:
   path:
     description: The folder to keep as the artifact
-    value: ${{ runner.temp }}/built
+    value: ${{ steps.keep.outputs.path }}
 runs:
   using: composite
   steps:
+    # The folders are read from the variables of the runner when a step runs, not from `github.action_path`,
+    # `github.workspace` and `runner.temp`: in a job that runs in a container those hold the paths outside it.
     - shell: bash
+      run: MISE_TRUSTED_CONFIG_PATHS="$GITHUB_ACTION_PATH/../.." mise install --cd "$GITHUB_ACTION_PATH/../.." node
+    - id: keep
+      shell: bash
       env:
-        PLATFORM: ${{ github.action_path }}/../..
-        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/../..
-      run: mise install --cd "$PLATFORM" node
-    - shell: bash
-      env:
-        PLATFORM: ${{ github.action_path }}/../..
-        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/../..
         MISE_TASK_RUN_AUTO_INSTALL: "false"
-        PROJECT: ${{ github.workspace }}
         FOLDERS: ${{ inputs.folders }}
-        OUT: ${{ runner.temp }}/built
-      run: mise run --cd "$PLATFORM" verify:keep-built-files
+      run: |
+        PROJECT="$GITHUB_WORKSPACE" OUT="$RUNNER_TEMP/built" MISE_TRUSTED_CONFIG_PATHS="$GITHUB_ACTION_PATH/../.." mise run --cd "$GITHUB_ACTION_PATH/../.." verify:keep-built-files
+        echo "path=$RUNNER_TEMP/built" >> "$GITHUB_OUTPUT"

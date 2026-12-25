@@ -159,9 +159,11 @@ own. Everything else that a job needs is in one image, `ghcr.io/cocreiamo/job`, 
 anybody can pull. A job runs in it with `container:`, the same image on both runners. There is no image of one
 repository, and no secret in the image.
 
-No job that a repository uses runs in it yet. [`prove-job-image.yml`](.github/workflows/prove-job-image.yml) runs
-`mise run ci` in it when a person asks, here on a runner of GitHub, and from a private repository on the runner of
-its organization. `verify.yml` moves to it when both have passed.
+The job `Verify` of [`verify.yml`](.github/workflows/verify.yml) runs in it: `mise run ci` of every repository,
+on a runner of GitHub and on the runner of an organization alike. The other jobs that run commands follow.
+[`prove-job-image.yml`](.github/workflows/prove-job-image.yml) runs `mise run ci` in an image that a person names,
+here and, called from a private repository, on the runner of its organization: both passed on 2026-12-25, before
+`verify.yml` moved.
 
 What it holds, all of it in [`job-image/`](job-image/Dockerfile):
 
@@ -182,8 +184,9 @@ workspace, and says nothing else for a job container.
 installs it when the job runs, as today.
 
 **How a version is chosen.** A job names the image by its digest, which no later build can change. The workflows
-of a release of the platform will name the digest of the image built from the tools of that release, so a
-repository gets the image with the release it follows, and chooses nothing. The tag of an image is only the hash
+of a release of the platform name one digest, so a repository gets the image with the release it follows, and
+chooses nothing. That image was built before the commit that names it: when a later change adds a tool or moves
+one, a job installs that one tool as it starts, and the next change of the digest brings it into the image. The tag of an image is only the hash
 of the files it was built from (`inputs-…`): it says which inputs, and moves when the same inputs are built again.
 
 **Publishing it.** [`publish-job-image.yml`](.github/workflows/publish-job-image.yml) builds and pushes when a file
