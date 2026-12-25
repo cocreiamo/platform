@@ -109,7 +109,7 @@ test("the workflow that publishes has the four permissions it needs, gives the t
     assert.deepEqual(attest.with, { "subject-name": IMAGE, "subject-digest": "${{ steps.publish.outputs.digest }}", "push-to-registry": true });
 });
 
-test("the proof runs a job in the image by its digest, and no other workflow runs in it yet", () => {
+test("the proof runs a job in the image by the digest it is given", () => {
     const inside = workflow("prove-job-image-in.yml");
     assert.deepEqual(Object.keys(inside.on.workflow_call?.inputs ?? {}), ["digest"]);
     assert.deepEqual(inside.jobs.prove!.container, { image: `${IMAGE}@\${{ inputs.digest }}` });
@@ -117,10 +117,22 @@ test("the proof runs a job in the image by its digest, and no other workflow run
     const byHand = workflow("prove-job-image.yml");
     assert.deepEqual(Object.keys(byHand.on.workflow_dispatch?.inputs ?? {}), ["digest"]);
     assert.deepEqual(Object.values(byHand.jobs).map((job) => [job.uses, job.with]), [["$/.github/workflows/prove-job-image-in.yml", { digest: "${{ inputs.digest }}" }]]);
-    // Until a real job proved the image on both runners, verify.yml and the others run as before: nothing that a
-    // repository uses changes. The switch takes this assertion away.
-    const others = readdirSync(join(root, ".github/workflows")).filter((name) => name !== "prove-job-image-in.yml");
-    for (const name of others) for (const [id, job] of Object.entries(workflow(name).jobs)) assert.equal(job.container, undefined, `.github/workflows/${name}, job ${id} runs in a container: only prove-job-image-in.yml does, until the image is proven`);
+});
+
+test("verify.yml runs the commands of a project in the image, by one digest, and no other workflow names the image", () => {
+    // Both runners proved the image on 2026-12-25: a runner of GitHub, and the runner of an organization from a
+    // private repository. The other jobs that run commands follow, each when it was seen to run there.
+    const named = readdirSync(join(root, ".github/workflows")).flatMap((name) => Object.entries(workflow(name).jobs)
+        .filter(([, job]) => job.container !== undefined && name !== "prove-job-image-in.yml").map(([id, job]) => [`${name}:${id}`, (job.container as { image: string }).image]));
+    assert.deepEqual(named.map(([job]) => job), ["verify.yml:verify"]);
+    for (const [job, image] of named) assert.match(image!, new RegExp(`^${IMAGE}@sha256:[0-9a-f]{64}$`), `${job} names the image by something that can move`);
+    // In a container `github.action_path`, `github.workspace` and `runner.temp` hold the paths outside it, so the
+    // actions that this job uses read the variables of the runner when a step runs.
+    for (const action of ["cache/action.yml", "verify/built-files/action.yml"]) {
+        assert.doesNotMatch(readFileSync(join(root, action), "utf8").replace(/^ *#.*$/gm, ""), /github\.action_path|github\.workspace|runner\.temp/, `${action} reads a path that is wrong in a container`);
+    }
+    // The image brings mise: the job installs the tools of the project with it, and no action installs another mise.
+    assert.ok(!JSON.stringify(workflow("verify.yml").jobs.verify).includes(".github/actions/mise"), "the job in the image installs mise again");
 });
 
 test("Renovate finds the Dockerfile by itself, so it follows the digest of the base", () => {
