@@ -72,8 +72,8 @@ function found(): Record<string, string>[] {
 
 test("Renovate finds every pin, with where its releases are", () => {
     const byName = Object.fromEntries(found().map((each) => [each.depName, each]));
-    assert.deepEqual(Object.keys(byName).sort(), ["actions/runner", "cloudbase/garm", "cloudbase/garm-provider-incus", "com.ubuntu.cloud:server:24.04:amd64", "node"]);
-    assert.equal(found().length, 5, "a pin is found twice");
+    assert.deepEqual(Object.keys(byName).sort(), ["actions/runner", "cloudbase/garm", "cloudbase/garm-provider-incus", "com.ubuntu.cloud:server:24.04:amd64", "containerd.io", "distribution/distribution", "docker-ce", "ghcr.io/astral-sh/uv", "node"]);
+    assert.equal(found().length, 9, "a pin is found twice");
     const values = declared("/nowhere");
     assert.deepEqual([byName["cloudbase/garm"]!.datasource, byName["cloudbase/garm"]!.currentValue], ["github-releases", values.garm_version]);
     assert.deepEqual([byName["cloudbase/garm-provider-incus"]!.datasource, byName["cloudbase/garm-provider-incus"]!.currentValue], ["github-releases", values.provider_version]);
@@ -82,21 +82,29 @@ test("Renovate finds every pin, with where its releases are", () => {
     const base = byName["com.ubuntu.cloud:server:24.04:amd64"]!;
     assert.deepEqual([base.datasource, base.currentValue, base.versioning], ["custom.ubuntu-noble-cloud-image", values.image_base_serial, "loose"]);
     assert.ok("ubuntu-noble-cloud-image" in renovate.customDatasources, "the datasource of the image base is not defined");
+    assert.deepEqual([byName["distribution/distribution"]!.datasource, byName["distribution/distribution"]!.currentValue], ["github-releases", values.registry_version]);
+    // The packages of Docker: a version of Debian, quotes left out, and the repository of Docker for Ubuntu 24.04.
+    const repository = "https://download.docker.com/linux/ubuntu?suite=noble&components=stable&binaryArch=amd64";
+    assert.deepEqual([byName["docker-ce"]!.datasource, byName["docker-ce"]!.currentValue, byName["docker-ce"]!.registryUrl], ["deb", values.docker_version, repository]);
+    assert.deepEqual([byName["containerd.io"]!.datasource, byName["containerd.io"]!.currentValue, byName["containerd.io"]!.registryUrl], ["deb", values.containerd_version, repository]);
+    const image = byName["ghcr.io/astral-sh/uv"]!;
+    assert.deepEqual([image.datasource, image.currentValue, image.currentDigest], ["docker", values.test_image_tag, values.test_image_digest]);
 });
 
 test("every version in pins.yml is one that Renovate finds, and has a checksum beside it", () => {
     const values = declared("/nowhere");
-    const versions = Object.keys(values).filter((name) => /_(version|serial)$/.test(name) && pins.includes(`runner_node_${name}:`));
+    const versions = Object.keys(values).filter((name) => /_(version|serial|tag)$/.test(name) && pins.includes(`runner_node_${name}:`));
     assert.deepEqual(versions.map((name) => String(values[name])).sort(), found().map((each) => each.currentValue).sort());
     for (const name of versions) {
-        const checksum = values[`${name.replace(/_(version|serial)$/, "")}_sha256`];
-        assert.match(String(checksum), /^[0-9a-f]{64}$/, `${name} has no SHA-256 beside it`);
+        const thing = name.replace(/_(version|serial|tag)$/, "");
+        const checksum = String(values[name.endsWith("_tag") ? `${thing}_digest` : `${thing}_sha256`]);
+        assert.match(checksum, /^(sha256:)?[0-9a-f]{64}$/, `${name} has no SHA-256 beside it`);
     }
 });
 
 test("nothing of the image is taken by a name that moves", () => {
     const role = ["defaults/main.yml", "vars/main.yml", "tasks/image.yml", "files/build-image.ts"].map((file) => read("..", "roles", "runner_node", file)).join("\n");
-    assert.doesNotMatch(role, /images:|releases\/latest|\/current\//, "an image remote, a newest release or a `current` folder");
+    assert.doesNotMatch(role, /images:|releases\/latest|\/current\/|get\.docker\.com|apt-get install[^\n]* docker/, "an image remote, a newest release, a `current` folder, or a Docker that is not the pinned one");
 });
 
 // A node changes when its admin applies a release, and at no other time.
@@ -105,6 +113,27 @@ test("nothing on the node follows the releases by itself", () => {
     const role = (readdirSync(folder, { recursive: true }) as string[]).filter((file) => /\.(yml|j2|ts)$/.test(file)).map((file) => readFileSync(join(folder, file), "utf8")).join("\n");
     assert.deepEqual([...new Set([...role.matchAll(/[\w-]+\.timer\b/g)].map((match) => match[0]))], ["runner-node-image.timer"], "the one timer of the node builds the image of a job again");
     assert.doesNotMatch(role, /ansible-pull|bootstrap\.sh|ls-remote/, "something of the role applies a release");
+});
+
+// The image of a job holds the runner agent and Docker. The environment of a job is the container it names.
+test("the image of a job gets no tool of a project", () => {
+    // The last four stay until every job runs in a container.
+    const allowed = ["ca-certificates", "curl", "gzip", "tar", "git", "unzip", "xz-utils", "zstd"];
+    assert.deepEqual((declared("/nowhere").image_packages as string[]).filter((name) => !allowed.includes(name)), [], "packages that the runner agent does not need to start");
+});
+
+test("the cache of images mirrors ghcr.io alone, and holds no credential", () => {
+    const tasks = read("..", "roles", "runner_node", "tasks", "mirror.yml");
+    assert.deepEqual([...tasks.matchAll(/remoteurl: (\S+)/g)].map((match) => match[1]), ["https://ghcr.io"]);
+    assert.doesNotMatch(tasks, /username|password|token/i);
+    assert.match(tasks, /addr: \{\{ runner_node_bridge_address \}\}:\{\{ runner_node_mirror_port \}\}/, "the cache must answer on the bridge of the jobs alone");
+});
+
+test("the canary pulls the image that the pins name, by its digest", () => {
+    const values = declared("/nowhere");
+    const image = `ghcr.io/astral-sh/uv:${values.test_image_tag}@${values.test_image_digest}`;
+    const canary = read("..", "..", ".github", "workflows", "runner-canary.yml");
+    assert.equal(canary.split(`--image ${image}`).length - 1, 2, `the two jobs of the canary do not both pull ${image}`);
 });
 
 // The reader of the three declared files.

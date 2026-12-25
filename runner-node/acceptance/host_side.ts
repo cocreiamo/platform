@@ -44,6 +44,12 @@ function image(): any {
     return incus(`/1.0/images/${alias.target}?project=${D.project}`);
 }
 
+/** The three packages of Docker Engine as the cache names them, each with its pin. The name has no epoch. */
+function dockerPackages(): [string, string][] {
+    const file = (name: string, version: string): string => `${name}_${version.replace(/^\d+:/, "")}_amd64.deb`;
+    return [[file("containerd.io", D.containerd_version), D.containerd_sha256], [file("docker-ce-cli", D.docker_version), D.docker_cli_sha256], [file("docker-ce", D.docker_version), D.docker_sha256]];
+}
+
 describe("every program is the pinned one", () => {
     /** The archive in the cache is the pinned file, and the installed program is, byte for byte, the one inside it. */
     function sameAsPinned(archive: string, pin: string, member: string, installed: string): void {
@@ -65,6 +71,12 @@ describe("every program is the pinned one", () => {
         assert.equal(realpathSync(process.execPath), `/opt/runner-node/${folder}/bin/node`, "these tests run on another Node than the one of the node");
     });
 
+    test("the registry that keeps the images of ghcr.io is the pinned one", () => sameAsPinned(`registry-${D.registry_version}.tar.gz`, D.registry_sha256, "registry", "/usr/local/bin/registry"));
+
+    test("the packages of Docker Engine are the pinned files", () => {
+        for (const [file, pin] of dockerPackages()) assert.equal(sha256(readFileSync(`${cache}/${file}`)), pin, `${file} is not the pinned package`);
+    });
+
     test("the runner agent and the base of the image are the pinned files", () => {
         const agent = `actions-runner-linux-x64-${String(D.agent_version).replace(/^v/, "")}.tar.gz`;
         assert.equal(sha256(readFileSync(`${cache}/${agent}`)), D.agent_sha256, `${agent} is not the pinned archive`);
@@ -72,14 +84,17 @@ describe("every program is the pinned one", () => {
         assert.equal(sha256(readFileSync(`${cache}/${base}`)), D.image_base_sha256, `${base} is not the pinned image`);
     });
 
-    test("the image of a job was made from the pinned agent and the pinned base", () => {
+    test("the image of a job was made from the pinned agent, the pinned base and the pinned Docker", () => {
         const made = image().properties;
-        assert.deepEqual({ agent: `v${made["runner-agent"]}`, base: made["base-serial"] }, { agent: D.agent_version, base: D.image_base_serial });
+        assert.deepEqual({ agent: `v${made["runner-agent"]}`, base: made["base-serial"], docker: made.docker }, { agent: D.agent_version, base: D.image_base_serial, docker: D.docker_version });
+        // The image was built from the declaration that the node holds now, with the address of its cache inside.
+        assert.equal(made.declared, createHash("sha1").update(readFileSync("/etc/runner-node/image.json")).digest("hex"), "the image was built from another /etc/runner-node/image.json");
     });
 
     test("nothing is in the cache that no pin names", () => {
         const pinned = ["garm-", "garm-cli-", "garm-provider-incus-"].map((name, index) => `${name}${index < 2 ? D.garm_version : D.provider_version}.tgz`)
-            .concat(`node-v${D.node_version}-linux-x64.tar.xz`, `actions-runner-linux-x64-${String(D.agent_version).replace(/^v/, "")}.tar.gz`, `ubuntu-24.04-server-cloudimg-amd64-${D.image_base_serial}.img`);
+            .concat(`node-v${D.node_version}-linux-x64.tar.xz`, `actions-runner-linux-x64-${String(D.agent_version).replace(/^v/, "")}.tar.gz`, `ubuntu-24.04-server-cloudimg-amd64-${D.image_base_serial}.img`,
+                `registry-${D.registry_version}.tar.gz`, ...dockerPackages().map(([file]) => file));
         assert.deepEqual(run("ls", cache).split("\n").sort(), pinned.sort());
     });
 
@@ -114,6 +129,32 @@ describe("the services", () => {
     test("no timer applies a release: the one timer of the node builds the image", () => {
         const timers = run("systemctl", "list-unit-files", "--type=timer", "--no-legend", "--plain", "runner-node-*").split("\n").filter((line) => line !== "").map((line) => line.split(/\s+/)[0]);
         assert.deepEqual(timers, ["runner-node-image.timer"]);
+    });
+
+    test("the cache of images runs as its own user, on the bridge and nowhere else", async () => {
+        assert.equal(answer("systemctl", "is-active", "runner-node-mirror.service"), "active");
+        assert.equal(answer("systemctl", "is-enabled", "runner-node-mirror.service"), "enabled");
+        const pid = run("systemctl", "show", "--property=MainPID", "--value", "runner-node-mirror.service");
+        assert.equal(run("stat", "--format", "%U", `/proc/${pid}`), "runner-node-mirror");
+        const listening = run("ss", "-Hltnp").split("\n").filter((line) => line.includes('"registry"')).map((line) => line.split(/\s+/)[3]);
+        assert.deepEqual(listening, [`${D.bridge_address}:${D.mirror_port}`]);
+        const asked = await fetch(`http://${D.bridge_address}:${D.mirror_port}/v2/`, { signal: AbortSignal.timeout(10_000) });
+        assert.equal(asked.status, 200);
+    });
+
+    test("the cache mirrors ghcr.io, holds no credential, and deletes what is old", () => {
+        const config = readFileSync("/etc/runner-node/mirror.yml", "utf8");
+        assert.ok(config.includes("remoteurl: https://ghcr.io"));
+        assert.ok(config.includes(`ttl: ${D.mirror_keep_hours}h`), "the registry must delete what it fetched long ago");
+        assert.match(config, /delete:\n\s+enabled: true/, "without this the registry deletes nothing");
+        assert.doesNotMatch(config, /username|password|token/i);
+    });
+
+    test("the cache lives in the storage of the jobs, with a limit", () => {
+        // Not on the root filesystem, which keeps only what the storage left it.
+        assert.equal(run("findmnt", "--noheadings", "--output", "SOURCE,FSTYPE", "/var/lib/runner-node/mirror"), `${D.pool}/mirror zfs`);
+        assert.equal(run("zfs", "get", "-Hp", "-o", "value", "quota", `${D.pool}/mirror`), String(D.mirror_quota_gib * 1024 ** 3));
+        assert.equal(run("stat", "--format", "%U", "/var/lib/runner-node/mirror"), "runner-node-mirror");
     });
 
     test("GARM answers on the bridge and nowhere else, and asks for a login", async () => {
@@ -212,6 +253,8 @@ describe("the network", () => {
         for (const network of D.denied_networks) assert.ok(text.includes(network), network);
         assert.ok(text.includes(`iifname != "${D.bridge}" return`));
         assert.ok(text.includes(`ip daddr ${D.bridge_address} tcp dport ${D.garm_port} accept`));
+        assert.ok(text.includes(`ip daddr ${D.bridge_address} tcp dport ${D.mirror_port} accept`));
+        assert.equal((text.match(/ip daddr \S+ tcp dport \d+ accept/g) ?? []).length, 2, "a job reaches two ports of the node and no more");
         assert.ok(text.includes("ip daddr @denied meta l4proto tcp reject with tcp reset"));
         assert.equal(run("nft", "--check", "--file", "/etc/runner-node/firewall.nft"), "");
     });

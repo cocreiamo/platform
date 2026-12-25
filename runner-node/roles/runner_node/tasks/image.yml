@@ -19,6 +19,19 @@
         serial: "{{ runner_node_image_base_serial }}"
         file: /var/cache/runner-node/{{ runner_node_image_base_file }}
         sha256: "{{ runner_node_image_base_sha256 }}"
+      docker:
+        version: "{{ runner_node_docker_version }}"
+        # Where Docker asks first for an image of this registry: the cache of the node.
+        mirrored: ghcr.io
+        mirror: http://{{ runner_node_bridge_address }}:{{ runner_node_mirror_port }}
+        packages:
+          - file: /var/cache/runner-node/{{ runner_node_docker_packages[0] }}
+            sha256: "{{ runner_node_containerd_sha256 }}"
+          - file: /var/cache/runner-node/{{ runner_node_docker_packages[1] }}
+            sha256: "{{ runner_node_docker_cli_sha256 }}"
+          - file: /var/cache/runner-node/{{ runner_node_docker_packages[2] }}
+            sha256: "{{ runner_node_docker_sha256 }}"
+  register: runner_node_image_file
 
 - name: Install the program that builds the image of a job
   ansible.builtin.copy:
@@ -77,14 +90,13 @@
   failed_when: false
   check_mode: false
 
-# Minutes: a VM is started, filled and published. The image says which pins it was made from; when they are no
-# longer the pins of this apply, it is built again. Later the timer builds it, for the packages.
-- name: Build the image of a job, when there is none or it was made from other pins
+# Minutes: a VM is started, filled and published. The image carries the checksum of the file above, as it was
+# when the image was built; when the file says something else now, the image is built again. Later the timer
+# builds it, for the packages.
+- name: Build the image of a job, when there is none or it was made from another declaration
   ansible.builtin.command:
     cmd: /usr/local/bin/node /usr/local/lib/runner-node/build-image.ts
   vars:
     made_from: "{{ (runner_node_image_now.stdout | from_yaml).properties if runner_node_image_now.rc == 0 else {} }}"
-  when: >-
-    made_from['runner-agent'] | default('') | string != runner_node_agent_version | regex_replace('^v', '')
-    or made_from['base-serial'] | default('') | string != runner_node_image_base_serial | string
+  when: runner_node_image_file is changed or made_from['declared'] | default('') | string != runner_node_image_file.checksum
   changed_when: true

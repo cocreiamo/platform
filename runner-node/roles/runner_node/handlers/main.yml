@@ -14,6 +14,13 @@
     daemon_reload: true
   when: not ansible_check_mode
 
+- name: Restart the cache of images
+  ansible.builtin.systemd_service:
+    name: runner-node-mirror.service
+    state: restarted
+    daemon_reload: true
+  when: not ansible_check_mode
+
 - name: Read the units again
   ansible.builtin.systemd_service:
     daemon_reload: true
