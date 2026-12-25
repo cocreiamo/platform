@@ -45,7 +45,8 @@ export function tagOf(repository: string): string {
 /** The tools in the data folder of mise, as `<tool>/<version>`, sorted. A name that points to another version is not a tool. */
 export function installed(dataFolder: string): string[] {
     const installs = join(dataFolder, "installs");
-    const tools = existsSync(installs) ? readdirSync(installs) : [];
+    // mise keeps a file of its own beside the folders of the tools.
+    const tools = existsSync(installs) ? readdirSync(installs).filter((tool) => lstatSync(join(installs, tool)).isDirectory()) : [];
     const found = tools.flatMap((tool) => readdirSync(join(installs, tool)).filter((version) => lstatSync(join(installs, tool, version)).isDirectory()).map((version) => `${tool}/${version}`)).sort();
     if (found.length === 0) throw new Failure(`${installs} holds no tool: this job is not in the image of a job, or MISE_DATA_DIR names another folder than the image's`);
     return found;
