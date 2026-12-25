@@ -1,15 +1,13 @@
 # The image of a job: the job Verify runs in it, and the other jobs that run commands will, on a runner of GitHub and on the runner of an
 # organization alike. The runner brings a new machine with Docker; this image brings everything else.
 #
-# It holds the packages of Ubuntu that job-image/packages lists, git from the PPA of its maintainers, mise, and every
-# tool of the mise.lock of the platform. No file of the repository, no secret, no tool of one project: a project installs its own tools with mise
-# when its job runs. It is public, so anybody can read all of it.
+# What it holds and what it does not: README.md, "The image of a job".
 #
 # The same commit builds the same content: the base is named by its digest, the packages come from the snapshot of
 # Ubuntu of one date, git from the snapshot of its PPA of the same date, mise is checked against its checksum, and each tool against the checksum in mise.lock.
 # Renovate proposes a newer digest of the base. The date of the snapshot is moved by a person.
 #
-# Built from the root of the repository: mise run job-image:build. README.md, "The image of a job".
+# Built from the root of the repository: mise run job-image:build.
 FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
 # A date of https://snapshot.ubuntu.com: every package is the version that Ubuntu had then.
