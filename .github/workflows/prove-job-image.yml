@@ -1,0 +1,21 @@
+# Runs `mise run ci` of this repository in a published image of a job, on a runner of GitHub, when a person asks
+# ("Run workflow") with the digest that publish-job-image.yml printed. prove-job-image-in.yml says what is proven.
+name: prove-job-image
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: The digest of the image (sha256:…)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  prove:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/prove-job-image-in.yml
+    with:
+      digest: ${{ inputs.digest }}

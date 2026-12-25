@@ -1,0 +1,151 @@
+// The image of a job, read as it is written: no test here starts Docker. What the files promise is held here; that
+// the image builds, and that a job in it downloads no tool of the platform, is proven by a build and by
+// prove-job-image.yml, which this file cannot do.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { parse } from "yaml";
+import { added, IMAGE, inputFiles, INPUTS, installed, packages, READ_THE_LIST, tagOf } from "./job-image.ts";
+
+const root = join(import.meta.dirname, "..");
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+const dockerfile = read("job-image/Dockerfile");
+/** The instructions of the Dockerfile, each on one line: comments away, a line that ends in `\` joined to the next. */
+const instructions = dockerfile.split("\n").filter((line) => !line.startsWith("#")).join("\n").replace(/\\\n\s*/g, "").split("\n").filter((line) => line.trim() !== "");
+const starting = (word: string) => instructions.filter((line) => line.startsWith(`${word} `));
+const argument = (name: string) => new RegExp(`^ARG ${name}=(\\S+)$`).exec(starting("ARG").find((line) => line.startsWith(`ARG ${name}=`)) ?? "")?.[1];
+
+interface Workflow { on: { push?: { branches?: string[]; paths?: string[] }; workflow_dispatch?: { inputs?: Record<string, unknown> }; workflow_call?: { inputs?: Record<string, unknown> } }; permissions: unknown; jobs: Record<string, { if?: string; uses?: string; with?: Record<string, unknown>; container?: unknown; permissions?: Record<string, string>; steps?: { id?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown> }[] }> }
+const workflow = (name: string) => parse(read(`.github/workflows/${name}`)) as Workflow;
+
+test("the list names each package once, with its reason, and a line that is neither is refused", () => {
+    const listed = packages(read("job-image/packages"));
+    assert.ok(listed.length > 10, "job-image/packages names almost nothing");
+    for (const known of ["bash", "ca-certificates", "git", "tar", "zstd"]) assert.ok(listed.some(({ name }) => name === known), `${known} is not in job-image/packages`);
+    assert.throws(() => packages("git\n"), /job-image\/packages, line 1: "git" names no package with its reason: write `<package>: <why a job needs it of the image>`/);
+    assert.throws(() => packages("git:\n"), /line 1/);
+    assert.throws(() => packages("git: the checkout\ngit: again\n"), /job-image\/packages names git twice/);
+    assert.deepEqual(packages("# a comment\n\ngit: the checkout\n"), [{ name: "git", why: "the checkout" }]);
+});
+
+test("the Dockerfile installs the packages of the list, read from the file, and names none itself", () => {
+    const installs = instructions.filter((line) => /\bapt(-get)? /.test(line));
+    assert.equal(installs.length, 1, "one RUN installs the packages");
+    const [install] = installs as [string];
+    assert.ok(install.includes("--mount=type=bind,source=job-image/packages,target=/tmp/packages"), "the RUN that installs does not read job-image/packages");
+    assert.ok(install.includes(`apt-get install --yes --no-install-recommends $(${READ_THE_LIST} /tmp/packages)`), `the packages are not the ones of the list: write \`apt-get install --yes --no-install-recommends $(${READ_THE_LIST} /tmp/packages)\``);
+    assert.equal([...install.matchAll(/apt-get install/g)].length, 1, "a second `apt-get install` names packages that the list does not");
+});
+
+test("the base is named by its digest, and the packages come from a snapshot of one date", () => {
+    assert.equal(starting("FROM").length, 1);
+    assert.match(starting("FROM")[0]!, /^FROM ubuntu:24\.04@sha256:[a-f0-9]{64}$/);
+    assert.match(argument("SNAPSHOT") ?? "", /^\d{8}T\d{6}Z$/, "ARG SNAPSHOT is a date of snapshot.ubuntu.com, such as 20261220T000000Z");
+    assert.ok(instructions.some((line) => line.includes('APT::Snapshot "%s"') && line.includes('"$SNAPSHOT"')), "apt is not told to read the snapshot of that date");
+});
+
+test("mise is the version that the jobs install, fetched with its checksum", () => {
+    const action = parse(read(".github/actions/mise/action.yml")) as { runs: { steps: { with: { version: string } }[] } };
+    assert.equal(argument("MISE_VERSION"), action.runs.steps[0]!.with.version, "job-image/Dockerfile and .github/actions/mise/action.yml name two versions of mise: write the same in both, and the checksum of its file in MISE_SHA256");
+    assert.match(argument("MISE_SHA256") ?? "", /^[a-f0-9]{64}$/);
+    assert.deepEqual(starting("ADD"), ["ADD --checksum=sha256:${MISE_SHA256} --chmod=755 https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-x64 /usr/local/bin/mise"]);
+});
+
+test("every tool of mise.lock is installed, from the lock alone, in a folder that a job finds", () => {
+    const installs = instructions.filter((line) => /\bmise install\b/.test(line));
+    assert.equal(installs.length, 1, "one RUN installs the tools");
+    const [install] = installs as [string];
+    // No tool is named: mise installs every tool of the mise.toml it is given, so a new tool is in the image on its first day.
+    assert.match(install, /MISE_LOCKED=1 mise install --cd \/platform(?: &&|$)/, "write `MISE_LOCKED=1 mise install --cd /platform`, with no tool after it");
+    for (const file of ["mise.toml", "mise.lock", ".mise/locks"]) assert.ok(install.includes(`--mount=type=bind,source=${file},target=/platform/${file}`), `the RUN that installs the tools does not read ${file}`);
+    assert.deepEqual(starting("ENV"), ["ENV MISE_DATA_DIR=/opt/mise"]);
+    // The lock names nothing that mise.toml does not ask for: check:tools holds the two equal. Here: the lock has tools.
+    assert.ok([...read("mise.lock").matchAll(/^\[\[tools\.(.+)\]\]$/gm)].length > 5, "mise.lock names almost no tool");
+});
+
+test("the image holds no file of the repository, no secret, and its user is root", () => {
+    assert.deepEqual(starting("COPY"), [], "COPY puts a file of the repository in the image: read it with `RUN --mount=type=bind` instead");
+    // A job container of GitHub Actions is started by the runner, which mounts the workspace of another user: README.md says why root.
+    assert.deepEqual(starting("USER"), []);
+    assert.doesNotMatch(dockerfile, /type=secret|TOKEN|PASSWORD|_KEY\b/);
+    assert.deepEqual(instructions.map((line) => line.split(" ")[0]).filter((word) => !["FROM", "ARG", "RUN", "ADD", "ENV", "LABEL"].includes(word!)), []);
+});
+
+test("what the Dockerfile reads, what starts the workflow and what the tag is made of are the same files", () => {
+    const mounted = [...dockerfile.matchAll(/--mount=type=bind,source=([^,\s]+),/g)].map((found) => found[1]!).sort();
+    assert.deepEqual(["job-image/Dockerfile", ...mounted].sort(), [...INPUTS].sort());
+    const publish = workflow("publish-job-image.yml");
+    assert.deepEqual(publish.on.push?.branches, ["main"]);
+    assert.deepEqual(publish.on.push?.paths, INPUTS.map((path) => (path === ".mise/locks" ? ".mise/locks/**" : path)));
+    assert.ok(inputFiles(root).some((file) => file.startsWith(".mise/locks/pipx-reuse/")), "the files of .mise/locks are not read");
+});
+
+test("the tag is the content of the inputs: another content, another tag", () => {
+    const repository = mkdtempSync(join(tmpdir(), "job-image-"));
+    for (const folder of ["job-image", ".mise/locks"]) mkdirSync(join(repository, folder), { recursive: true });
+    for (const file of ["job-image/Dockerfile", "job-image/packages", "mise.toml", "mise.lock", ".mise/locks/npm-x"]) writeFileSync(join(repository, file), file);
+    const first = tagOf(repository);
+    assert.match(first, /^inputs-[a-f0-9]{16}$/);
+    assert.equal(tagOf(repository), first);
+    writeFileSync(join(repository, ".mise/locks/npm-x"), "another");
+    assert.notEqual(tagOf(repository), first);
+});
+
+test("the workflow that publishes has the four permissions it needs, gives the token to the step that pushes alone, and runs on main", () => {
+    const publish = workflow("publish-job-image.yml");
+    assert.deepEqual(publish.permissions, {});
+    assert.deepEqual(Object.keys(publish.jobs), ["publish"]);
+    const job = publish.jobs.publish!;
+    assert.deepEqual(job.permissions, { contents: "read", packages: "write", "id-token": "write", attestations: "write" });
+    assert.equal(job.if, "github.ref == 'refs/heads/main'");
+    const steps = job.steps!;
+    const withToken = steps.filter((step) => /github\.token|secrets\./.test(JSON.stringify(step)));
+    assert.deepEqual(withToken.map((step) => step.run), ["mise run job-image:publish"]);
+    assert.ok(steps.findIndex((step) => step.run === "mise run job-image:build") < steps.indexOf(withToken[0]!), "the image is built before the token is given");
+    const attest = steps.at(-1)!;
+    assert.match(attest.uses ?? "", /^actions\/attest-build-provenance@[a-f0-9]{40}$/);
+    assert.deepEqual(attest.with, { "subject-name": IMAGE, "subject-digest": "${{ steps.publish.outputs.digest }}", "push-to-registry": true });
+});
+
+test("the proof runs a job in the image by its digest, and no other workflow runs in it yet", () => {
+    const inside = workflow("prove-job-image-in.yml");
+    assert.deepEqual(Object.keys(inside.on.workflow_call?.inputs ?? {}), ["digest"]);
+    assert.deepEqual(inside.jobs.prove!.container, { image: `${IMAGE}@\${{ inputs.digest }}` });
+    assert.deepEqual(inside.jobs.prove!.permissions, { contents: "read" });
+    const byHand = workflow("prove-job-image.yml");
+    assert.deepEqual(Object.keys(byHand.on.workflow_dispatch?.inputs ?? {}), ["digest"]);
+    assert.deepEqual(Object.values(byHand.jobs).map((job) => [job.uses, job.with]), [["$/.github/workflows/prove-job-image-in.yml", { digest: "${{ inputs.digest }}" }]]);
+    // Until a real job proved the image on both runners, verify.yml and the others run as before: nothing that a
+    // repository uses changes. The switch takes this assertion away.
+    const others = readdirSync(join(root, ".github/workflows")).filter((name) => name !== "prove-job-image-in.yml");
+    for (const name of others) for (const [id, job] of Object.entries(workflow(name).jobs)) assert.equal(job.container, undefined, `.github/workflows/${name}, job ${id} runs in a container: only prove-job-image-in.yml does, until the image is proven`);
+});
+
+test("Renovate finds the Dockerfile by itself, so it follows the digest of the base", () => {
+    // The pattern of Renovate's `dockerfile` manager: https://docs.renovatebot.com/modules/manager/dockerfile/
+    assert.match("job-image/Dockerfile", /(^|\/|\.)([Dd]ocker|[Cc]ontainer)file$/);
+    const { ignorePaths } = JSON.parse(read("renovate.json")) as { ignorePaths: string[] };
+    assert.ok(!ignorePaths.some((path) => path.startsWith("job-image")), "renovate.json ignores job-image");
+});
+
+test("what a job installed is told by the folders of the tools, a name that points to another apart", () => {
+    const data = mkdtempSync(join(tmpdir(), "mise-data-"));
+    assert.throws(() => installed(data), /holds no tool: this job is not in the image of a job/);
+    mkdirSync(join(data, "installs/node/24.1.0"), { recursive: true });
+    symlinkSync("24.1.0", join(data, "installs/node/24"));
+    // The file that mise keeps beside the folders, seen in the image on 2026-12-25: it is no tool.
+    writeFileSync(join(data, "installs/.mise-installs.toml"), "");
+    const before = installed(data);
+    assert.deepEqual(before, ["node/24.1.0"]);
+    mkdirSync(join(data, "installs/gitleaks/8.30.1"), { recursive: true });
+    assert.deepEqual(added(before, installed(data)), ["gitleaks/8.30.1"]);
+    assert.deepEqual(added(before, before), []);
+});
+
+test("the README says what the image is, and names it", () => {
+    const readme = read("README.md");
+    assert.ok(readme.includes("\n## The image of a job\n"));
+    assert.ok(readme.includes(`\`${IMAGE}\``));
+});

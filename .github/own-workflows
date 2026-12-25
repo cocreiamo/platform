@@ -20,3 +20,6 @@ update-dependencies.yml: runs Renovate for every repository
 update-forks.yml: proposes to each fork what its upstream has added
 verify.yml: lifecycle.yml calls it to verify a change
 runner-canary.yml: a private repository calls it to prove, in real jobs, what the runner of the organization promises
+publish-job-image.yml: builds and publishes the image that a job runs in, when its Dockerfile, its packages or the tools of the platform change
+prove-job-image.yml: runs a real job of this repository in a published image of a job, on a runner of GitHub, when a person asks
+prove-job-image-in.yml: prove-job-image.yml and a private repository call it to run their `mise run ci` in the image of a job, each on its own runner
