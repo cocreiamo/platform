@@ -101,7 +101,7 @@ uv = "0.13.15"
         "mise.lock": "the tools of the repository\n",
     },
     // Each is the repository that release/breaking.ts asks for before the next breaking release: v6 for v7, v7 for v8,
-    // v8 for v9.
+    // v8 for v9, v9 for v10.
     v6: movedTo(V6, "v6.0.0"),
     v7: movedTo(V7, "v7.1.0"),
     v8: movedToV8,
