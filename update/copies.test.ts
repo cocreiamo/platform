@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakeGitHub } from "../lib/fake-github.ts";
+import { fakeGitHub } from "./fake-github.ts";
 import { copies, later, newer, pin, proposeNewCopies } from "./copies.ts";
 
 const CONFIG = `def copy(name, url, ref, path):

@@ -20,7 +20,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
-import { Failure } from "./task.ts";
+import { Failure } from "../lib/task.ts";
 
 /** What one worker of a kind of work takes while it runs. */
 export interface Cost {

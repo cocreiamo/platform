@@ -54,6 +54,14 @@ test("a command written as a list of words, as lib/run.ts takes it, is read as w
     refuses({ "mise.toml": `[task_config]\nincludes = [\n  "commands",\n  "git::https://github.com/cocreiamo/platform.git//inherited/tasks?ref=v9.9.9",\n]\n`, "commands/build.ts": `run("npm", ["install"]);\n` }, /^commands\/build\.ts:1: `npm install`/);
 });
 
+test("a file of commands that `includes` names is read as mise.toml is", () => {
+    const included = (run: string) => ({ "mise.toml": `[task_config]\nincludes = ["mise-tasks", "site/tasks.toml"]\n`, "site/tasks.toml": `["site:build"]\nrun = ${JSON.stringify(run)}\n` });
+    refuses(included("npm install"), /^site\/tasks\.toml:2: `npm install`/);
+    accepts(included("npm ci"));
+    // A TOML file that no `includes` names declares no command.
+    accepts({ "mise.toml": `[task_config]\nincludes = ["mise-tasks"]\n`, "site/tasks.toml": `["site:build"]\nrun = "npm install"\n` });
+});
+
 test("apt install is refused", () => {
     refuses(step("sudo apt-get install -y jq"), /^\.github\/workflows\/lifecycle\.yml:4: `apt install` takes whatever version the mirror has today: make the program a tool in `\[tools\]` of mise\.toml and run `mise lock`$/);
     refuses(task("apt install jq"), /`apt install`/);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fakeGitHub } from "../lib/fake-github.ts";
+import { fakeGitHub } from "./fake-github.ts";
 import { AT_A_TIME, kindOf, look, mainOf, stage, type Member } from "./roll-out.ts";
 
 const PLATFORM = "us/platform";

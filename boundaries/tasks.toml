@@ -1,0 +1,5 @@
+# The commands of boundaries/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+["check:boundaries"]
+description = "A folder imports only its own files, lib/ and inherited/, but for the links that boundaries/links.ts names; lib/ holds only what two folders use; no more function names are declared twice than today"
+run = "node boundaries/check.ts"

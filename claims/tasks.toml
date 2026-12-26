@@ -1,0 +1,6 @@
+# The commands of claims/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+# ask-claims.yml calls this one.
+["claims:compare"]
+description = "Compare the claims that GitHub gave the called jobs of this run with the recorded ones"
+run = "node claims/compare.ts"

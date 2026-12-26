@@ -1,4 +1,4 @@
-import { Failure } from "./task.ts";
+import { Failure } from "../lib/task.ts";
 
 export type Ask = <T = any>(method: string, path: string, body?: unknown) => Promise<{ status: number; body: T }>;
 

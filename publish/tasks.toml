@@ -1,0 +1,9 @@
+# The commands of publish/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+["publish:site"]
+description = "Publish the files in publish/site/built/site as the Worker of the site, and prove that its address serves them"
+run = "node publish/site/publish.ts"
+
+["publish:wordpress-theme"]
+description = "Publish the built theme of a WordPress site, and put the previous one back if the site stops answering"
+run = "node publish/wordpress-theme/publish.ts"

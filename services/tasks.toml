@@ -1,0 +1,46 @@
+# The commands of services/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+["services:status:build"]
+description = "Build the status page and its checker in services/status/built, for the sites that the file SITES lists"
+run = "node services/status/build.ts"
+
+# publish-status.yml calls this one, in a second job, after the one above.
+["services:status:publish"]
+description = "Publish the built status page and its checker, from services/status/built"
+run = "node services/status/publish.ts"
+
+["services:tag-manager:publish"]
+description = "Deploy the Tag Manager server of a site, with its domains, and wait until it answers"
+raw = true
+run = "node services/tag-manager/publish.ts"
+
+["services:tag-manager:name-worker"]
+description = "Tell the next steps of the job the name of the Worker of a domain"
+run = "node services/tag-manager/name-worker.ts"
+
+["services:vitals:share-with-clients"]
+description = "Let the readers of each client see the vitals of its own sites, and the operators every site"
+run = "node services/vitals/share-with-clients.ts"
+
+# publish-vitals.yml calls this one. A person can too, signed in with `wrangler login`.
+["services:vitals:publish"]
+description = "Deploy the service that receives the speed and the errors of our sites and shows them behind Access"
+raw = true
+run = "node services/vitals/publish.ts"
+
+# publish-build-cache.yml calls this one. A person can too, signed in with `wrangler login`: the first time, to create it.
+["services:build-cache:publish"]
+description = "Deploy the build cache for people: Bazel's HTTP cache, read only, on the bucket build-cache, behind Access"
+raw = true
+run = "node services/build-cache/publish.ts"
+
+# publish-github-credential-broker.yml calls this one. A person can too, signed in with `wrangler login`.
+["services:github-credential-broker:publish"]
+description = "Deploy the Worker that gives jobs GitHub tokens of one hour; the key of its GitHub App stays on it"
+raw = true
+run = "node services/github-credential-broker/publish.ts"
+
+# A person runs this one, signed in with `wrangler login`, once.
+["services:github-credential-broker:create-app"]
+description = "Create the GitHub App of the organization and hand its key to the Worker: once"
+run = "node services/github-credential-broker/create-app.ts"

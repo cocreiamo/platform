@@ -5,9 +5,9 @@
 // browser of the machine. The libraries that Chrome opens are of the machine: job-image/packages names them.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { costs } from "../../lib/costs.ts";
-import { machine, workers } from "../../lib/machine.ts";
-import { foldersWith } from "../../lib/projects.ts";
+import { costs } from "../costs.ts";
+import { machine, workers } from "../machine.ts";
+import { foldersWith } from "../projects.ts";
 import { run } from "../../lib/run.ts";
 import { Failure, task } from "../../lib/task.ts";
 import { tool } from "../../lib/tool.ts";

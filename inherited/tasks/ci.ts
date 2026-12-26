@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 //MISE description="Everything a pull request must pass: update beside the inherited checks, then the checks of the project, build and test, those that the project has. `mise run ci build`: update and build alone, as main does after the merge queue"
-import { foldersWith } from "../../lib/projects.ts";
+import { foldersWith } from "../projects.ts";
 import { run } from "../../lib/run.ts";
 import { Failure, task } from "../../lib/task.ts";
 import { runStages, stagesOf, startWithMise, type Task } from "../ci.ts";

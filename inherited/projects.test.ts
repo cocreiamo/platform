@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { foldersWith } from "./projects.ts";
-import { runInTest } from "./run-in-test.ts";
+import { runInTest } from "../lib/run-in-test.ts";
 
 /** A git repository with these files; only those of `tracked` are known to git. */
 function repository(files: string[], tracked = files): string {

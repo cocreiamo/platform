@@ -7,7 +7,7 @@
 //   git clone --depth 1 --branch <version> https://github.com/cocreiamo/platform.git <folder>
 //   mise --no-config exec node@26 -- node <folder>/migrate/migrate.ts
 //
-// Then read what it printed: README.md says the rest, under "Moving a repository to a breaking release".
+// Then read what it printed: README.md beside this file says the rest.
 import { join } from "node:path";
 import { task } from "../lib/task.ts";
 import { migrate } from "./migration.ts";
