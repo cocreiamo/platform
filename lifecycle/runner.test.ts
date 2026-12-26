@@ -16,7 +16,7 @@
 //
 // What it is given. The runner of an organization is a machine that the organization keeps itself, and it is given
 // what a job is given: the keys of a hosting, the credentials of the brokers, a token that writes. Whoever controls
-// that machine controls those jobs. README.md, "Where a job runs", says it to whoever turns the runner on.
+// that machine controls those jobs. README.md beside this file says it to whoever turns the runner on.
 //
 // What it does not prove: that a job really runs there. No test here starts a job. runner-canary.yml does, in a
 // private repository. It does not prove what the brokers answer to a job on that runner either: its identity says
@@ -96,11 +96,11 @@ for (const { where, job, steps, publicAlone } of all) {
 }
 
 test("the two places that tell an organization how to turn it on name the variable that the line reads", () => {
-    for (const file of ["README.md", "runner-node/README.md"]) assert.ok(readFileSync(join(root, file), "utf8").includes(`\`${VARIABLE}\``), `${file} does not name ${VARIABLE}`);
+    for (const file of ["lifecycle/README.md", "runner-node/README.md"]) assert.ok(readFileSync(join(root, file), "utf8").includes(`\`${VARIABLE}\``), `${file} does not name ${VARIABLE}`);
 });
 
-test("the README says what the runner of an organization is given, under the words that a reader looks for", () => {
-    const readme = readFileSync(join(root, "README.md"), "utf8");
-    assert.match(readme, /^### What the runner of an organization is given$/m);
+test("the page beside this test says what the runner of an organization is given, under the words that a reader looks for", () => {
+    const readme = readFileSync(join(root, "lifecycle/README.md"), "utf8");
+    assert.match(readme, /^## What the runner of an organization is given$/m);
     assert.match(readme, /runner_environment: self-hosted/);
 });

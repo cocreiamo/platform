@@ -17,7 +17,7 @@
 // limit for everything that Renovate opens.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Ask } from "../lib/github.ts";
+import { expect, type Ask } from "./github.ts";
 import { jobsFor } from "../lifecycle/lifecycle.ts";
 
 /** How many repositories are on their way at once. Measured on 2026-12-25: with 29 pull requests at once a job waited 6 minutes for a runner (median), with five 1.5. */

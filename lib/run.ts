@@ -2,9 +2,10 @@ import { spawn, spawnSync } from "node:child_process";
 import { Failure } from "./task.ts";
 
 export interface RunOptions {
-    cwd?: string;
-    env?: NodeJS.ProcessEnv;
-    input?: string;
+    // Each may be given as undefined, which is the same as leaving it out: a caller hands on what it was given.
+    cwd?: string | undefined;
+    env?: NodeJS.ProcessEnv | undefined;
+    input?: string | undefined;
     /** Return what the program writes instead of showing it. */
     capture?: boolean;
     /** Exit codes that are not a failure. */

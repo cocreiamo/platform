@@ -57,6 +57,6 @@ export async function proveServed(address: string, commit: string, { fetch: ask,
     throw new Failure(
         `The Worker was published with ${commit}, but ${address} does not serve it: ${last}. ` +
         "Nothing was taken back. Look at which Worker the domain points to, and at a cache in front of it; " +
-        "to go back to the version before, see \"Going back after a wrong publish\" in the README of cocreiamo/platform",
+        "to go back to the version before, see \"Going back after a wrong publish\": publish/README.md of cocreiamo/platform",
     );
 }

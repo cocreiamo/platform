@@ -84,13 +84,6 @@ const movedToV8: Files = {
     "mise.toml": movedTo(V8, "v8.2.1")["mise.toml"]!.replace('lockfile_platforms = ["linux-x64", "macos-arm64"]', 'lockfile_platforms = ["linux-x64"]'),
 };
 
-/** What this command left of a repository that it moved to v9: the platform named by the tag of its release, in its two places. */
-const movedToV9: Files = {
-    ...movedToV8,
-    "mise.toml": movedToV8["mise.toml"]!.replace(`?ref=${V8}", # v8.2.1`, '?ref=v9.5.0",'),
-    ".github/workflows/lifecycle.yml": movedToV8[".github/workflows/lifecycle.yml"]!.replace(`@${V8} # v8.2.1`, "@v9.5.0"),
-};
-
 /** A workflow of the repository's own that calls another workflow of the platform, at what is given after the `@`. */
 const calling = (file: string, at: string) => `name: ${file}\non: { workflow_dispatch: }\npermissions: {}\njobs:\n  ${file}:\n    uses: cocreiamo/platform/.github/workflows/${file}.yml@${at}\n`;
 
@@ -108,11 +101,17 @@ uv = "0.13.15"
         "mise.lock": "the tools of the repository\n",
     },
     // Each is the repository that release/breaking.ts asks for before the next breaking release: v6 for v7, v7 for v8,
-    // v8 for v9, v9 for v10.
+    // v8 for v9.
     v6: movedTo(V6, "v6.0.0"),
     v7: movedTo(V7, "v7.1.0"),
     v8: movedToV8,
-    v9: movedToV9,
+    // As v9 left a repository: the platform named by the tag of its release, and a .gitignore without `.claude/`.
+    v9: {
+        ...movedToV8,
+        "mise.toml": movedToV8["mise.toml"]!.replace(`${V8}", # v8.2.1`, 'v9.5.0",'),
+        ".github/workflows/lifecycle.yml": lifecycle(V8, "v8.2.1").replace(`${V8} # v8.2.1`, "v9.5.0"),
+        ".gitignore": "node_modules/\n",
+    },
     // Calls other workflows of the platform from workflows of its own: two by a commit with its version, of the release
     // it follows and of an older one, and one by a commit with no version beside it, which somebody chose on purpose.
     "other-workflows-of-the-platform": {

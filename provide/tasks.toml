@@ -1,0 +1,24 @@
+# The commands of provide/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+["test:provide"]
+description = "Test the resources with the real OpenTofu and Atmos, and a simulated Cloudflare"
+run = [
+  "mise exec --cd provide -- node test.ts",
+  "mise exec --cd provide -- node test-look.ts",
+  "mise exec --cd provide -- node test-kept-plan.ts",
+  "mise exec --cd provide -- tofu -chdir=components/domain init -backend=false -input=false",
+  "mise exec --cd provide -- tofu -chdir=components/domain test",
+  "mise exec --cd provide -- tofu -chdir=components/vitals init -backend=false -input=false",
+  "mise exec --cd provide -- tofu -chdir=components/vitals test",
+]
+
+[provide]
+description = "Plan (ACCESS=read) or apply (ACCESS=write) what the resources.yaml of a project asks for"
+run = "mise exec --cd provide -- node provide.ts"
+
+# provide.yml calls this one, when a person asks a repository to `move-state`. On a computer it is for when the
+# pipeline cannot: the same code, with `gh auth login` and `wrangler login` in place of the credential of the job.
+["provide:move-state"]
+description = "Give the state of a renamed component its new name. The way is `do: move-state` of the repository's lifecycle workflow; by hand only when that cannot run: mise run provide:move-state <owner/repository> <old> <new>"
+raw = true
+run = "node provide/move-state.ts"

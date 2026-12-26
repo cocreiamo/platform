@@ -184,9 +184,9 @@ test("what a job installed is told by the folders of the tools, a name that poin
     assert.deepEqual(added(before, before), []);
 });
 
-test("the README says what the image is, and names it", () => {
-    const readme = read("README.md");
-    assert.ok(readme.includes("\n## The image of a job\n"));
+test("the page beside the Dockerfile says what the image is, and names it", () => {
+    const readme = read("job-image/README.md");
+    assert.ok(readme.startsWith("# The image of a job\n"));
     assert.ok(readme.includes(`\`${IMAGE}\``));
     for (const { program } of OF_THE_MACHINE) assert.ok(readme.includes(`\`${program}\``), `the README does not say that the image brings ${program}`);
 });

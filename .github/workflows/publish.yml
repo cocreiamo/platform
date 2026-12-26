@@ -10,7 +10,7 @@
 # A site: headers and redirects go in its files _headers and _redirects. Its Worker and its domain must exist already.
 # The publish writes the commit in /.well-known/version of the site, and then asks the domain of resources.yaml for
 # that file until it answers with this commit. When it does not, the job fails: the Worker has the new version and the
-# address shows another (README.md, "Going back after a wrong publish").
+# address shows another (publish/README.md, "Going back after a wrong publish").
 # A theme: nothing else is sent, WordPress and the plugins are updated by the hosting. The built files are what the
 # theme folder holds online: `theme`, and `vendor` when the theme needs it. Which folder that is, WordPress says: the
 # one of its active theme, <folder>/theme. So the first time a person puts the theme on the server and activates it,

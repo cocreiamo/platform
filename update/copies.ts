@@ -1,4 +1,4 @@
-import { expect, type Ask } from "../lib/github.ts";
+import { expect, type Ask } from "./github.ts";
 import { Failure } from "../lib/task.ts";
 
 /** One `copy(name, url, ref, path)` of a copy.bara.sky. */

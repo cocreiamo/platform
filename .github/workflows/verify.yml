@@ -55,7 +55,7 @@ jobs:
     name: Verify
     if: inputs.run != 'nothing' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'trunk-merge/'))
     runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
-    # The image of a job (README.md, "The image of a job"): the same on a runner of GitHub and on the runner of an
+    # The image of a job (job-image/README.md): the same on a runner of GitHub and on the runner of an
     # organization, which bring a machine with Docker and nothing that a command needs. It holds mise and every
     # tool of the platform. After the digest, the files that built that image (`tagOf` of job-image/job-image.ts): the
     # run that published it prints the line whole, and the command that releases the platform refuses a release

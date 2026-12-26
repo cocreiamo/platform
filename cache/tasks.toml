@@ -1,0 +1,9 @@
+# The commands of cache/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+[cache]
+description = "Point the build tools of the job at the shared cache"
+run = "node cache/cache.ts"
+
+["test:cache"]
+description = "Prove the rules of the shared build cache with the credentials of this job"
+run = "node cache/test.ts"

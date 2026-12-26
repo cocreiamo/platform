@@ -73,8 +73,8 @@ test("while the image is built no scale set keeps a VM ready, and each leaves on
 });
 
 test("a VM waits until it runs a job: one that runs a job, or is on its way out, is never waited for or taken away", () => {
-    for (const [status, agent] of [["pending_create", "pending"], ["creating", "pending"], ["running", "pending"], ["running", "installing"], ["running", "idle"]]) assert.ok(waits({ name: "job-1", status, runner_status: agent }), `${status}, ${agent}`);
-    for (const [status, agent] of [["running", "active"], ["running", "terminated"], ["running", "failed"], ["pending_delete", "idle"], ["pending_force_delete", "idle"], ["deleting", "idle"], ["deleted", "terminated"], ["error", "pending"]]) assert.ok(!waits({ name: "job-1", status, runner_status: agent }), `${status}, ${agent}`);
+    for (const [status, agent] of [["pending_create", "pending"], ["creating", "pending"], ["running", "pending"], ["running", "installing"], ["running", "idle"]] as const) assert.ok(waits({ name: "job-1", status, runner_status: agent }), `${status}, ${agent}`);
+    for (const [status, agent] of [["running", "active"], ["running", "terminated"], ["running", "failed"], ["pending_delete", "idle"], ["pending_force_delete", "idle"], ["deleting", "idle"], ["deleted", "terminated"], ["error", "pending"]] as const) assert.ok(!waits({ name: "job-1", status, runner_status: agent }), `${status}, ${agent}`);
 });
 
 // The program that holds the scale sets, with a GARM that is three small programs in a folder: `garm-cli`, which

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { withFreshToken } from "./fresh-token.ts";
-import { Failure } from "./task.ts";
+import { Failure } from "../lib/task.ts";
 
 const failing = (times: number, error: Error) => {
     const command = () => {

@@ -34,7 +34,7 @@ test("the workflow keeps the rules that let scorecard.dev accept its results", (
     assert.match(job["runs-on"], /^ubuntu-/);
     for (const step of job.steps as { uses?: string }[]) {
         assert.ok(step.uses, "no run step in the job of Scorecard");
-        assert.ok(APPROVED.includes(step.uses.split("@")[0]), `${step.uses} is not an approved action`);
+        assert.ok(APPROVED.includes(step.uses.split("@")[0]!), `${step.uses} is not an approved action`);
     }
 });
 

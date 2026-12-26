@@ -65,7 +65,7 @@ test("an address that serves another commit to the end fails the job, and the li
     await assert.rejects(proveServed("https://a.example", NEW, asking), (error: Error) => {
         assert.ok(error instanceof Failure, "one line for the reader, not a stack");
         assert.match(error.message, new RegExp(`^The Worker was published with ${NEW}, but https://a\\.example does not serve it: it serves the commit ${OLD}\\. Nothing was taken back\\.`));
-        assert.match(error.message, /"Going back after a wrong publish" in the README of cocreiamo\/platform$/);
+        assert.match(error.message, /"Going back after a wrong publish": publish\/README\.md of cocreiamo\/platform$/);
         return true;
     });
     assert.equal(asked.length, 4);

@@ -1,0 +1,5 @@
+# The commands of lifecycle/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+["lifecycle:read"]
+description = "Tell the jobs of lifecycle.yml which of them run, from the event and the resources.yaml of the repository"
+run = "node lifecycle/read.ts"

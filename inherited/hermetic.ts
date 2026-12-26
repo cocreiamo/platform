@@ -1,6 +1,6 @@
 // Hermetic: what a job or a command installs is named by a lock, with a checksum, so the same commit installs the same
 // files tomorrow. check:shape reads the workflows, the actions and the commands of a repository, line by line, and
-// refuses an install that no lock names. It reads lines, not programs: what it cannot see is said in README.md beside
+// refuses an install that no lock names. It reads lines, not programs: what it cannot see is said in hermetic.md beside
 // this file. It has no way to silence a line: a line refused wrongly is rewritten, and the rule is corrected here.
 // The code of others that `.copied` lists is skipped, as the other checks skip it.
 import { existsSync, readFileSync } from "node:fs";
@@ -23,11 +23,26 @@ export function ours(repository: string): string[] {
     return files.filter((path) => !theirs.some((each) => each.test(path))).sort();
 }
 
+/** What `includes` of mise.toml names in the repository itself, as paths from its root; nothing when it has no `includes`. */
+function includedPaths(miseToml: string): string[] | undefined {
+    const includes = /^\s*includes\s*=\s*\[([^\]]*)\]/m.exec(miseToml);
+    if (includes === null) return undefined;
+    return [...includes[1]!.matchAll(/"([^"]*)"/g)].map((found) => found[1]!).filter((path) => !path.includes("::")).map((path) => path.replace(/^\.\//, "").replace(/\/$/, ""));
+}
+
 /** The folders of the repository that hold its commands: those that `includes` of mise.toml names, or the usual ones. */
 export function taskFolders(miseToml: string): string[] {
-    const includes = /^\s*includes\s*=\s*\[([^\]]*)\]/m.exec(miseToml);
-    if (includes === null) return usualTaskFolders;
-    return [...includes[1]!.matchAll(/"([^"]*)"/g)].map((found) => found[1]!).filter((folder) => !folder.includes("::")).map((folder) => folder.replace(/^\.\//, "").replace(/\/$/, ""));
+    return includedPaths(miseToml)?.filter((path) => !path.endsWith(".toml")) ?? usualTaskFolders;
+}
+
+/** The files that declare commands in tables: mise.toml, and each TOML file that its `includes` names. */
+export function taskTables(miseToml: string): string[] {
+    return ["mise.toml", ...(includedPaths(miseToml)?.filter((path) => path.endsWith(".toml")) ?? [])];
+}
+
+/** Whether a file of the repository holds commands: a table of them, or a file in one of their folders. */
+export function holdsCommands(path: string, miseToml: string): boolean {
+    return taskTables(miseToml).includes(path) || taskFolders(miseToml).some((folder) => path.startsWith(`${folder}/`));
 }
 
 export const isWorkflow = (path: string) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path);
@@ -214,19 +229,19 @@ export const isComment = (line: string) => /^\s*(#|\/\/|\/?\*)/.test(line);
 
 /**
  * Says what the repository in `repository` installs without a lock, one line for each, with the file and the line.
- * It reads the workflows, the actions, mise.toml and the folders of the commands; and, where Composer installs, looks
+ * It reads the workflows, the actions, mise.toml, the files of commands that it includes and the folders of the
+ * commands; and, where Composer installs, looks
  * for a composer.lock beside each composer.json, and in both for a way to check every package.
  */
 export function notHermetic(repository: string): string[] {
     const files = ours(repository);
     const miseToml = existsSync(join(repository, "mise.toml")) ? readFileSync(join(repository, "mise.toml"), "utf8") : "";
-    const folders = taskFolders(miseToml);
     const npm = lockedByNpm(repository, files);
     const losses: string[] = [];
     let composerInstalls = false;
     for (const path of files) {
         const yaml = isWorkflow(path) || isAction(path);
-        if (!yaml && path !== "mise.toml" && !folders.some((folder) => path.startsWith(`${folder}/`))) continue;
+        if (!yaml && !holdsCommands(path, miseToml)) continue;
         readFileSync(join(repository, path), "utf8").split("\n").forEach((line, index) => {
             if (isComment(line)) return;
             const plain = line.replace(/["'`,()[\]]/g, " ").replace(/\s+/g, " ");

@@ -67,6 +67,10 @@ test("a number given through the environment is refused", () => {
     refuses({ "mise.toml": `[env]\nMISE_JOBS = "2"\n` }, /^mise\.toml:2: `MISE_JOBS = 2`/);
 });
 
+test("a file of commands that `includes` names is read as mise.toml is", () => {
+    refuses({ "mise.toml": `[task_config]\nincludes = ["site/tasks.toml"]\n`, "site/tasks.toml": `["site:build"]\nrun = "make -j8"\n` }, /^site\/tasks\.toml:2: `-j8`/);
+});
+
 test("one at a time fits every machine, and a number that the machine gives is no fixed number", () => {
     accepts(task("node --test --test-concurrency=1 'tests/*.ts'"));
     accepts(task("mise run --jobs 1 build:*"));
@@ -80,7 +84,7 @@ test("one at a time fits every machine, and a number that the machine gives is n
 });
 
 test("what is no number of workers is left alone", () => {
-    // Operations that wait for a service, a number that is not about the machine: lib/costs.ts says why.
+    // Operations that wait for a service, a number that is not about the machine: inherited/costs.ts says why.
     accepts(task("tofu plan -parallelism=2"));
     // The jobs of GitHub, a version, a port, words that only look like a flag.
     accepts({ ".github/workflows/lifecycle.yml": "jobs:\n  one:\n    strategy:\n      max-parallel: 3\n    steps:\n      - run: mise run ci\n" });
@@ -95,7 +99,7 @@ test("the code of others that .copied lists is skipped", () => {
 });
 
 test("it is part of what check:shape asks of every repository, and of the platform itself", () => {
-    const lost = said({ "mise.toml": `[settings]\nlockfile_platforms = ["linux-x64"]\n\n[tasks.test]\nrun = "node --test --test-concurrency=8"\n` }, lostEverywhere);
+    const lost = said({ ".gitignore": ".claude/\n", "mise.toml": `[settings]\nlockfile_platforms = ["linux-x64"]\n\n[tasks.test]\nrun = "node --test --test-concurrency=8"\n` }, lostEverywhere);
     assert.equal(lost.length, 1, lost.join("\n"));
     assert.match(lost[0]!, /^mise\.toml:5: `--test-concurrency=8`/);
     assert.deepEqual(notElastic(join(import.meta.dirname, "..")), []);
