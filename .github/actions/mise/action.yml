@@ -1,7 +1,8 @@
 name: Install mise
 description: >-
   Installs mise and the tools of the folder the job is in. The version of mise is written here and nowhere else:
-  every workflow of the platform installs it through this action.
+  every workflow of the platform installs it through this action, and the image of a job reads it from here
+  (job-image/Dockerfile).
 inputs:
   install:
     description: Install the tools that mise.toml names

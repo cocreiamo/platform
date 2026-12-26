@@ -9,7 +9,7 @@ import { Failure } from "../lib/task.ts";
 export const IMAGE = "ghcr.io/cocreiamo/job";
 
 /** What the image is built from, and nothing else: the Dockerfile, and what it reads. A folder stands for its files. */
-export const INPUTS = ["job-image/Dockerfile", "job-image/packages", "job-image/git-core.asc", "mise.toml", "mise.lock", ".mise/locks"] as const;
+export const INPUTS = ["job-image/Dockerfile", "job-image/packages", "job-image/git-core.asc", "job-image/mise.asc", ".github/actions/mise/action.yml", "mise.toml", "mise.lock", ".mise/locks"] as const;
 
 /**
  * What a command leans on of the machine, where no locked tool stands in for it, each as the command starts it: a job in the image
@@ -27,6 +27,12 @@ export const OF_THE_MACHINE = [
 
 /** How the Dockerfile reads the names of the packages from the list: the same lines that `packages` below accepts. */
 export const READ_THE_LIST = "sed -n 's/^\\([a-z0-9][a-z0-9.+-]*\\): .*/\\1/p'";
+
+/**
+ * How the Dockerfile reads the version of mise from .github/actions/mise/action.yml, which every other job installs it
+ * through: the line `version: <version>`, and nothing else of the file. Renovate moves the version there alone.
+ */
+export const READ_THE_VERSION = "sed -n 's/^ *version: \\([0-9][0-9.]*\\)$/\\1/p'";
 
 /** The packages of the list, each with its reason. A line that is not a comment names one package and says why. */
 export function packages(list: string): { name: string; why: string }[] {
