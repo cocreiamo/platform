@@ -34,6 +34,7 @@ export const breakingReleases: Record<number, string> = {
     7: "nothing: it breaks only a repository that runs Composer, and check:shape says there which lines to write",
     8: "step 10: the tools are locked for Linux alone",
     9: "steps 2, 6 and 11: the platform is named by the tag of its release, no longer by a commit: in the include of mise.toml, in the call of lifecycle.yml, and in every other call of a workflow of the platform. By hand: a change of resources.yaml that takes a resource away, or changes one so that it is made again, is refused until `destroys` in resources.yaml names the resource; the refusal says the word to write Where an organization named a runner of its own, every job of a private repository now runs on it, the jobs with a credential too: the brokers of the organization must accept that runner for a private repository before this release is followed. `main-green` and the workflow that moved it are gone: main is what the merge queue verified",
+    10: "nothing: no file of a repository changes. By hand, from now on: a pull request with a commit named `fix` changes a file of tests, or says in a commit why it has none, on a line of its own, `No-test: <the reason>`; the inherited check:tested refuses it otherwise, before a push and in the merge queue, and says the same. A pull request that is open with such a commit needs the test or the line before it can merge",
 };
 
 /**

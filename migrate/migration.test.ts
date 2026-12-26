@@ -166,6 +166,22 @@ test("a repository on v8 gets the platform named by the tag of the release in it
     for (const path of ["mise.toml", ".github/workflows/lifecycle.yml"]) assert.doesNotMatch(files[path]!, /[0-9a-f]{40}|# v\d/, path);
 });
 
+test("a repository on v9 gets the tag of the release in its two places and nothing else: what v10 asks is of the commits to come, not of a file", () => {
+    const before = repositories.v9!;
+    assert.ok(before["mise.toml"]!.includes(`${INCLUDE}v9.5.0",\n`));
+    assert.ok(before[".github/workflows/lifecycle.yml"]!.includes(`${CALL}v9.5.0\n`));
+    const { printed, files } = moved("v9");
+    assert.deepEqual(printed, [NOW]);
+    assert.deepEqual(files, {
+        ...before,
+        ...SAME_EVERYWHERE,
+        "mise.toml": before["mise.toml"]!.replace('?ref=v9.5.0",', '?ref=v6.0.0",'),
+        ".github/workflows/lifecycle.yml": before[".github/workflows/lifecycle.yml"]!.replace("@v9.5.0", "@v6.0.0"),
+        "mise.lock": LOCK,
+    });
+    assert.match(breakingReleases[10]!, /^nothing: no file of a repository changes\. By hand, .*`No-test: <the reason>`/);
+});
+
 test("a repository that names the platform by a tag already is moved to the tag of a later release", () => {
     const { folder } = moved("v8");
     committed(folder, "moved");

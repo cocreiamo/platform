@@ -31,7 +31,7 @@ With this and its `.github/workflows/lifecycle.yml`, whose two forms are shown a
 | `mise run setup` | Prepares a fresh clone: the dependencies and the git hooks | |
 | `mise run update` | Refreshes the dependencies after a pull: `npm ci` at the root and in each folder of the root that has a `package-lock.json` | replaces it when they are elsewhere |
 | `mise run dev` | Starts it on your computer | defines it |
-| `mise run check` | Secrets in any commit, workflows, locked tools, a licence for every file, the shape of the repository, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
+| `mise run check` | Secrets in any commit, workflows, locked tools, a licence for every file, the shape of the repository, a test with every fix, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
 | `mise run build` | What will be published | defines it |
 | `mise run test` | The tests | defines it |
 | `mise run export-packages <from> <to>` | Copies a folder of packages, such as the `vendor` of Composer, for publishing: a package that git fetched is written as its authors export it, without `.git` and without its tests | calls it in its `build` |
@@ -188,6 +188,12 @@ fails on a copy, such as a `check:licences` left in `mise.toml`, and says to tak
   them names none. A command written in Python is started by the `python3` of the computer and asks for its real
   Python this way.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
+- **A fix brings its test.** A pull request with a commit named `fix` adds or changes a file of tests: one whose
+  name says so (`cart.test.ts`, `cart_test.go`, `test_cart.py`, `CartTest.php`) or that is in `tests/`, `test/`,
+  `__tests__/` or `acceptance/`. When no test can be written, a commit of the pull request says why, on a line of its
+  own: `No-test: the digest is a value that only a run proves`. `check:tested` refuses the pull request otherwise,
+  before the push and in the merge queue, where each pull request is asked for itself. Any other kind of commit is
+  not asked. It proves that a test changed, not that the test would have failed: [`tested.ts`](tested.ts).
 - **`ci` gives the cheapest answer first.** The inherited checks read the files and the history of the repository, and
   no package, so they start at once, beside `update`. A `check:<name>` of the project may need its packages: those
   run after `update`, then `build`, then `test`. The pages are measured last and alone. Each step is shown as one
