@@ -117,9 +117,10 @@ GitHub does: GARM v0.2.2 does not ask for it. That a real job runs, on the real 
 
 | | Property | How it is tested |
 |---|---|---|
-| F1 | The default capacity fits a machine of 16 GB with every VM full, by the rule of the apply | `unit.test.ts`: `the default capacity is 4 VMs of 2.75 GiB, and fits a machine of 16 GB with every VM full` |
+| F1 | The default capacity fits a machine of 16 GB with every VM full, by the rule of the apply | `unit.test.ts`: `the default capacity is 3 VMs of 3.5 GiB, and fits a machine of 16 GB with every VM full` |
 | F2 | As many VMs stand ready as the node has slots, and the apply refuses more | `unit.test.ts`: `as many VMs stand ready as the node has slots, and the apply refuses more`; B20, D2 |
 | F3 | The VMs that stand ready are divided between the scale sets in whole VMs, and each scale set may fill the node | `unit.test.ts`: `one scale set keeps every ready VM, several share them in whole VMs, and each may fill the node` |
 | F4 | The build of the image destroys the VMs that wait before it takes its slot, and the scale sets get their numbers back, built or not | `unit.test.ts`: `while the image is built no scale set keeps a VM ready, and each leaves one slot to the build`, `the scale sets are held last, when the image they make VMs from is there, and the build holds them itself`. On a node: B21 after a build |
 | F5 | A VM that runs a job is never waited for or taken away | `unit.test.ts`: `a VM waits until it runs a job: one that runs a job, or is on its way out, is never waited for or taken away` |
 | F6 | The README and the canary say the declared capacity | `unit.test.ts`: `the README and the canary say the declared capacity` |
+| F7 | The default job VM has room for one worker of the hungriest inherited check, and the apply refuses a smaller VM with the name of the check | `job-needs.test.ts`: `the default job VM of the node gives one worker of every inherited check room to run`, `job-needs.yml is what the command writes from the costs`; `unit.test.ts`: `the apply refuses a job VM with no room for the hungriest inherited check, and names the check`. The refusal itself has run on no node yet |

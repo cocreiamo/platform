@@ -17,7 +17,11 @@ await task(() => {
     if (projects.length === 0) throw new Failure("No project says how good its pages must be: there is no lighthouserc.json at the root or in a folder of the root");
     // Lighthouse starts one Chrome at a time, and nothing here starts a second. This asks only whether the machine has
     // room for that one, and stops with one line when it has not, before the kernel does it half way.
-    workers(machine(), costs["measure-pages"], "measure-pages");
+    const here = machine();
+    workers(here, costs["measure-pages"], "measure-pages");
+    // What the machine had free when the check began: on a runner node, the size of a job VM less this is what the
+    // VM had taken already, the number that runner-node/job-needs.ts of the platform keeps and holds that size to.
+    console.log(`measure-pages: ${Math.floor(here.memory)} MiB of memory are free before Chrome starts`);
     const lhci = tool("lhci", "npm:@lhci/cli");
     for (const project of projects) {
         if (!existsSync(join(project, "_site/index.html"))) throw new Failure(`Build the site first: mise run build (${join(project, "_site/index.html")} is missing)`);

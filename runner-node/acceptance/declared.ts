@@ -1,7 +1,8 @@
-// What was declared for the node: the defaults of the role, the pins, and the overrides of the admin if any.
+// What was declared for the node: the defaults of the role, the pins, what a job VM must give to the inherited
+// checks, and the overrides of the admin if any.
 //
-// The tests compare the node with this, so they read the same three files that the apply reads, in the same order.
-// Node reads no YAML by itself, and the node installs no package for it. The three files are flat on purpose: a name
+// The tests compare the node with this, so they read the same four files that the apply reads, in the same order.
+// Node reads no YAML by itself, and the node installs no package for it. The four files are flat on purpose: a name
 // and a value, or a name and a list of values. This reads exactly that and refuses everything else, so a file that
 // grows a shape it does not know stops the tests instead of being half read. declared.test.ts, in the repository,
 // compares it with a real YAML parser on the real files.
@@ -48,7 +49,7 @@ export function flatYaml(text: string, file: string): Record<string, Value> {
 /** The values of the role without their prefix: `slots`, `garm_port`, `agent_version`. */
 export function declared(overrides: string = OVERRIDES): Record<string, any> {
     const values: Record<string, Value> = {};
-    for (const file of [join(import.meta.dirname, "..", "roles", "runner_node", "defaults", "main.yml"), join(import.meta.dirname, "..", "pins.yml"), overrides]) {
+    for (const file of [join(import.meta.dirname, "..", "roles", "runner_node", "defaults", "main.yml"), join(import.meta.dirname, "..", "pins.yml"), join(import.meta.dirname, "..", "job-needs.yml"), overrides]) {
         if (file === overrides && !existsSync(file)) continue;
         Object.assign(values, flatYaml(readFileSync(file, "utf8"), file));
     }

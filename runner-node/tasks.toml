@@ -1,0 +1,10 @@
+# The commands of runner-node/: the root mise.toml includes this file, and each runs from the root of the repository.
+# The node itself runs none of them: bootstrap.sh and the role do everything there.
+
+["runner-node:write-job-needs"]
+description = "Write runner-node/job-needs.yml: what a job VM must give to the inherited checks, from their costs"
+run = "node runner-node/write-job-needs.ts"
+
+["check:job-needs"]
+description = "runner-node/job-needs.yml, by which the apply of a node refuses a job VM too small for the inherited checks, is what their costs say"
+run = "node runner-node/write-job-needs.ts --check"

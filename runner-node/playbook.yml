@@ -5,6 +5,7 @@
   gather_facts: true
   vars_files:
     - pins.yml
+    - job-needs.yml
   pre_tasks:
     - name: Read the overrides of the admin, if there are any
       ansible.builtin.include_vars:
