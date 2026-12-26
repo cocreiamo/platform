@@ -91,7 +91,7 @@ export function refusals(asked: Asked, named: Record<number, string>, fixtures: 
  * and nothing says so: a job installs the tool that its image does not hold, each time it starts.
  */
 function ofTheImage({ image: { builtFrom, inputs } }: Asked): string[] {
-    const how = `publish-job-image.yml published the image of these files when they reached main, and its run prints the line: prove that image (prove-job-image.yml), write the line in verify.yml, merge, and ask again`;
+    const how = `Run \`mise run job-image:renew\` on main: it writes the line of the image that publish-job-image.yml published and proved for these files, and opens its pull request. Merge it (\`mise run merge\`), and ask again`;
     if (builtFrom === undefined) return [`verify.yml does not say which files the image of a job was built from: its line ends with \`# ${inputs}\` when it names the image of this commit. ${how}`];
     if (builtFrom !== inputs) return [`verify.yml names an image of a job that was built from ${builtFrom}, and the files of this commit are ${inputs}: job-image/Dockerfile or a file that it reads changed, and the digest did not. ${how}`];
     return [];

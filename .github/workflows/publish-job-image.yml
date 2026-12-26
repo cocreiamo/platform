@@ -2,9 +2,10 @@
 # holds.
 #
 # It runs when a file that the image is built from changes on main, and when a person asks ("Run workflow", on main).
-# It builds, pushes, signs the provenance of what it pushed, and prints the digest: the name that a job runs the image
-# by. The tag is the hash of the files that the image is built from (job-image/job-image.ts). A tag can move: a
-# second build of the same files takes it. A digest cannot, and the image of the first build stays under its own.
+# It builds, pushes, signs the provenance of what it pushed, prints the digest: the name that a job runs the image
+# by, and proves the image in a second job. `mise run job-image:renew` then writes its line in verify.yml. The tag
+# is the hash of the files that the image is built from (job-image/job-image.ts). A tag can move: a second build of
+# the same files takes it. A digest cannot, and the image of the first build stays under its own.
 #
 # The job runs the platform alone, at the commit of this workflow. The build runs job-image/Dockerfile, which
 # downloads the packages of job-image/packages and the tools of mise.lock, each checked; it gets no token. The
@@ -47,6 +48,9 @@ jobs:
       packages: write # the push of the image, and of its attestation beside it
       id-token: write # the identity that Sigstore certifies
       attestations: write # the attestation, kept by GitHub too
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+      inputs: ${{ steps.publish.outputs.inputs }}
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
@@ -73,3 +77,14 @@ jobs:
           subject-name: ghcr.io/cocreiamo/job
           subject-digest: ${{ steps.publish.outputs.digest }}
           push-to-registry: true
+  # `mise run ci` of this repository in the image just pushed, by its digest (prove-job-image-in.yml), with no
+  # credential. The name says what was proved: `mise run job-image:renew` reads it, and writes the line of verify.yml
+  # only when this job ended green.
+  prove:
+    name: Prove ${{ needs.publish.outputs.digest }} built from ${{ needs.publish.outputs.inputs }}
+    needs: publish
+    permissions:
+      contents: read
+    uses: $/.github/workflows/prove-job-image-in.yml
+    with:
+      digest: ${{ needs.publish.outputs.digest }}

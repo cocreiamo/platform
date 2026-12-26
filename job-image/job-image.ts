@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Failure } from "../lib/task.ts";
+import { until, type Patience } from "../lib/until.ts";
 
 /** Where the image is published. One image for every repository: a job names it by its digest. */
 export const IMAGE = "ghcr.io/cocreiamo/job";
@@ -60,6 +61,30 @@ export function tagOf(repository: string): string {
     const hash = createHash("sha256");
     for (const file of inputFiles(repository)) hash.update(`${file}\0`).update(readFileSync(join(repository, file))).update("\0");
     return `inputs-${hash.digest("hex").slice(0, 16)}`;
+}
+
+/**
+ * The digest that the registry shows for a tag that was just pushed. The registry may answer "not found" for a moment
+ * after the push ended (seen on 2026-12-26): it is asked again until it shows one, and the run fails when it never does.
+ * `inspect` gives what the registry answered, nothing when it answered with an error.
+ */
+export async function digestOf(name: string, inspect: () => string, patience: Patience = { seconds: 120, pause: 5000 }): Promise<string> {
+    try {
+        return await until(`the registry shows the digest of ${name}`, () => /^sha256:[a-f0-9]{64}$/.exec(inspect().trim())?.[0], patience);
+    } catch {
+        throw new Failure(`After ${patience.seconds} seconds the registry still shows no digest for ${name}, which was pushed: run the workflow again`);
+    }
+}
+
+/** When the release key of mise in job-image/mise.asc expires: `gpg --show-keys job-image/mise.asc` says it. */
+export const MISE_KEY_EXPIRES = "2028-01-02";
+
+/** What a person must do about the key of mise, from sixty days before it expires: the build stops at its signature after that. */
+export function keyOfMise(today: Date): string | undefined {
+    const days = Math.ceil((Date.parse(`${MISE_KEY_EXPIRES}T00:00:00Z`) - today.getTime()) / 86_400_000);
+    if (days > 60) return undefined;
+    const when = days > 0 ? `expires on ${MISE_KEY_EXPIRES}, in ${days} days: after that no image can be built` : `expired on ${MISE_KEY_EXPIRES}: no image can be built`;
+    return `The release key of mise in job-image/mise.asc ${when}. Take the key that https://mise.jdx.dev/installing-mise.html names, write it in job-image/mise.asc, and its date in MISE_KEY_EXPIRES of job-image/job-image.ts`;
 }
 
 /** The line of verify.yml that names an image: its digest and, beside it, the tag of the files that built it. publish.ts prints it. */

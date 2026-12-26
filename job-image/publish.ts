@@ -6,21 +6,20 @@
 import { join } from "node:path";
 import { hand, required } from "../lib/inputs.ts";
 import { run } from "../lib/run.ts";
-import { Failure, task } from "../lib/task.ts";
-import { IMAGE, lineFor, tagOf } from "./job-image.ts";
+import { task } from "../lib/task.ts";
+import { digestOf, IMAGE, lineFor, tagOf } from "./job-image.ts";
 
 const root = join(import.meta.dirname, "..");
 
-await task(() => {
+await task(async () => {
     const { GH_TOKEN, ACTOR } = required(["GH_TOKEN", "ACTOR"]);
     const inputs = tagOf(root);
     const name = `${IMAGE}:${inputs}`;
     run("docker", ["login", IMAGE.split("/")[0]!, "--username", ACTOR, "--password-stdin"], { input: GH_TOKEN });
     run("docker", ["push", name]);
-    // What the registry says it holds under the tag, not what this machine thinks it sent.
-    const digest = run("docker", ["buildx", "imagetools", "inspect", name, "--format", "{{.Manifest.Digest}}"], { capture: true }).output.trim();
-    if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Failure(`The registry gave no digest for ${name}: it answered "${digest}"`);
-    // The digest and the files that built it, in one line to copy whole: a release is refused while the line of verify.yml names other files (release/asked.ts).
-    console.log(`Published ${name}\nA job runs it as ${IMAGE}@${digest}\nThe line of verify.yml, once prove-job-image.yml has run a job in it:\n      ${lineFor(digest, inputs)}`);
-    hand("GITHUB_OUTPUT", { digest });
+    // What the registry says it holds under the tag, not what this machine thinks it sent. An error is an answer to ask again.
+    const digest = await digestOf(name, () => run("docker", ["buildx", "imagetools", "inspect", name, "--format", "{{.Manifest.Digest}}"], { capture: true, accept: [0, 1] }).output);
+    // The job after this one proves the image, and is named after the digest and the files: `mise run job-image:renew` reads that name.
+    console.log(`Published ${name}\nA job runs it as ${IMAGE}@${digest}\nThe line of verify.yml, which \`mise run job-image:renew\` writes once the job \`prove\` of this run has ended green:\n      ${lineFor(digest, inputs)}`);
+    hand("GITHUB_OUTPUT", { digest, inputs });
 });
