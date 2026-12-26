@@ -1,6 +1,6 @@
 # Moving a repository to a breaking release
 
-The weekly update runs this move itself, in the pull request of the breaking release. By hand it is needed only
+The update of the dependencies runs this move itself, in the pull request of the breaking release. By hand it is needed only
 when that failed.
 
 A breaking release carries its migration, as a command: [`migrate/`](migrate.ts). A repository cannot inherit

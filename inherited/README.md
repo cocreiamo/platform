@@ -31,14 +31,16 @@ With this and its `.github/workflows/lifecycle.yml`, whose two forms are shown a
 | `mise run setup` | Prepares a fresh clone: the dependencies and the git hooks | |
 | `mise run update` | Refreshes the dependencies after a pull: `npm ci` at the root and in each folder of the root that has a `package-lock.json` | replaces it when they are elsewhere |
 | `mise run dev` | Starts it on your computer | defines it |
-| `mise run check` | Secrets in any commit, workflows, locked tools, a licence for every file, the shape of the repository, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
+| `mise run check` | Secrets in any commit, workflows, locked tools, a licence for every file, the shape of the repository, a test with every fix, and every `check:<name>` of the project. It also runs before a push | adds `check:<name>` |
 | `mise run build` | What will be published | defines it |
 | `mise run test` | The tests | defines it |
 | `mise run export-packages <from> <to>` | Copies a folder of packages, such as the `vendor` of Composer, for publishing: a package that git fetched is written as its authors export it, without `.git` and without its tests | calls it in its `build` |
 | `mise run copybara <workflow>` | Copies the code of another repository here, at the version that `copy.bara.sky` pins | writes `copy.bara.sky` |
 | `mise run tool <folder> <program>` | Writes the path of a program that another repository of commands locks: see [the tools](tools.md), "A repository that offers commands to others" | |
 | `mise run workers <kind>` | Writes how many workers of a kind of work fit this machine: see [elastic](elastic.md) | calls it where it would write a number |
+| `mise run test-output` | Writes the path of a new file, in the temporary folder of the machine, for what one run of the tests writes: a test that fails once and passes at the next run is still named there. Files older than two weeks go | calls it in its `test`: `node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=$(mise run test-output)` |
 | `mise run ci` | Everything the merge queue asks, those that exist: the inherited checks beside `update`, then the checks of the project, `build`, `test`, and the pages measured last. It stops at the first step that fails | |
+| `mise run merge` | Pushes the branch, waits until its pull request shows the commit that was pushed, and only then asks the merge queue for it with the comment `/trunk merge`: a comment written before GitHub shows the push sends the commit before it. It refuses on `main`, with a change that is not committed, and when the branch has no open pull request | |
 
 A repository holds one project at its root, or several, each in a folder of the root, such as `www/` and `site/`. Its
 one `mise.toml` stays at the root and says where a command runs: `[tasks.build]` with `dir = "www"`, or `build:www` and
@@ -62,7 +64,7 @@ Each rule has its page beside the file that holds it. A change to a rule changes
 | [Elastic](elastic.md) | No fixed number of workers: `mise run workers`, the formula, the costs, and what `check:shape` refuses |
 | [The tools](tools.md) | The lock of a project and `check:tools`, the tools that the commands bring, and a repository that offers commands to others |
 | [`ci` and the merge queue](ci.md) | The order of `mise run ci`, where a change is verified, and how a change of `resources.yaml` is planned and applied |
-| [Dependency updates](dependency-updates.md) | What Renovate proposes every week, and how a release of the platform reaches a repository |
+| [Dependency updates](dependency-updates.md) | What Renovate proposes, a few repositories at a time, and how a release of the platform reaches a repository |
 | [The shared build cache](../cache/README.md) | For a project that builds with Bazel: in a job, and on a person's computer |
 
 The rest, in a few lines each:
@@ -72,6 +74,12 @@ The rest, in a few lines each:
   encoding of a file with charset-normalizer, which is locked with it, and not with libmagic, a library of the
   machine that a small runner has not: the check gives the same answer on every machine.
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `fix: show the phone number on small screens`.
+- **A fix brings its test.** A pull request with a commit named `fix` adds or changes a file of tests: one whose
+  name says so (`cart.test.ts`, `cart_test.go`, `test_cart.py`, `CartTest.php`) or that is in `tests/`, `test/`,
+  `__tests__/` or `acceptance/`. When no test can be written, a commit of the pull request says why, on a line of its
+  own: `No-test: the digest is a value that only a run proves`. `check:tested` refuses the pull request otherwise,
+  before the push and in the merge queue, where each pull request is asked for itself. Any other kind of commit is
+  not asked. It proves that a test changed, not that the test would have failed: [`tested.ts`](tested.ts).
 - **OpenSSF Scorecard** measures a public project every week and on main, and publishes the result on
   [scorecard.dev](https://scorecard.dev) and in the Security tab. Its workflow cannot be called from here, so a project
   keeps a copy of [`.github/workflows/scorecard.yml`](../.github/workflows/scorecard.yml), which cocreiamo/template brings.

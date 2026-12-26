@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { imageOf, lineFor, tagOf } from "../job-image/job-image.ts";
 import { commitsSince, kindNeeded, newest, refsOf, refusals, releaseCommand, type Asked } from "./asked.ts";
 import { repositories } from "../migrate/fixtures.ts";
 import { breakingReleases } from "../migrate/migration.ts";
@@ -16,6 +20,7 @@ const good: Asked = {
     main: TESTED,
     tags: ["v8.2.0", "v8.1.0", "v0.15.0", "v10.0.0-rc.1", "not-a-version"],
     since: ["Merge pull request #1 from cocreiamo/feat/x", "feat: a new command", "fix(provide): a typo\n\nWith a body."],
+    image: { builtFrom: "inputs-0123456789abcdef", inputs: "inputs-0123456789abcdef" },
 };
 
 const refused = (changed: Partial<Asked>, named: Record<number, string> = NAMED, fixtures: Record<string, unknown> = FIXTURES) => refusals({ ...good, ...changed }, named, fixtures);
@@ -47,6 +52,8 @@ test("each thing that is wrong refuses the release, with one line that says what
         ["a minor for a breaking change", { since: ["feat!: a repository names the platform by tag"] }, /^v8\.3\.0 is a minor, and a commit since v8\.2\.0 breaks what a repository relies on \(`feat!: a repository names the platform by tag`\): ask for v9\.0\.0$/],
         ["a patch for a breaking change said in the body", { version: "v8.2.1", since: ["fix: the name\n\nBREAKING CHANGE: the old name is gone"] }, /^v8\.2\.1 is a patch, .* breaks what a repository relies on \(`fix: the name`\): ask for v9\.0\.0$/],
         ["nothing new", { since: [] }, /^No commit since v8\.2\.0: there is nothing to release$/],
+        ["an image of a job built from other files", { image: { builtFrom: "inputs-0123456789abcdef", inputs: "inputs-fedcba9876543210" } }, /^verify\.yml names an image of a job that was built from inputs-0123456789abcdef, and the files of this commit are inputs-fedcba9876543210: .*publish-job-image\.yml.*ask again$/],
+        ["an image of a job that does not say what it was built from", { image: { builtFrom: undefined, inputs: "inputs-fedcba9876543210" } }, /^verify\.yml does not say which files the image of a job was built from: .*# inputs-/],
     ];
     for (const [what, changed, line] of cases) {
         const lines = refused(changed);
@@ -68,8 +75,32 @@ test("a major is refused until the migration carries it, before any tag", () => 
 });
 
 test("everything that is wrong is said together", () => {
-    const lines = refused({ version: "v8.2.1", main: LATER });
-    assert.equal(lines.length, 2, lines.join("\n"));
+    const lines = refused({ version: "v8.2.1", main: LATER, image: { builtFrom: undefined, inputs: "inputs-fedcba9876543210" } });
+    assert.equal(lines.length, 3, lines.join("\n"));
+});
+
+// Seen on 2026-12-25: verify.yml named an image with Node 24 after Node 26 had moved everywhere else, and nothing
+// failed, because a job installs the tool that its image lacks. This follows the files of the image from a change
+// to the release, with the real files of a repository and no Docker.
+test("when the Dockerfile or a file that it copies changes, the release is refused until verify.yml names the image of the new files", () => {
+    const repository = mkdtempSync(join(tmpdir(), "release-image-"));
+    for (const folder of ["job-image", ".mise/locks", ".github/workflows"]) mkdirSync(join(repository, folder), { recursive: true });
+    for (const file of ["job-image/Dockerfile", "job-image/packages", "job-image/git-core.asc", "mise.toml", "mise.lock", ".mise/locks/npm-x"]) writeFileSync(join(repository, file), file);
+    const name = (digest: string) => writeFileSync(join(repository, ".github/workflows/verify.yml"), `jobs:\n  verify:\n    container:\n      ${lineFor(digest, tagOf(repository))}\n`);
+    name(`sha256:${"1".repeat(64)}`);
+    assert.deepEqual(refused({ image: imageOf(repository) }), []);
+    for (const [index, file] of ["job-image/Dockerfile", "mise.lock", ".mise/locks/npm-x", "job-image/packages"].entries()) {
+        writeFileSync(join(repository, file), `changed ${index}`);
+        const lines = refused({ image: imageOf(repository) });
+        assert.equal(lines.length, 1, `${file} changed, and the digest did not`);
+        assert.match(lines[0] ?? "", /^verify\.yml names an image of a job that was built from inputs-[0-9a-f]{16}, and the files of this commit are inputs-[0-9a-f]{16}/, file);
+        // The image of the new files is published, and its line written where the old one was.
+        name(`sha256:${String(index + 2).repeat(64)}`);
+        assert.deepEqual(refused({ image: imageOf(repository) }), [], file);
+    }
+    // A digest alone, as verify.yml had it until 2026-12-26, says nothing of what built it.
+    writeFileSync(join(repository, ".github/workflows/verify.yml"), `      image: ghcr.io/cocreiamo/job@sha256:${"1".repeat(64)}\n`);
+    assert.match(refused({ image: imageOf(repository) })[0] ?? "", /^verify\.yml does not say/);
 });
 
 test("the newest release is the greatest version, read as numbers, and no pre-release or other tag", () => {

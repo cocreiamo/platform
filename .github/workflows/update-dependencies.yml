@@ -1,21 +1,23 @@
 # Opens the pull requests that update the dependencies of the projects. The rules are in
 # inherited/dependency-updates.json, for all of them: a project needs a renovate.json only for an exception of its own.
 #
-# Once a week, and when a person starts it, Renovate looks at every dependency of every repository.
+# Renovate does not go to every repository at once: on 2026-12-25 it did, and 26 runs waited for 4 machines. Every
+# half hour a run looks where each repository stands, from what GitHub says, and lets Renovate into a few of them, so
+# that no more than five have something of Renovate on its way: a pull request that the merge queue has not refused,
+# or a run on main that has not ended. The repositories take turns by name, so each is visited every few hours, and
+# a run by a person is one more look, with the same limit: nothing opens everything at once any more.
 #
-# A release of the platform does not go to every repository at once. It goes first to one repository of each kind,
-# and to the others, five at a time, when the run on main of each of those ended green; a repository that is red at
-# the release stops it, and gets an issue that says so. update/roll-out.ts decides, from what GitHub says of each
-# repository, and hands Renovate one rule that turns the release off where its turn has not come. Nothing waits on a
-# runner for that: every half hour a run looks, and starts Renovate only when a repository is next. So a release
-# starts its way within half an hour of `mise run release:platform`; a run by hand starts it at once.
+# A release of the platform takes the same places, before the other updates. It goes first to one repository of
+# each kind, and to the others when the run on main of each of those ended green; a repository that is red at the
+# release stops it, and gets an issue that says so. update/roll-out.ts decides both, and hands Renovate the
+# repositories of this look and one rule that turns the release off where its turn has not come. So a release starts
+# its way within half an hour of `mise run release:platform`; a run by hand starts it at once.
 #
 # The token lasts one hour. Which repositories it reaches is in cocreiamo/organization, .github/chainguard/update-dependencies.sts.yaml.
 name: Update dependencies
 
 on:
   schedule:
-    - cron: "17 3 * * 1"
     - cron: "7,37 * * * *"
   workflow_dispatch:
 
@@ -26,7 +28,7 @@ concurrency:
 
 jobs:
   stage:
-    name: Look where the release goes next
+    name: Look where Renovate goes next
     if: github.ref == 'refs/heads/main'
     runs-on: ${{ github.event.repository.private && vars.RUNNER_OF_PRIVATE_REPOSITORIES || 'ubuntu-24.04' }}
     timeout-minutes: 10
@@ -58,7 +60,6 @@ jobs:
       - id: stage
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          EVERY_UPDATE: ${{ github.event.schedule != '7,37 * * * *' }}
         run: mise run update:roll-out
 
   update:
@@ -81,7 +82,10 @@ jobs:
           token: ${{ steps.token.outputs.token }}
           renovate-version: 45.36.0
         env:
-          # The rule of the roll-out. Renovate reads it before the shared rules, and none of those turns the release on again.
+          # What the look decided: `autodiscoverFilter`, the repositories of this look by name, and the rule of the
+          # roll-out, which Renovate reads before the shared rules; none of those turns the release on again.
+          # Renovate still discovers the repositories that its token reaches, and visits those of them that the
+          # filter names: one that the look names and the token does not reach is not visited.
           RENOVATE_CONFIG: ${{ needs.stage.outputs.config }}
           RENOVATE_AUTODISCOVER: "true"
           RENOVATE_ONBOARDING: "false"
