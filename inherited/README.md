@@ -51,7 +51,6 @@ logic is a TypeScript file in `mise-tasks/`. A project defines `dev`, `build`, `
 replaces `update` when its dependencies are elsewhere. It defines no other command that it inherits: `check:shape`
 fails on a copy, such as a `check:licences` left in `mise.toml`, and says to take it away.
 
-
 ## What comes with the commands
 
 Each rule has its page beside the file that holds it. A change to a rule changes its page, and not this one.
