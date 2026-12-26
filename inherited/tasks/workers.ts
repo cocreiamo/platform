@@ -2,11 +2,11 @@
 //MISE description="Print how many workers of a kind of work fit this machine: mise run workers <kind>, or mise run workers --cpu <n> --memory <MiB> [--max <n>]"
 //MISE quiet=true
 // For a command of a project that starts several of something: it asks here for the number, and writes none. The
-// formula and the reading of the machine are in lib/machine.ts, the kinds in lib/costs.ts. Only the number is
+// formula and the reading of the machine are in inherited/machine.ts, the kinds in inherited/costs.ts. Only the number is
 // written to the output, so a shell takes it as it is: `node --test --test-concurrency=$(mise run workers node-test)`.
 import { parseArgs } from "node:util";
-import { costs, isKind, leftToTheTool } from "../../lib/costs.ts";
-import { machine, workers, workersUndeclared, type Cost } from "../../lib/machine.ts";
+import { costs, isKind, leftToTheTool } from "../costs.ts";
+import { machine, workers, workersUndeclared, type Cost } from "../machine.ts";
 import { Failure, task } from "../../lib/task.ts";
 
 const usage = "mise run workers <kind>, or mise run workers --cpu <n> --memory <MiB> [--max <n>]";

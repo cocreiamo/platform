@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { run } from "../../lib/run.ts";
+import { WRANGLER } from "../../lib/wrangler.ts";
 
 const ORGANIZATION = "cocreiamo";
 const PORT = 3456;
@@ -30,7 +31,7 @@ const manifest = {
 };
 
 function put(name: string, value: string): void {
-    run("node_modules/.bin/wrangler", ["secret", "put", name, "--config", "services/github-credential-broker/wrangler.jsonc"], { input: value });
+    run(WRANGLER, ["secret", "put", name, "--config", "services/github-credential-broker/wrangler.jsonc"], { input: value });
 }
 
 const server = createServer(async (request, response) => {

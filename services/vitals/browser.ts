@@ -15,7 +15,9 @@ if (source.hostname === `vitals.${location.hostname}`) {
             if (item.type === "exception") (item.payload as { value: string }).value = "";
             const page = item.meta.page;
             if (page?.url) page.url = page.url.replace(/[?#].*$/, "");
-            return { ...item, meta: { app: item.meta.app, browser: item.meta.browser, page: { url: page?.url } } };
+            // Only the application, the browser and the address of the page are sent on; what is not there is left out.
+            const { app, browser } = item.meta;
+            return { ...item, meta: { ...(app && { app }), ...(browser && { browser }), page: page?.url === undefined ? {} : { url: page.url } } };
         },
     });
 }

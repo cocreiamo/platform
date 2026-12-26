@@ -1,6 +1,6 @@
 // Run by update-dependencies.yml before Renovate: says whether Renovate starts, and gives it the rule that holds the
 // newest release of the platform back in the repositories whose turn has not come. roll-out.ts says how that is decided.
-import { github } from "../lib/github.ts";
+import { github } from "./github.ts";
 import { hand, required } from "../lib/inputs.ts";
 import { task } from "../lib/task.ts";
 import { look, namesOfThePlatform } from "./roll-out.ts";

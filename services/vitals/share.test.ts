@@ -25,7 +25,7 @@ test("refuses a list that is wrong, or that would leave us out", () => {
 function cloudflare(groups: object[], refuse = "", times = Infinity) {
     const asked: { method: string; path: string; body?: { batch?: { sql: string; params?: string[] }[]; include?: object[] } }[] = [];
     const send = (async (url: string, init: RequestInit) => {
-        const path = url.split("/accounts/account/")[1];
+        const path = url.split("/accounts/account/")[1]!;
         asked.push({ method: init.method!, path, ...(init.body && { body: JSON.parse(String(init.body)) }) });
         if (refuse && path.startsWith(refuse) && times-- > 0) return Response.json({ success: false, errors: [{ message: "Not allowed" }] }, { status: 403 });
         return Response.json({ success: true, result: path.startsWith("d1/database?") ? [{ uuid: "db", name: "vitals" }] : path.startsWith("access/groups?") ? groups : {} });
@@ -39,7 +39,7 @@ test("gives the sites, then lets the person in once", async () => {
     await share(readers, "account", "token", send);
     const query = asked.find(({ path }) => path === "d1/database/db/query")!;
     assert.equal(query.body!.batch!.length, 3);
-    assert.deepEqual(query.body!.batch![1].params, ["client@a.example", "a.example"]);
+    assert.deepEqual(query.body!.batch![1]!.params, ["client@a.example", "a.example"]);
     const last = asked.at(-1)!;
     assert.deepEqual([last.method, last.path], ["PUT", "access/groups/2"], "only our own group");
     assert.deepEqual(last.body!.include, [{ email: { email: "client@a.example" } }]);

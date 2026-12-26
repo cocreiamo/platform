@@ -11,13 +11,14 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 
 export interface InTest {
-    cwd?: string;
+    // Each may be given as undefined, which is the same as leaving it out: a helper of a test hands on what it was given.
+    cwd?: string | undefined;
     /** Everything the program is given, as `env` of node:child_process: the environment of the test when left out. */
-    env?: NodeJS.ProcessEnv;
+    env?: NodeJS.ProcessEnv | undefined;
     /** What the program reads. Without it the program reads nothing. */
     input?: string;
     /** The program is told that it runs in a job of GitHub Actions. Without it, it is told that it does not. */
-    inAJob?: boolean;
+    inAJob?: boolean | undefined;
 }
 
 export interface Ended {

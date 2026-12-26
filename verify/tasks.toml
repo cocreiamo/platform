@@ -1,0 +1,9 @@
+# The commands of verify/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+["verify:keep-built-files"]
+description = "Put the built folders of a project in one place, for the artifact that publish.yml reads"
+run = "node verify/built-files/keep.ts"
+
+["verify:find-languages"]
+description = "Name the languages of a project that CodeQL reads, for verify.yml"
+run = "node verify/analyze-code/find.ts"

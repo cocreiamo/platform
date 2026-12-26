@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copybaraJar } from "../lib/copybara.ts";
-import { github, expect } from "../lib/github.ts";
+import { github, expect } from "./github.ts";
 import { required } from "../lib/inputs.ts";
 import { run } from "../lib/run.ts";
 import { Failure, task } from "../lib/task.ts";

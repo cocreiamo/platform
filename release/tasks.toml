@@ -1,0 +1,13 @@
+# The commands of release/: the root mise.toml includes this file, and each runs from the root of the repository.
+
+["release:prepare"]
+description = "Write the archive of the source at the tag and its SBOM, for release.yml"
+run = "node release/prepare.ts"
+
+["release:publish"]
+description = "Create the GitHub release of the tag with its files, signed in a public repository"
+run = "node release/publish.ts"
+
+["release:platform"]
+description = "Release the platform: check the version, then let GitHub make the tag and the release on the commit of main. For an administrator"
+run = "node release/platform.ts"

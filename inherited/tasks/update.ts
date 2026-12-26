@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 //MISE description="Refresh the dependencies after a pull, of the root and of each project in a folder"
-import { foldersWith } from "../../lib/projects.ts";
+import { foldersWith } from "../projects.ts";
 import { run } from "../../lib/run.ts";
 import { task } from "../../lib/task.ts";
 
