@@ -52,7 +52,7 @@ test("each thing that is wrong refuses the release, with one line that says what
         ["a minor for a breaking change", { since: ["feat!: a repository names the platform by tag"] }, /^v8\.3\.0 is a minor, and a commit since v8\.2\.0 breaks what a repository relies on \(`feat!: a repository names the platform by tag`\): ask for v9\.0\.0$/],
         ["a patch for a breaking change said in the body", { version: "v8.2.1", since: ["fix: the name\n\nBREAKING CHANGE: the old name is gone"] }, /^v8\.2\.1 is a patch, .* breaks what a repository relies on \(`fix: the name`\): ask for v9\.0\.0$/],
         ["nothing new", { since: [] }, /^No commit since v8\.2\.0: there is nothing to release$/],
-        ["an image of a job built from other files", { image: { builtFrom: "inputs-0123456789abcdef", inputs: "inputs-fedcba9876543210" } }, /^verify\.yml names an image of a job that was built from inputs-0123456789abcdef, and the files of this commit are inputs-fedcba9876543210: .*publish-job-image\.yml.*ask again$/],
+        ["an image of a job built from other files", { image: { builtFrom: "inputs-0123456789abcdef", inputs: "inputs-fedcba9876543210" } }, /^verify\.yml names an image of a job that was built from inputs-0123456789abcdef, and the files of this commit are inputs-fedcba9876543210: .*`mise run job-image:renew` on main.*ask again$/],
         ["an image of a job that does not say what it was built from", { image: { builtFrom: undefined, inputs: "inputs-fedcba9876543210" } }, /^verify\.yml does not say which files the image of a job was built from: .*# inputs-/],
     ];
     for (const [what, changed, line] of cases) {
