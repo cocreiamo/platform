@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { imageOf, lineFor, tagOf } from "../job-image/job-image.ts";
+import { imageOf, INPUTS, lineFor, tagOf } from "../job-image/job-image.ts";
 import { commitsSince, kindNeeded, newest, refsOf, refusals, releaseCommand, type Asked } from "./asked.ts";
 import { repositories } from "../migrate/fixtures.ts";
 import { breakingReleases } from "../migrate/migration.ts";
@@ -84,12 +84,15 @@ test("everything that is wrong is said together", () => {
 // to the release, with the real files of a repository and no Docker.
 test("when the Dockerfile or a file that it copies changes, the release is refused until verify.yml names the image of the new files", () => {
     const repository = mkdtempSync(join(tmpdir(), "release-image-"));
-    for (const folder of ["job-image", ".mise/locks", ".github/workflows"]) mkdirSync(join(repository, folder), { recursive: true });
-    for (const file of ["job-image/Dockerfile", "job-image/packages", "job-image/git-core.asc", "mise.toml", "mise.lock", ".mise/locks/npm-x"]) writeFileSync(join(repository, file), file);
+    for (const file of INPUTS.map((path) => (path === ".mise/locks" ? ".mise/locks/npm-x" : path))) {
+        mkdirSync(join(repository, dirname(file)), { recursive: true });
+        writeFileSync(join(repository, file), file);
+    }
+    mkdirSync(join(repository, ".github/workflows"));
     const name = (digest: string) => writeFileSync(join(repository, ".github/workflows/verify.yml"), `jobs:\n  verify:\n    container:\n      ${lineFor(digest, tagOf(repository))}\n`);
     name(`sha256:${"1".repeat(64)}`);
     assert.deepEqual(refused({ image: imageOf(repository) }), []);
-    for (const [index, file] of ["job-image/Dockerfile", "mise.lock", ".mise/locks/npm-x", "job-image/packages"].entries()) {
+    for (const [index, file] of ["job-image/Dockerfile", "mise.lock", ".mise/locks/npm-x", "job-image/packages", ".github/actions/mise/action.yml"].entries()) {
         writeFileSync(join(repository, file), `changed ${index}`);
         const lines = refused({ image: imageOf(repository) });
         assert.equal(lines.length, 1, `${file} changed, and the digest did not`);
