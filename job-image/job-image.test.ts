@@ -4,10 +4,11 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { added, IMAGE, imageOf, inputFiles, INPUTS, installed, lineFor, OF_THE_MACHINE, packages, READ_THE_LIST, tagOf } from "./job-image.ts";
+import { runInTest } from "../lib/run-in-test.ts";
+import { added, IMAGE, imageOf, inputFiles, INPUTS, installed, lineFor, OF_THE_MACHINE, packages, READ_THE_LIST, READ_THE_VERSION, tagOf } from "./job-image.ts";
 
 const root = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -69,11 +70,32 @@ test("the base is named by its digest, and the packages come from a snapshot of 
     assert.ok(instructions.some((line) => line.includes('APT::Snapshot "%s"') && line.includes('"$SNAPSHOT"')), "apt is not told to read the snapshot of that date");
 });
 
-test("mise is the version that the jobs install, fetched with its checksum", () => {
+test("mise is the version that the jobs install, read from the action that installs it, and checked against the checksums its release signs", () => {
+    // One version of mise, in one file: Renovate moves it there, and the image follows in the same pull request.
     const action = parse(read(".github/actions/mise/action.yml")) as { runs: { steps: { with: { version: string } }[] } };
-    assert.equal(argument("MISE_VERSION"), action.runs.steps[0]!.with.version, "job-image/Dockerfile and .github/actions/mise/action.yml name two versions of mise: write the same in both, and the checksum of its file in MISE_SHA256");
-    assert.match(argument("MISE_SHA256") ?? "", /^[a-f0-9]{64}$/);
-    assert.deepEqual(starting("ADD"), ["ADD --checksum=sha256:${MISE_SHA256} --chmod=755 https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-x64 /usr/local/bin/mise"]);
+    const version = action.runs.steps[0]!.with.version;
+    assert.match(version, /^\d{4}\.\d+\.\d+$/);
+    assert.equal(runInTest("sh", ["-c", `${READ_THE_VERSION} .github/actions/mise/action.yml`], { cwd: root }).stdout, `${version}\n`, `the Dockerfile does not find the version of mise in .github/actions/mise/action.yml: keep it as \`version: ${version}\` on a line of its own`);
+    assert.doesNotMatch(dockerfile, /MISE_VERSION|MISE_SHA256|\b20\d\d\.\d+\.\d+\b/, "job-image/Dockerfile names a version of mise, or its checksum: the version is the one of .github/actions/mise/action.yml, and its checksum is read from its release");
+    assert.deepEqual(starting("ADD"), [], "ADD downloads before anything is checked: the RUN that installs mise downloads it and checks it");
+
+    const installs = instructions.filter((line) => line.includes("/usr/local/bin/mise"));
+    assert.equal(installs.length, 1, "one RUN installs mise");
+    const [install] = installs as [string];
+    for (const [file, target] of [[".github/actions/mise/action.yml", "/tmp/mise-action.yml"], ["job-image/mise.asc", "/tmp/mise.asc"]]) {
+        assert.ok(install.includes(`--mount=type=bind,source=${file},target=${target}`), `the RUN that installs mise does not read ${file}`);
+    }
+    assert.ok(install.includes(`version=$(${READ_THE_VERSION} /tmp/mise-action.yml)`), "the version of mise is not the one of the action");
+    // gpgv writes only what the signature covers: the checksum is taken from that, never from the file as it came.
+    assert.ok(install.includes("gpgv --keyring /tmp/mise.gpg --output /tmp/SHASUMS256.txt"), "SHASUMS256.asc of the release is not checked against the key of mise");
+    assert.ok(install.includes(String.raw`grep -x "[0-9a-f]\{64\}  ./mise-v$version-linux-x64" /tmp/SHASUMS256.txt | sed 's|./mise-v.*|/usr/local/bin/mise|' | sha256sum --check --strict`), "the file of mise is not checked against its line of the signed checksums");
+    assert.ok(install.indexOf("sha256sum --check") < install.indexOf("chmod 755 /usr/local/bin/mise"), "mise can run before it is checked");
+    assert.ok(instructions.indexOf(install) < instructions.findIndex((line) => /\bmise install\b/.test(line)), "the tools are installed before mise is checked");
+
+    // The key that mise names for its releases (https://mise.jdx.dev/installing-mise.html), as keys.openpgp.org serves it.
+    const key = read("job-image/mise.asc");
+    assert.match(key, /^-----BEGIN PGP PUBLIC KEY BLOCK-----\n[\s\S]+\n-----END PGP PUBLIC KEY BLOCK-----\n$/);
+    assert.ok(key.includes("Comment: 2485 3EC9 F655 CE80 B48E  6C3A 8B81 C9D1 7413 A06D\n"), "job-image/mise.asc is not the release key of mise");
 });
 
 test("every tool of mise.lock is installed, from the lock alone, in a folder that a job finds", () => {
@@ -107,8 +129,10 @@ test("what the Dockerfile reads, what starts the workflow and what the tag is ma
 
 test("the tag is the content of the inputs: another content, another tag", () => {
     const repository = mkdtempSync(join(tmpdir(), "job-image-"));
-    for (const folder of ["job-image", ".mise/locks"]) mkdirSync(join(repository, folder), { recursive: true });
-    for (const file of ["job-image/Dockerfile", "job-image/packages", "job-image/git-core.asc", "mise.toml", "mise.lock", ".mise/locks/npm-x"]) writeFileSync(join(repository, file), file);
+    for (const file of INPUTS.map((path) => (path === ".mise/locks" ? ".mise/locks/npm-x" : path))) {
+        mkdirSync(join(repository, dirname(file)), { recursive: true });
+        writeFileSync(join(repository, file), file);
+    }
     const first = tagOf(repository);
     assert.match(first, /^inputs-[a-f0-9]{16}$/);
     assert.equal(tagOf(repository), first);

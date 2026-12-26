@@ -4,7 +4,7 @@
 # What it holds and what it does not: README.md, "The image of a job".
 #
 # The same commit builds the same content: the base is named by its digest, the packages come from the snapshot of
-# Ubuntu of one date, git from the snapshot of its PPA of the same date, mise is checked against its checksum, and each tool against the checksum in mise.lock.
+# Ubuntu of one date, git from the snapshot of its PPA of the same date, mise is checked against the checksums that its release signs, and each tool against the checksum in mise.lock.
 # Renovate proposes a newer digest of the base. The date of the snapshot is moved by a person.
 #
 # Built from the root of the repository: mise run job-image:build.
@@ -12,9 +12,6 @@ FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e79042
 
 # A date of https://snapshot.ubuntu.com: every package is the version that Ubuntu had then.
 ARG SNAPSHOT=20261220T000000Z
-# The version that .github/actions/mise/action.yml names, and the sha256 of this file in SHASUMS256.txt of its release.
-ARG MISE_VERSION=2026.12.10
-ARG MISE_SHA256=9de5b9bcd0b7e06762581ec0294a6b3bca49da30833a63256287a6ef87572470
 
 # The snapshot answers over https alone, and the base has no certificates before this step installs them. So apt
 # does not check who answers, here and nowhere else: it checks every package against the signature of Ubuntu, whose
@@ -37,7 +34,22 @@ RUN --mount=type=bind,source=job-image/packages,target=/tmp/packages \
 # folder of somebody else and refuses to read it. The container holds one checkout, of the job, and is thrown away.
 RUN git config --system --add safe.directory '*'
 
-ADD --checksum=sha256:${MISE_SHA256} --chmod=755 https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-x64 /usr/local/bin/mise
+# mise is the version that .github/actions/mise/action.yml names, which every other job installs: Renovate moves it
+# there, and nowhere else. Its release signs SHASUMS256.txt with the key of mise.asc, the release key that
+# https://mise.jdx.dev/installing-mise.html names (fingerprint 2485 3EC9 F655 CE80 B48E 6C3A 8B81 C9D1 7413 A06D), and
+# the file of mise is checked against its line there. gpgv, which every Ubuntu has, reads a key only unarmoured: the
+# base64 between the header and the line of its checksum is the key itself. gpgv writes out the part that the
+# signature covers, and the checksum is read from that alone.
+RUN --mount=type=bind,source=.github/actions/mise/action.yml,target=/tmp/mise-action.yml \
+    --mount=type=bind,source=job-image/mise.asc,target=/tmp/mise.asc \
+    version=$(sed -n 's/^ *version: \([0-9][0-9.]*\)$/\1/p' /tmp/mise-action.yml) && \
+    release=https://github.com/jdx/mise/releases/download/v$version && \
+    sed '1,/^$/d; /^[=-]/d' /tmp/mise.asc | base64 --decode > /tmp/mise.gpg && \
+    curl --fail --silent --show-error --location "$release/SHASUMS256.asc" | gpgv --keyring /tmp/mise.gpg --output /tmp/SHASUMS256.txt - && \
+    curl --fail --silent --show-error --location --output /usr/local/bin/mise "$release/mise-v$version-linux-x64" && \
+    grep -x "[0-9a-f]\{64\}  ./mise-v$version-linux-x64" /tmp/SHASUMS256.txt | sed 's|./mise-v.*|/usr/local/bin/mise|' | sha256sum --check --strict && \
+    chmod 755 /usr/local/bin/mise && \
+    rm /tmp/mise.gpg /tmp/SHASUMS256.txt
 
 # The runner gives a job in a container another HOME, so the tools are in a folder that does not depend on it.
 ENV MISE_DATA_DIR=/opt/mise

@@ -22,7 +22,9 @@ What it holds, all of it in [`job-image/`](Dockerfile):
   [PPA of its maintainers](https://launchpad.net/~git-core/+archive/ubuntu/ppa), read at the date of the same
   snapshot and checked against the key in [`job-image/git-core.asc`](git-core.asc). A runner of GitHub
   has that git too, and Copybara asks for 2.44 or later.
-- mise, at the version that the jobs install today, checked against its checksum.
+- mise, at the version that [`.github/actions/mise/action.yml`](../.github/actions/mise/action.yml) names for
+  every other job, and checked against the checksums that its release signs with the key in
+  [`job-image/mise.asc`](mise.asc).
 - Every tool of the [`mise.lock`](../mise.lock) of this repository, installed in `/opt/mise`: Node, the scanners, Java,
   Python, `gh`, the Chrome that measures the pages and the others. An inherited command finds its tool there and
   downloads nothing.
@@ -50,8 +52,9 @@ commit are not the ones that `verify.yml` says its image was built from.
 Anyone checks an image with `gh attestation verify oci://ghcr.io/cocreiamo/job@<digest> --repo cocreiamo/platform`.
 To try the Dockerfile on a computer with Docker: `mise run job-image:build`, which publishes nothing.
 
-Two things stay with a person. The first publish creates the package, and an owner of the organization makes it
+Three things stay with a person. The first publish creates the package, and an owner of the organization makes it
 public, once, in its settings. And Renovate proposes a newer digest of Ubuntu, but nothing proposes a newer date
-of the snapshot, nor the checksum of a newer mise: `ARG SNAPSHOT` and `ARG MISE_SHA256` of the Dockerfile are
-changed by hand, the second together with the version in `.github/actions/mise/action.yml`. A newer date brings
-the git that the PPA had then.
+of the snapshot: `ARG SNAPSHOT` of the Dockerfile is changed by hand. A newer date brings the git that the PPA had
+then. A newer mise needs nobody: Renovate moves its version in `.github/actions/mise/action.yml`, and the image
+reads it there. The release key of mise expires on 2028-01-02; when mise names another, `job-image/mise.asc` is
+replaced with it, and until then the build stops at the signature.

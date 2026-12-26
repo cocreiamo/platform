@@ -21,6 +21,8 @@ on:
       - job-image/Dockerfile
       - job-image/packages
       - job-image/git-core.asc
+      - job-image/mise.asc
+      - .github/actions/mise/action.yml
       - mise.toml
       - mise.lock
       - .mise/locks/**
