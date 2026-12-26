@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { parse } from "yaml";
 import { flatYaml } from "./declared.ts";
 
-for (const file of ["pins.yml", "roles/runner_node/defaults/main.yml"]) {
+for (const file of ["pins.yml", "job-needs.yml", "roles/runner_node/defaults/main.yml"]) {
     test(`${file} is read as YAML reads it`, () => {
         const text = readFileSync(join(import.meta.dirname, "..", file), "utf8");
         assert.deepEqual(flatYaml(text, file), parse(text));
@@ -15,6 +15,6 @@ for (const file of ["pins.yml", "roles/runner_node/defaults/main.yml"]) {
 }
 
 test("the overrides that README.md and prove.sh write are read as YAML reads them", () => {
-    const text = "runner_node_slots: 2\nrunner_node_idle_vms: 2\nrunner_node_vm_memory_mib: 2048\nrunner_node_zfs_arc_max_mib: 512\n";
+    const text = "runner_node_slots: 2\nrunner_node_idle_vms: 2\nrunner_node_vm_memory_mib: 2048\nrunner_node_vm_memory_least_mib: 2048\nrunner_node_zfs_arc_max_mib: 512\n";
     assert.deepEqual(flatYaml(text, "overrides.yml"), parse(text));
 });

@@ -67,6 +67,11 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # The memory of the machine when the job starts, read in the container of the job: what its kernel counts and
+      # what is free. On a runner node, the declared size of a job VM less what is free is what the VM has taken
+      # before anything of the project runs. runner-node/job-needs.ts holds the size of a job VM to that number, as
+      # `measure-pages` finds it later in the job: these two lines are where it is read again.
+      - run: grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # some checks read every commit
