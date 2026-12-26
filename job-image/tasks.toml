@@ -13,3 +13,9 @@ run = "node job-image/publish.ts"
 ["job-image:prove"]
 description = "Prove that `mise run ci` of a project runs in the image of a job with no tool of the platform downloaded"
 run = "node job-image/prove.ts"
+
+# A person runs it after publish-job-image.yml published an image of new files on main: until its pull request merges,
+# `mise run release:platform` refuses a release.
+["job-image:renew"]
+description = "Write in verify.yml the image that was published and proved for the files of main, on a branch, and open its pull request"
+run = "node job-image/renew.ts"

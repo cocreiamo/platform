@@ -44,11 +44,18 @@ one, a job installs that one tool as it starts, and the next change of the diges
 of the files it was built from (`inputs-…`): it says which inputs, and moves when the same inputs are built again.
 
 **Publishing it.** [`publish-job-image.yml`](../.github/workflows/publish-job-image.yml) builds and pushes when a file
-that the image is built from changes on `main`, signs the provenance of what it pushed, and prints the digest,
-with the line of `verify.yml` that names it: the digest and, after it, the tag of the files that built it. A person
-proves that image with [`prove-job-image.yml`](../.github/workflows/prove-job-image.yml) and writes the line. Until
-then the jobs run in the image before it, and `mise run release:platform` refuses a release: the files of its
-commit are not the ones that `verify.yml` says its image was built from.
+that the image is built from changes on `main`, signs the provenance of what it pushed, prints the digest, with the
+line of `verify.yml` that names it: the digest and, after it, the tag of the files that built it. Its second job
+runs `mise run ci` in that image, by its digest. Then anybody with `gh` signed in runs, on `main`:
+
+    mise run job-image:renew
+
+It finds the run that published the files of `main` (and starts one when none did), waits for it, checks that its
+proof ended green and that the provenance is this repository's, writes the line on a branch and opens its pull
+request, which `mise run merge` sends to the queue. A red proof, or a `main` whose inputs moved meanwhile, writes
+nothing. Until that pull request merges, the jobs run in the image before it, and `mise run release:platform`
+refuses a release: the files of its commit are not the ones that `verify.yml` says its image was built from.
+[`prove-job-image.yml`](../.github/workflows/prove-job-image.yml) proves another image by hand.
 Anyone checks an image with `gh attestation verify oci://ghcr.io/cocreiamo/job@<digest> --repo cocreiamo/platform`.
 To try the Dockerfile on a computer with Docker: `mise run job-image:build`, which publishes nothing.
 
@@ -57,4 +64,5 @@ public, once, in its settings. And Renovate proposes a newer digest of Ubuntu, b
 of the snapshot: `ARG SNAPSHOT` of the Dockerfile is changed by hand. A newer date brings the git that the PPA had
 then. A newer mise needs nobody: Renovate moves its version in `.github/actions/mise/action.yml`, and the image
 reads it there. The release key of mise expires on 2028-01-02; when mise names another, `job-image/mise.asc` is
-replaced with it, and until then the build stops at the signature.
+replaced with it, and until then the build stops at the signature. From sixty days before that date,
+`mise run job-image:renew` says so each time it runs.

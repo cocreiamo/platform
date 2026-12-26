@@ -8,7 +8,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 import { runInTest } from "../lib/run-in-test.ts";
-import { added, IMAGE, imageOf, inputFiles, INPUTS, installed, lineFor, OF_THE_MACHINE, packages, READ_THE_LIST, READ_THE_VERSION, tagOf } from "./job-image.ts";
+import { added, digestOf, IMAGE, imageOf, inputFiles, INPUTS, installed, lineFor, MISE_KEY_EXPIRES, OF_THE_MACHINE, packages, READ_THE_LIST, READ_THE_VERSION, tagOf } from "./job-image.ts";
+import { proofOf } from "./renewal.ts";
 
 const root = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -18,7 +19,7 @@ const instructions = dockerfile.split("\n").filter((line) => !line.startsWith("#
 const starting = (word: string) => instructions.filter((line) => line.startsWith(`${word} `));
 const argument = (name: string) => new RegExp(`^ARG ${name}=(\\S+)$`).exec(starting("ARG").find((line) => line.startsWith(`ARG ${name}=`)) ?? "")?.[1];
 
-interface Workflow { on: { push?: { branches?: string[]; paths?: string[] }; workflow_dispatch?: { inputs?: Record<string, unknown> }; workflow_call?: { inputs?: Record<string, unknown> } }; permissions: unknown; jobs: Record<string, { if?: string; uses?: string; with?: Record<string, unknown>; container?: unknown; permissions?: Record<string, string>; steps?: { id?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown> }[] }> }
+interface Workflow { on: { push?: { branches?: string[]; paths?: string[] }; workflow_dispatch?: { inputs?: Record<string, unknown> }; workflow_call?: { inputs?: Record<string, unknown> } }; permissions: unknown; jobs: Record<string, { name?: string; needs?: string; outputs?: Record<string, string>; if?: string; uses?: string; with?: Record<string, unknown>; container?: unknown; permissions?: Record<string, string>; steps?: { id?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown> }[] }> }
 const workflow = (name: string) => parse(read(`.github/workflows/${name}`)) as Workflow;
 
 test("the list names each package once, with its reason, and a line that is neither is refused", () => {
@@ -143,7 +144,7 @@ test("the tag is the content of the inputs: another content, another tag", () =>
 test("the workflow that publishes has the four permissions it needs, gives the token to the step that pushes alone, and runs on main", () => {
     const publish = workflow("publish-job-image.yml");
     assert.deepEqual(publish.permissions, {});
-    assert.deepEqual(Object.keys(publish.jobs), ["publish"]);
+    assert.deepEqual(Object.keys(publish.jobs), ["publish", "prove"]);
     const job = publish.jobs.publish!;
     assert.deepEqual(job.permissions, { contents: "read", packages: "write", "id-token": "write", attestations: "write" });
     assert.equal(job.if, "github.ref == 'refs/heads/main'");
@@ -154,6 +155,35 @@ test("the workflow that publishes has the four permissions it needs, gives the t
     const attest = steps.at(-1)!;
     assert.match(attest.uses ?? "", /^actions\/attest-build-provenance@[a-f0-9]{40}$/);
     assert.deepEqual(attest.with, { "subject-name": IMAGE, "subject-digest": "${{ steps.publish.outputs.digest }}", "push-to-registry": true });
+});
+
+test("the run that publishes proves what it pushed, in a job of its own with no credential, and names the proof by its digest and its files", () => {
+    // job-image:renew reads the name of that job, and writes the line of verify.yml only when it ended green.
+    const { publish, prove } = workflow("publish-job-image.yml").jobs;
+    assert.ok(publish && prove);
+    assert.deepEqual(publish.outputs, { digest: "${{ steps.publish.outputs.digest }}", inputs: "${{ steps.publish.outputs.inputs }}" });
+    assert.equal(prove.needs, "publish");
+    assert.equal(prove.uses, "$/.github/workflows/prove-job-image-in.yml");
+    assert.deepEqual(prove.with, { digest: "${{ needs.publish.outputs.digest }}" });
+    assert.deepEqual(prove.permissions, { contents: "read" });
+    const digest = `sha256:${"b".repeat(64)}`;
+    // GitHub shows the job of a called workflow as the name of the caller, then the name of the job it calls.
+    const shown = `${(prove.name ?? "").replace("${{ needs.publish.outputs.digest }}", digest).replace("${{ needs.publish.outputs.inputs }}", "inputs-0123456789abcdef")} / ${workflow("prove-job-image-in.yml").jobs.prove?.name ?? ""}`;
+    assert.deepEqual(proofOf(shown), { digest, inputs: "inputs-0123456789abcdef" });
+});
+
+test("the digest of what was pushed is asked until the registry shows it, for a time that has an end", async () => {
+    // On 2026-12-26 the registry answered "not found" for a tag a second after its push had ended, and the run failed.
+    const digest = `sha256:${"c".repeat(64)}`;
+    const answers = ["", "", `${digest}\n`];
+    assert.equal(await digestOf("ghcr.io/cocreiamo/job:inputs-0123456789abcdef", () => answers.shift() ?? "", { seconds: 2, pause: 1 }), digest);
+    await assert.rejects(digestOf("ghcr.io/cocreiamo/job:inputs-0123456789abcdef", () => "", { seconds: 0.05, pause: 5 }), /^Error: After 0\.05 seconds the registry still shows no digest for ghcr\.io\/cocreiamo\/job:inputs-0123456789abcdef, which was pushed: run the workflow again$/);
+});
+
+test("the date that the release key of mise expires is the one of the key, and the page says it", () => {
+    // `gpg --show-keys job-image/mise.asc` says "[expires: 2028-01-02]"; job-image:renew warns sixty days before it.
+    assert.equal(MISE_KEY_EXPIRES, "2028-01-02");
+    assert.ok(read("job-image/README.md").includes(`expires on ${MISE_KEY_EXPIRES}`), "job-image/README.md names another date of expiry of the key of mise");
 });
 
 test("the proof runs a job in the image by the digest it is given", () => {
