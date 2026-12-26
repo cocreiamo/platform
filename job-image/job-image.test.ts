@@ -153,7 +153,7 @@ test("verify.yml runs the commands of a project in the image, by one digest, and
     // They are not compared here: a pull request that moves a tool cannot name an image that only main builds.
     const { builtFrom } = imageOf(root);
     assert.match(builtFrom ?? "", /^inputs-[0-9a-f]{16}$/, "verify.yml does not say which files built the image it names");
-    assert.ok(read(".github/workflows/verify.yml").includes(`      ${lineFor((named[0]![1]!).slice(IMAGE.length + 1), builtFrom!)}\n`), "the line of verify.yml is not the one that publish-job-image.yml prints");
+    assert.ok(read(".github/workflows/verify.yml").includes(`      ${lineFor((named[0]?.[1] ?? "").slice(IMAGE.length + 1), builtFrom ?? "")}\n`), "the line of verify.yml is not the one that publish-job-image.yml prints");
     // In a container `github.action_path`, `github.workspace` and `runner.temp` hold the paths outside it, so the
     // actions that this job uses read the variables of the runner when a step runs.
     for (const action of ["cache/action.yml", "verify/built-files/action.yml"]) {

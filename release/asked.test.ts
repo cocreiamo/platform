@@ -93,14 +93,14 @@ test("when the Dockerfile or a file that it copies changes, the release is refus
         writeFileSync(join(repository, file), `changed ${index}`);
         const lines = refused({ image: imageOf(repository) });
         assert.equal(lines.length, 1, `${file} changed, and the digest did not`);
-        assert.match(lines[0]!, /^verify\.yml names an image of a job that was built from inputs-[0-9a-f]{16}, and the files of this commit are inputs-[0-9a-f]{16}/, file);
+        assert.match(lines[0] ?? "", /^verify\.yml names an image of a job that was built from inputs-[0-9a-f]{16}, and the files of this commit are inputs-[0-9a-f]{16}/, file);
         // The image of the new files is published, and its line written where the old one was.
         name(`sha256:${String(index + 2).repeat(64)}`);
         assert.deepEqual(refused({ image: imageOf(repository) }), [], file);
     }
     // A digest alone, as verify.yml had it until 2026-12-26, says nothing of what built it.
     writeFileSync(join(repository, ".github/workflows/verify.yml"), `      image: ghcr.io/cocreiamo/job@sha256:${"1".repeat(64)}\n`);
-    assert.match(refused({ image: imageOf(repository) })[0]!, /^verify\.yml does not say/);
+    assert.match(refused({ image: imageOf(repository) })[0] ?? "", /^verify\.yml does not say/);
 });
 
 test("the newest release is the greatest version, read as numbers, and no pre-release or other tag", () => {

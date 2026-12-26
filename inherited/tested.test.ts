@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { runInTest } from "../lib/run-in-test.ts";
-import { isTest } from "./tested.ts";
+import { isFileOfTests } from "./tested.ts";
 
 const task = join(import.meta.dirname, "tasks/check/tested.ts");
 
@@ -176,9 +176,9 @@ test("a repository that has no main at origin yet has nothing to compare, and sa
 
 test("a test is a file whose name says so, or that is in a folder of tests, in any language", () => {
     for (const path of ["src/cart.test.ts", "cart.spec.js", "provide/state-bucket.test.ts", "tests/cart.py", "test/cart.rb", "src/__tests__/cart.tsx", "pkg/cart_test.go", "test_cart.py", "app/test_cart.py", "components/domain/tests/records.tftest.hcl", "runner-node/acceptance/github_side.ts", "theme/tests/CartTest.php", "src/CartTest.php", "provide/test.ts", "provide/test-look.ts"]) {
-        assert.ok(isTest(path), path);
+        assert.ok(isFileOfTests(path), path);
     }
     for (const path of ["src/cart.ts", "README.md", "src/contest.ts", "src/latest.ts", "testimonials/index.html", "src/attest.ts", ".github/workflows/verify.yml", "protest/x.ts", "src/testing.ts", "src/Contest.php"]) {
-        assert.ok(!isTest(path), path);
+        assert.ok(!isFileOfTests(path), path);
     }
 });

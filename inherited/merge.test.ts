@@ -55,7 +55,7 @@ function clone(branch = "fix/an-empty-cart") {
                 return { status: 0, output: JSON.stringify(github.pull) };
             }
             if (args[0] === "pr" && args[1] === "comment") {
-                github.comments.push({ on: args[2]!, body: args[args.indexOf("--body") + 1]!, head: github.pull!.headRefOid });
+                github.comments.push({ on: args[2] ?? "", body: args[args.indexOf("--body") + 1] ?? "", head: github.pull?.headRefOid ?? "" });
                 return { status: 0, output: "" };
             }
             throw new Error(`the test plays no \`gh ${args.join(" ")}\``);
@@ -96,7 +96,8 @@ test("a branch with no pull request is pushed, and the queue is not asked: the p
 test("a pull request that is closed or merged already is left alone", async () => {
     for (const state of ["CLOSED", "MERGED"]) {
         const { github, programs } = clone();
-        github.pull!.state = state;
+        assert.ok(github.pull);
+        github.pull.state = state;
         await assert.rejects(merge(programs, QUICK), new RegExp(`^Error: https://github\\.com/us/shop/pull/7 is ${state.toLowerCase()}: the merge queue takes an open pull request`));
         assert.deepEqual(github.comments, []);
     }

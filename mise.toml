@@ -70,11 +70,11 @@ description = "The TypeScript of the commands is correct"
 run = ["npx tsc", "npx tsc -p services/tag-manager", "npx tsc -p services/vitals", "npx tsc -p services/vitals/tsconfig.worker.json", "npx tsc -p services/build-cache", "npx tsc -p services/github-credential-broker"]
 
 # oxlint, with the rules of .oxlintrc.json and no other. A promise that nothing awaits fails. A `!` that tells the
-# compiler a value is there fails above the count of the day the rule arrived, 398: the number goes down when one is
+# compiler a value is there fails above the count of today, 394 (398 the day the rule arrived): the number goes down when one is
 # taken away, and never up. Nothing is printed while it passes; when it fails, the second run shows every place.
 [tasks."check:lint"]
 description = "No promise is left unawaited, and no more values are declared present with `!` than the ceiling"
-run = "npx oxlint --type-aware --quiet --max-warnings 398 || npx oxlint --type-aware --max-warnings 398"
+run = "npx oxlint --type-aware --quiet --max-warnings 394 || npx oxlint --type-aware --max-warnings 394"
 
 [tasks.build]
 description = "Prove that the status page and its checker can be built, with the example sites: nothing here is published"

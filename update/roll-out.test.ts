@@ -219,7 +219,7 @@ test("with one place free at every look, every repository still gets its turn, h
         const all = LETTERS(count);
         const first = new Set<string>();
         // Five times through the names: 31 repositories are all served in 35 looks, less than a day.
-        for (let number = 0; number < count + 2 * AT_A_TIME; number++) first.add(turn(all, anyone, 1, 1_000_000 + number)[0]!);
+        for (let number = 0; number < count + 2 * AT_A_TIME; number++) for (const name of turn(all, anyone, 1, 1_000_000 + number)) first.add(name);
         assert.equal(first.size, count, `${count} repositories`);
     }
 });
@@ -407,7 +407,8 @@ test("the places are shared: with three repositories busy with other updates, th
 const TITLE = "A release of the platform is red here";
 const issueOf = (github: ReturnType<typeof fakeGitHub>, name: string) => {
     const written = github.writes().find((each) => each.startsWith(`POST repos/us/${name}/issues `));
-    return written === undefined ? undefined : (JSON.parse(written.slice(`POST repos/us/${name}/issues `.length)) as { title: string; body: string });
+    assert.ok(written, `no issue was opened in us/${name}: ${github.writes().join("\n")}`);
+    return JSON.parse(written.slice(`POST repos/us/${name}/issues `.length)) as { title: string; body: string };
 };
 
 test("a canary that is red on main stops the roll-out and gets one issue, in its own repository, that says what is red and how it goes on", async () => {
@@ -416,7 +417,7 @@ test("a canary that is red on main stops the roll-out and gets one issue, in its
     // Both are visited for their other updates, b with the release off: a newer release would reach the red one this way.
     assert.deepEqual([visitedIn(config), heldIn(config)], [["a", "b"], ["b"]]);
     assert.equal(github.writes().length, 1);
-    const issue = issueOf(github, "a")!;
+    const issue = issueOf(github, "a");
     assert.equal(issue.title, TITLE);
     assert.match(issue.body, /v9\.4\.0/);
     assert.match(issue.body, /https:\/\/github\.com\/us\/a\/commits\/main/);
@@ -428,7 +429,7 @@ test("the next look finds that issue and writes nothing: one issue, however long
     const red = { a: { follows: NEW, main: ["failure"] }, b: { follows: OLD } };
     const first = organization(red);
     await lookAt(first);
-    const { body } = issueOf(first, "a")!;
+    const { body } = issueOf(first, "a");
     const second = organization({ ...red, a: { ...red.a, issues: [{ number: 2, title: TITLE, body: "of a pull request", pull_request: {} }, { number: 4, title: TITLE, body }] } });
     await lookAt(second);
     assert.deepEqual(second.writes(), []);
@@ -445,7 +446,7 @@ test("the issue of an earlier release is updated for this one, not opened again"
 test("a pull request of the release that the queue never took in two hours stops the roll-out as a red main does", async () => {
     const stuck = organization({ a: { follows: OLD, proposed: { release: NEW, at: "2026-12-25T09:59:00Z" } }, b: { follows: OLD } });
     assert.deepEqual(heldIn((await lookAt(stuck)).config), ["b"]);
-    assert.match(issueOf(stuck, "a")!.body, /does not merge: the merge queue has not taken it in more than 2 hours.*pull\/7/);
+    assert.match(issueOf(stuck, "a").body, /does not merge: the merge queue has not taken it in more than 2 hours.*pull\/7/);
     const young = organization({ a: { follows: OLD, proposed: { release: NEW, at: "2026-12-25T10:01:00Z" } }, b: { follows: OLD } });
     await lookAt(young);
     assert.deepEqual(young.writes(), []);
@@ -461,7 +462,7 @@ test("a pull request of the release that waits in the queue for longer than two 
 
     const removed = organization({ a: { follows: OLD, proposed: { release: NEW, at: "2026-12-25T11:55:00Z", queue: TRUNK.failed } }, b: { follows: NEW }, c: { follows: OLD } });
     assert.deepEqual(heldIn((await lookAt(removed)).config), ["c"]);
-    assert.match(issueOf(removed, "a")!.body, /does not merge: the merge queue removed it\. https:\/\/github\.com\/us\/a\/pull\/7/);
+    assert.match(issueOf(removed, "a").body, /does not merge: the merge queue removed it\. https:\/\/github\.com\/us\/a\/pull\/7/);
 });
 
 test("a run on main that was cancelled stops no repository and opens no issue at first; left like that for four looks, it is told in its repository", async () => {
@@ -476,8 +477,8 @@ test("a run on main that was cancelled stops no repository and opens no issue at
     const left = cancelled("2026-12-25T09:59:00Z");
     const later = await lookAt(left);
     assert.equal(left.writes().length, 1);
-    assert.match(issueOf(left, "b")!.body, /a run on its commit was cancelled more than 2 hours ago: https:\/\/github\.com\/us\/b\/commits\/main/);
-    assert.match(issueOf(left, "b")!.body, /stops no other/);
+    assert.match(issueOf(left, "b").body, /a run on its commit was cancelled more than 2 hours ago: https:\/\/github\.com\/us\/b\/commits\/main/);
+    assert.match(issueOf(left, "b").body, /stops no other/);
     assert.deepEqual(visitedIn(later.config), ["a", "c", "d"]);
     assert.match(later.lines.join("\n"), /has a cancelled run on main, which proves nothing/);
 });
@@ -492,8 +493,8 @@ test("a canary that gets no pull request, look after look, is told in its reposi
     const late = organization(never, { released: "2026-12-25T09:59:00Z" });
     const { run, config, lines } = await lookAt(late);
     assert.deepEqual(late.writes().map((each) => each.split(" ", 2).join(" ")), ["POST repos/us/a/issues", "POST repos/us/site-a/issues"]);
-    assert.match(issueOf(late, "a")!.body, /^No pull request brings v9\.4\.0 of the platform here\. Renovate is told to open it at every look, and the last sign of v9\.4\.0 anywhere was at 2026-12-25T09:59:00Z, more than 4 looks ago\./);
-    assert.match(issueOf(late, "a")!.body, /"Update dependencies" in us\/platform/);
+    assert.match(issueOf(late, "a").body, /^No pull request brings v9\.4\.0 of the platform here\. Renovate is told to open it at every look, and the last sign of v9\.4\.0 anywhere was at 2026-12-25T09:59:00Z, more than 4 looks ago\./);
+    assert.match(issueOf(late, "a").body, /"Update dependencies" in us\/platform/);
     // It is not held back, and nothing stops: the look goes on telling Renovate.
     assert.equal(run, true);
     assert.deepEqual([visitedIn(config), heldIn(config)], [["a", "b", "site-a"], ["b"]]);
@@ -511,7 +512,7 @@ test("a sign of the release anywhere starts the count again: a repository that i
     // The last one, which never gets its pull request while every other is green: told after four looks too.
     const last = organization({ a: { follows: NEW, ended: "2026-12-25T07:00:00Z" }, b: { follows: OLD } }, { released: "2026-12-25T06:00:00Z" });
     await lookAt(last);
-    assert.match(issueOf(last, "b")!.body, /the last sign of v9\.4\.0 anywhere was at 2026-12-25T07:00:00Z/);
+    assert.match(issueOf(last, "b").body, /the last sign of v9\.4\.0 anywhere was at 2026-12-25T07:00:00Z/);
 });
 
 test("what the look prints, which anybody can read, names no private repository", async () => {

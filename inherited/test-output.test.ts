@@ -38,7 +38,8 @@ test("the files of the last two weeks stay, whatever the run that wrote them fou
 
 test("the tests of this repository keep what they wrote: a test that fails is named in the file of its run, and the next run writes another file", () => {
     // The line of mise.toml as it is, in a repository with one test that fails, run by the real mise.
-    const line = /^\[tasks\.test\]\n(?:.*\n)*?run = "(.*)"$/m.exec(readFileSync(join(import.meta.dirname, "../mise.toml"), "utf8"))![1]!;
+    const line = /^\[tasks\.test\]\n(?:.*\n)*?run = "(.*)"$/m.exec(readFileSync(join(import.meta.dirname, "../mise.toml"), "utf8"))?.[1] ?? "";
+    assert.notEqual(line, "", "mise.toml has no [tasks.test] with a run");
     const data = installed({});
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "repository-")));
     const machine = realpathSync(mkdtempSync(join(tmpdir(), "machine-")));
@@ -54,17 +55,17 @@ test("the tests of this repository keep what they wrote: a test that fails is na
     assert.equal(first.status, 1, first.output);
     // What the reader of the terminal saw, as before.
     assert.match(first.stdout, /✖ a cart that is empty costs nothing/);
-    const [file, ...more] = kept();
+    const [file = "", ...more] = kept();
     assert.deepEqual(more, []);
-    const written = readFileSync(join(machine, "test-output", basename(folder), file!), "utf8");
+    const written = readFileSync(join(machine, "test-output", basename(folder), file), "utf8");
     assert.match(written, /✖ a cart that is empty costs nothing/);
     assert.match(written, /it cost 3/);
     assert.match(written, /✔ a cart is a cart/);
     // Where it is, is told beside the output, not in it.
-    assert.ok(first.stderr.includes(join(machine, "test-output", basename(folder), file!)), first.stderr);
+    assert.ok(first.stderr.includes(join(machine, "test-output", basename(folder), file)), first.stderr);
 
     // The run that is started again, and may pass, leaves the first file as it is.
     run();
     assert.equal(kept().length, 2);
-    assert.equal(readFileSync(join(machine, "test-output", basename(folder), file!), "utf8"), written);
+    assert.equal(readFileSync(join(machine, "test-output", basename(folder), file), "utf8"), written);
 });

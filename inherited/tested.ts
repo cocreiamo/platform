@@ -21,11 +21,11 @@ const FOLDER_OF_TESTS = /(^|\/)(tests?|__tests__|acceptance)\//;
 const NAMED_AS_A_TEST = /^test([._-][^/]*)?\.[A-Za-z0-9]+$|[._-](test|spec)\.[A-Za-z0-9]+$|[a-z0-9]Tests?\.[A-Za-z0-9]+$|\.tftest\.(hcl|json)$/;
 
 /** Whether a file is one of tests: its name says so (cart.test.ts, cart_test.go, test_cart.py, CartTest.php, records.tftest.hcl), or a folder above it does (tests/, __tests__/, acceptance/). */
-export function isTest(path: string): boolean {
+export function isFileOfTests(path: string): boolean {
     return FOLDER_OF_TESTS.test(path) || NAMED_AS_A_TEST.test(path.slice(path.lastIndexOf("/") + 1));
 }
 
-const subject = (message: string) => message.split("\n", 1)[0]!.trim();
+const subject = (message: string) => (message.split("\n", 1)[0] ?? "").trim();
 const isFix = (message: string) => /^fix(\([^)]*\))?!?: /.test(subject(message));
 const saysWhy = (message: string) => /^No-test: \S/m.test(message);
 
@@ -33,7 +33,7 @@ const saysWhy = (message: string) => /^No-test: \S/m.test(message);
 export function untested(pullRequests: PullRequest[]): string[] {
     return pullRequests.flatMap(({ commits, files }) => {
         const fix = commits.find(({ message }) => isFix(message));
-        if (fix === undefined || files.some(isTest) || commits.some(({ message }) => saysWhy(message))) return [];
+        if (fix === undefined || files.some(isFileOfTests) || commits.some(({ message }) => saysWhy(message))) return [];
         return [`\`${subject(fix.message)}\` (${fix.id}) is a fix, and its pull request changes no test: a fix brings the test that would have caught the fault. Add that test, or write in a commit of the pull request, on a line of its own, why there is none: \`No-test: <the reason>\``];
     });
 }

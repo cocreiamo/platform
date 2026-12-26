@@ -86,8 +86,8 @@ test("a build that wrote the file of the commit itself is refused before anythin
 // in one job is the one downloaded in the next. The two names that must agree for that are compared as data.
 test("the site that the build on main wrote is the site that the address serves, followed from the push to the publish", async (t) => {
     const { root, online, publish } = await pretendSite(t);
-    const steps = (file: string, job: string) => (parse(readFileSync(join(import.meta.dirname, "../../.github/workflows", file), "utf8")) as { jobs: Record<string, { steps: { uses?: string; with?: Record<string, string> }[] }> }).jobs[job]!.steps;
-    const artifactOf = (file: string, job: string, action: string) => steps(file, job).find((step) => step.uses?.startsWith(`actions/${action}@`))!.with!;
+    const steps = (file: string, job: string) => (parse(readFileSync(join(import.meta.dirname, "../../.github/workflows", file), "utf8")) as { jobs: Record<string, { steps: { name?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string> }[] }> }).jobs[job]?.steps ?? [];
+    const artifactOf = (file: string, job: string, action: string) => steps(file, job).find((step) => step.uses?.startsWith(`actions/${action}@`))?.with ?? {};
 
     // The push that the merge queue makes on main, in a repository that declares a site built in a folder of its own.
     const declared = "version: 1\ndomain: { name: a.example, records: {} }\npublish:\n  site: { built-files: www/_site, worker: the-worker-of-the-site }\n";
@@ -105,9 +105,10 @@ test("the site that the build on main wrote is the site that the address serves,
 
     // From one job to the other, as the artifact that both name.
     const [uploaded, downloaded] = [artifactOf("verify.yml", "verify", "upload-artifact"), artifactOf("publish.yml", "site", "download-artifact")];
+    assert.ok(uploaded.name, "verify.yml uploads no artifact");
     assert.equal(downloaded.name, uploaded.name);
     rmSync(join(root, "job/publish/site/built"), { recursive: true });
-    cpSync(kept, join(root, "job", downloaded.path!), { recursive: true });
+    cpSync(kept, join(root, "job", downloaded.path ?? "nowhere"), { recursive: true });
 
     // Publish: started for the Worker that the declaration names, it reads the folder where the artifact landed.
     const { status, output } = await publish(jobs["publish-site"]);

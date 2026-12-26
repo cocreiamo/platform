@@ -155,8 +155,8 @@ test("an empty build is refused", async (t) => {
 // says why, and what of GitHub is taken on trust.
 test("the theme that the build on main wrote is the theme that the site shows, followed from the push to the publish", async (t) => {
     const { root, online, style, publish } = await pretendSite(t);
-    const steps = (file: string, job: string) => (parse(readFileSync(join(import.meta.dirname, "../../.github/workflows", file), "utf8")) as { jobs: Record<string, { steps: { name?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string> }[] }> }).jobs[job]!.steps;
-    const artifactOf = (file: string, job: string, action: string) => steps(file, job).find((step) => step.uses?.startsWith(`actions/${action}@`))!.with!;
+    const steps = (file: string, job: string) => (parse(readFileSync(join(import.meta.dirname, "../../.github/workflows", file), "utf8")) as { jobs: Record<string, { steps: { name?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string> }[] }> }).jobs[job]?.steps ?? [];
+    const artifactOf = (file: string, job: string, action: string) => steps(file, job).find((step) => step.uses?.startsWith(`actions/${action}@`))?.with ?? {};
 
     // The push that the merge queue makes on main, in a repository that declares a theme built in a folder of its own.
     const declared = 'version: 1\ndomain: { name: a.example, records: {} }\npublish:\n  wordpress-theme: { built-files: out/for-the-server }\nhosting: { address: "ssh://u@h:22/www", host-key: ssh-ed25519 AAAA }\n';
@@ -174,10 +174,11 @@ test("the theme that the build on main wrote is the theme that the site shows, f
 
     // From one job to the other, as the artifact that both name; the job then tells the command where it landed.
     const [uploaded, downloaded] = [artifactOf("verify.yml", "verify", "upload-artifact"), artifactOf("publish.yml", "wordpress-theme", "download-artifact")];
+    assert.ok(uploaded.name, "verify.yml uploads no artifact");
     assert.equal(downloaded.name, uploaded.name);
     const workspace = join(root, "workspace");
-    cpSync(kept, join(workspace, downloaded.path!), { recursive: true });
-    const told = steps("publish.yml", "wordpress-theme").find((step) => step.name === "Publish")!.env!.THEME_FILES!;
+    cpSync(kept, join(workspace, downloaded.path ?? "nowhere"), { recursive: true });
+    const told = steps("publish.yml", "wordpress-theme").find((step) => step.name === "Publish")?.env?.THEME_FILES ?? "";
     assert.ok(told.startsWith("${{ github.workspace }}/"), told);
 
     const { status, output } = await publish(false, "example/site", told.replace("${{ github.workspace }}", workspace));

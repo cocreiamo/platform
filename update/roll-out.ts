@@ -310,7 +310,7 @@ export async function look(ask: Ask, { platform, names, now }: { platform: strin
     const forOtherUpdates = turn(standings.map((standing) => standing.name), (name) => !taken.includes(name), places, Math.floor(now.getTime() / (MINUTES_BETWEEN_LOOKS * 60_000)));
     const visited = [...forTheRelease, ...forOtherUpdates];
 
-    const lastSign = [published, ...members.flatMap((member) => member.sign ?? [])].toSorted().at(-1)!;
+    const lastSign = [published, ...members.flatMap((member) => member.sign ?? [])].toSorted().at(-1) ?? published;
     const quietSince = hoursSince(lastSign, now) > NO_SIGN_HOURS ? lastSign : undefined;
     const tellings = members.flatMap((member) => {
         const body = told(member, next.includes(member), latest, platform, quietSince, now);
