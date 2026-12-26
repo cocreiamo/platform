@@ -11,8 +11,9 @@ Run them on the node, from the checkout that the bootstrap made. `node` is the N
     sudo node github_side.ts     # the whole chain with a fake GitHub; it runs job_side.ts inside the VMs
 
 Each ends with its totals, and `fail 0` is what matters. `github_side.ts` needs an empty project: run it when no
-job is running. It first destroys the VMs that wait for a job, and the scale sets of the node keep none ready
-while it runs; a job that arrives meanwhile still gets a VM, and fails the test. It registers a fake organization
+job is running. It first destroys the VMs that wait for a job, waits up to five minutes until the project is
+empty, and names the VMs that are still there when it is not; the scale sets of the node keep none ready
+while it runs, and get their ready VMs back at the end, also when the test fails; a job that arrives meanwhile still gets a VM, and fails the test. It registers a fake organization
 in the GARM of the node and takes it away at the end, when the scale sets get their VMs back. It talks to no
 GitHub. `host_side.ts` asks GitHub one thing, without signing in: which runner agents exist.
 

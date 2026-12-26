@@ -21,10 +21,10 @@ our own projects: nothing here is promised to others.
 | is a WordPress to back up every night | `hosting:` and `back-up:` in its `resources.yaml` ([runbook](back-up/wordpress/runbook.md)) |
 | serves its Tag Manager from its own domain | `tag-manager: {}` in its `resources.yaml` |
 | releases by pushing a `v1.2.3` tag | nothing more: `lifecycle.yml` sees the tag ([`release/README.md`](release/README.md)) |
-| needs its dependencies updated every week, and each release of the platform in its turn | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` ([`update/README.md`](update/README.md)) |
+| needs its dependencies updated, a few repositories at a time, and each release of the platform in its turn | nothing more: `update-dependencies.yml` runs here, with the rules in `inherited/dependency-updates.json` ([`update/README.md`](update/README.md)) |
 | builds with Bazel | the shared build cache: `cache/` in CI, `services/build-cache/` for people ([`cache/README.md`](cache/README.md)) |
 | copies the code of others | nothing more: `update-copies.yml` runs here |
-| follows a breaking release | nothing more: the weekly update runs the migration. By hand, when that failed: [`migrate/README.md`](migrate/README.md) |
+| follows a breaking release | nothing more: the update of the dependencies runs the migration. By hand, when that failed: [`migrate/README.md`](migrate/README.md) |
 | is private, in an organization with a runner of its own | nothing more: every job runs there, and no repository chooses. [`lifecycle/README.md`](lifecycle/README.md) says where a job runs and what that runner is given |
 
 `lifecycle.yml` reads the event and `resources.yaml`, and starts the workflow of each verb that they ask for:
@@ -88,7 +88,7 @@ changed. mise relies on that too: it fetches a release once on a machine, keeps 
 does not ask again. This holds for this repository alone. Every action and workflow of others is named by a commit:
 `check:workflows` refuses it otherwise, and a repository cannot loosen that check with a `zizmor.yml` of its own.
 
-The weekly update of the dependencies proposes the next release.
+The update of the dependencies proposes the next release.
 
 ## How it is made
 

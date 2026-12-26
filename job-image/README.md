@@ -42,7 +42,11 @@ one, a job installs that one tool as it starts, and the next change of the diges
 of the files it was built from (`inputs-…`): it says which inputs, and moves when the same inputs are built again.
 
 **Publishing it.** [`publish-job-image.yml`](../.github/workflows/publish-job-image.yml) builds and pushes when a file
-that the image is built from changes on `main`, signs the provenance of what it pushed, and prints the digest.
+that the image is built from changes on `main`, signs the provenance of what it pushed, and prints the digest,
+with the line of `verify.yml` that names it: the digest and, after it, the tag of the files that built it. A person
+proves that image with [`prove-job-image.yml`](../.github/workflows/prove-job-image.yml) and writes the line. Until
+then the jobs run in the image before it, and `mise run release:platform` refuses a release: the files of its
+commit are not the ones that `verify.yml` says its image was built from.
 Anyone checks an image with `gh attestation verify oci://ghcr.io/cocreiamo/job@<digest> --repo cocreiamo/platform`.
 To try the Dockerfile on a computer with Docker: `mise run job-image:build`, which publishes nothing.
 

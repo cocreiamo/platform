@@ -1,24 +1,15 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { setTimeout as wait } from "node:timers/promises";
 import { parse } from "yaml";
 import { withTheCredentialOfTheJob } from "./state-bucket.ts";
 import { moveState } from "./state.ts";
 import { startInTest } from "../lib/run-in-test.ts";
+import { until } from "../lib/until.ts";
 
 const STATE = '{"version":4,"serial":7}';
-
-const freePort = (): Promise<number> =>
-    new Promise((resolve) => {
-        const server = createServer().listen(0, "127.0.0.1", () => {
-            const { port } = server.address() as { port: number };
-            server.close(() => resolve(port));
-        });
-    });
 
 /** The bucket resources-state on this machine, served as S3 by rclone, with the credential that the broker would give. */
 async function servedBucket(t: TestContext, objects: Record<string, string>) {
@@ -29,21 +20,25 @@ async function servedBucket(t: TestContext, objects: Record<string, string>) {
         writeFileSync(join(root, "resources-state", key), content);
     }
     mkdirSync(join(root, "resources-state"), { recursive: true });
-    const port = await freePort();
-    const server = startInTest("rclone", ["serve", "s3", "--addr", `127.0.0.1:${port}`, "--auth-key", "the-key,the-secret", root], { env: { ...process.env, RCLONE_CONFIG: "/dev/null" } });
+    // rclone takes a free port itself (port 0) and keeps it: a port that the test found free and gave back could be
+    // taken by another test file before rclone asked for it. It writes the address it serves at in its log, once it
+    // listens there; a server that never says so fails the test here, with what it wrote instead.
+    const log = join(folder, "rclone.log");
+    const server = startInTest("rclone", ["serve", "s3", "--addr", "127.0.0.1:0", "--auth-key", "the-key,the-secret", "--log-file", log, root], { env: { ...process.env, RCLONE_CONFIG: "/dev/null" } });
     t.after(() => {
         server.kill();
         rmSync(folder, { recursive: true, force: true });
     });
-    for (let attempt = 0; attempt < 50; attempt++) {
-        if (await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false)) break;
-        await wait(100);
-    }
+    const written = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
+    const endpoint = await until("rclone serves the bucket and says at which address", () => {
+        if (server.exitCode !== null) throw new Error(`rclone ended with ${server.exitCode} before it served the bucket. It wrote: ${written() || "nothing"}`);
+        return /Starting s3 server on \[(http:\/\/127\.0\.0\.1:\d+)\/\]/.exec(written())?.[1];
+    }, { seconds: 30, instead: () => `rclone wrote: ${written() || "nothing"}` });
     const credential = {
         CLOUDFLARE_R2_ACCESS_KEY_ID: "the-key",
         CLOUDFLARE_R2_SECRET_ACCESS_KEY: "the-secret",
         CLOUDFLARE_R2_SESSION_TOKEN: "the-session",
-        CLOUDFLARE_R2_ENDPOINT: `http://127.0.0.1:${port}`,
+        CLOUDFLARE_R2_ENDPOINT: endpoint,
     };
     const work = join(folder, "work");
     mkdirSync(work);

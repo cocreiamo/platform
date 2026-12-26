@@ -6,5 +6,5 @@ run = "node update/update-copies.ts"
 
 # update-dependencies.yml calls this one, before Renovate.
 ["update:roll-out"]
-description = "Say which repositories take the newest release of the platform now: one of each kind, then five at a time"
+description = "Say which repositories Renovate visits now, and which of them take the newest release of the platform: no more than five on their way at once"
 run = "node update/stage-roll-out.ts"

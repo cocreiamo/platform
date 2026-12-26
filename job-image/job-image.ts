@@ -56,6 +56,20 @@ export function tagOf(repository: string): string {
     return `inputs-${hash.digest("hex").slice(0, 16)}`;
 }
 
+/** The line of verify.yml that names an image: its digest and, beside it, the tag of the files that built it. publish.ts prints it. */
+export const lineFor = (digest: string, inputs: string): string => `image: ${IMAGE}@${digest} # ${inputs}`;
+
+/**
+ * The image that the verify.yml of a repository names and the files of that repository: `builtFrom` is the tag
+ * written beside the digest, nothing when none is; `inputs` is the tag of the files as they are now. Where the two
+ * differ, a file that the image is built from changed and the digest did not. The digest itself is not asked of the
+ * registry: the line is written whole by the run that published the image.
+ */
+export function imageOf(repository: string): { builtFrom: string | undefined; inputs: string } {
+    const [, builtFrom] = new RegExp(`^ *${lineFor("sha256:[0-9a-f]{64}", "(inputs-[0-9a-f]{16})")}$`, "m").exec(readFileSync(join(repository, ".github/workflows/verify.yml"), "utf8")) ?? [];
+    return { builtFrom, inputs: tagOf(repository) };
+}
+
 /** The tools in the data folder of mise, as `<tool>/<version>`, sorted. A name that points to another version is not a tool. */
 export function installed(dataFolder: string): string[] {
     const installs = join(dataFolder, "installs");

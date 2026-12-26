@@ -25,6 +25,7 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { declare, garmRuns, hold } from "../roles/runner_node/files/scale-sets.ts";
 import { declared } from "./declared.ts";
+import { untilEmpty } from "./emptied.ts";
 import { GitHubFake } from "./github_fake.ts";
 
 if (process.geteuid?.() !== 0) {
@@ -134,9 +135,12 @@ describe("from a job to no VM", () => {
         await unregister(); // what a run that was killed may have left
 
         // The scale sets of the node keep VMs ready, which fill the slots: for the time of the test they keep none.
+        // `hold` comes back when GARM no longer counts those VMs, and GARM destroys them after that: the project is
+        // empty a little later, not at once. A VM that runs a job stays, and then the test must not start. When
+        // this fails, `after` still runs and gives the scale sets their ready VMs back (unit.test.ts proves it).
         held = garmRuns();
         if (held) await hold(false);
-        assert.deepEqual((await vms()).map((each) => each.name), [], `the project ${PROJECT} must be empty before the test: run it when no job is running`);
+        await untilEmpty(PROJECT, async () => (await vms()).map((each) => each.name as string), 300);
 
         // The same commands as the README gives to register an organization, with the fake in place of github.com.
         await garm(["github", "endpoint", "create", "--name", ENDPOINT, "--description", "The fake GitHub of the acceptance test", "--base-url", address, "--api-base-url", `${address}/api/v3`, "--upload-url", `${address}/api/uploads`]);
