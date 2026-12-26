@@ -24,6 +24,7 @@ includes = [
   "provide/tasks.toml",
   "publish/tasks.toml",
   "release/tasks.toml",
+  "runner-node/tasks.toml",
   "services/tasks.toml",
   "update/tasks.toml",
   "verify/tasks.toml",

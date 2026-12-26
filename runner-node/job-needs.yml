@@ -1,0 +1,8 @@
+# What a job VM must give to the checks that every project inherits. Written by
+# `mise run runner-node:write-job-needs` from inherited/costs.ts and runner-node/job-needs.ts, which say what each
+# number is: change them there, never here. check:job-needs fails when this file is not what the command writes.
+# The apply refuses a job VM under the last number (tasks/preflight.yml).
+runner_node_hungriest_check: measure-pages
+runner_node_hungriest_check_memory_mib: 1200
+runner_node_vm_taken_before_a_check_mib: 1100
+runner_node_vm_memory_least_mib: 3003

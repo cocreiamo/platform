@@ -56,7 +56,7 @@ test("in this repository, ci runs every check that `mise run check` runs, and no
     assert.ok(ofCheck.length > 0, "mise names no check");
     const stages = stagesOf(tasks, join(import.meta.dirname, "tasks"), false);
     assert.deepEqual(stages.flat().flatMap((step) => step.tasks.filter((name) => name.startsWith("check:"))).sort(), ofCheck);
-    assert.deepEqual(names(stages)[1], ["check:boundaries + check:lint + check:types"], "the checks that this repository adds wait for its packages");
+    assert.deepEqual(names(stages)[1], ["check:boundaries + check:job-needs + check:lint + check:types"], "the checks that this repository adds wait for its packages");
 });
 
 /** Steps that end when the test says so, and what was shown, block after block. */

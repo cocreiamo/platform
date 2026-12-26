@@ -36,16 +36,32 @@ test("a disk too small for one job is refused, and a share that is not a share",
 });
 
 // The capacity: README.md, "The capacity, and the VMs that wait".
-test("the default capacity is 4 VMs of 2.75 GiB, and fits a machine of 16 GB with every VM full", () => {
+test("the default capacity is 3 VMs of 3.5 GiB, and fits a machine of 16 GB with every VM full", () => {
     const values = declared("/nowhere");
-    assert.deepEqual([values.slots, values.vm_vcpus, values.vm_memory_mib], [4, 4, 2816]);
+    assert.deepEqual([values.slots, values.vm_vcpus, values.vm_memory_mib], [3, 4, 3584]);
     // What the kernel of a machine sold with 16 GB counts: MemTotal, 15743460 kB. Ansible gives it in whole MiB.
     const machine = Math.floor(15743460 / 1024);
     const needed = memoryNeededMib(values.slots, values.vm_memory_mib, values.zfs_arc_max_mib);
-    assert.equal(needed, 14336);
+    assert.equal(needed, 13824);
     assert.ok(needed <= machine, `${needed} MiB are needed, the machine has ${machine}`);
     // The apply refuses by the same rule.
     assert.ok(read("..", "roles", "runner_node", "tasks", "preflight.yml").includes("(runner_node_slots * runner_node_vm_memory_mib + runner_node_zfs_arc_max_mib + 2048) <= ansible_facts.memtotal_mb"));
+});
+
+// The size of a job VM and the inherited checks: ../job-needs.ts, and README.md, "The capacity, and the VMs that wait".
+test("the apply refuses a job VM with no room for the hungriest inherited check, and names the check", () => {
+    const values = declared("/nowhere");
+    // The apply reads the numbers that the command wrote from the costs, beside the pins, and the tests read the same.
+    assert.match(read("..", "playbook.yml"), /vars_files:\n {4}- pins\.yml\n {4}- job-needs\.yml\n/);
+    assert.deepEqual([values.hungriest_check, values.hungriest_check_memory_mib, values.vm_taken_before_a_check_mib, values.vm_memory_least_mib], ["measure-pages", 1200, 1100, 3003]);
+    assert.ok(values.vm_memory_mib >= values.vm_memory_least_mib, "the default is refused by its own apply");
+    const preflight = read("..", "roles", "runner_node", "tasks", "preflight.yml");
+    assert.ok(preflight.includes("[] if runner_node_vm_memory_mib >= runner_node_vm_memory_least_mib"));
+    assert.ok(preflight.includes("' MiB has no room for the inherited check ' ~ runner_node_hungriest_check ~ ': '"), "the refusal names the check");
+    assert.ok(preflight.includes("'give runner_node_vm_memory_mib ' ~ runner_node_vm_memory_least_mib ~ ' or more in /etc/runner-node/overrides.yml'"), "the refusal says what to write");
+    // An override may make the VM smaller, and then the apply refuses it: the override that the README shows is larger.
+    const override = /^ {4}runner_node_vm_memory_mib: (\d+)$/m.exec(read("..", "README.md"))?.[1];
+    assert.ok(Number(override) >= values.vm_memory_least_mib, `the README shows an override of ${override} MiB, which the apply refuses`);
 });
 
 test("as many VMs stand ready as the node has slots, and the apply refuses more", () => {
@@ -175,6 +191,7 @@ test("the README and the canary say the declared capacity", () => {
     const values = declared("/nowhere");
     const readme = read("..", "README.md");
     assert.ok(readme.includes(`--min-idle-runners 0 --max-runners ${values.slots} `), "the command that registers a scale set does not give it the slots of the node");
+    assert.ok(readme.includes(`\`${values.slots}\` is the number of slots of the node.`), "the sentence above that command names another number");
     assert.ok(readme.includes(`${values.vm_vcpus} processors, ${values.vm_memory_mib / 1024} GiB of memory`), "the size of a job");
     assert.ok(readme.includes(`${values.slots} VMs of ${values.vm_memory_mib / 1024} GiB`), "the default capacity");
     assert.match(read("..", "..", ".github", "workflows", "runner-canary.yml"), new RegExp(`memory-mib:[^]*?default: ${values.vm_memory_mib}\n`));

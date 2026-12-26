@@ -80,6 +80,13 @@
              else [runner_node_slots ~ ' VMs of ' ~ runner_node_vm_memory_mib ~ ' MiB, the cache of ZFS and 2 GiB for the node are more than the '
                    ~ ansible_facts.memtotal_mb ~ ' MiB of this machine: '
                    ~ 'lower runner_node_slots or runner_node_vm_memory_mib in /etc/runner-node/overrides.yml'])
+       + ([] if runner_node_vm_memory_mib >= runner_node_vm_memory_least_mib
+             else ['a job VM of ' ~ runner_node_vm_memory_mib ~ ' MiB has no room for the inherited check ' ~ runner_node_hungriest_check ~ ': '
+                   ~ 'one worker of it needs ' ~ runner_node_hungriest_check_memory_mib ~ ' MiB, a job VM has taken '
+                   ~ runner_node_vm_taken_before_a_check_mib ~ ' MiB before a check starts, and the check keeps a reserve. '
+                   ~ 'The check would refuse to start in every job: '
+                   ~ 'give runner_node_vm_memory_mib ' ~ runner_node_vm_memory_least_mib ~ ' or more in /etc/runner-node/overrides.yml'
+                   ~ ', with fewer runner_node_slots if the machine has no room for as many'])
        + ([] if runner_node_idle_vms <= runner_node_slots
              else [runner_node_idle_vms ~ ' VMs are to stand ready and the node has ' ~ runner_node_slots ~ ' slots: '
                    ~ 'lower runner_node_idle_vms in /etc/runner-node/overrides.yml'])
