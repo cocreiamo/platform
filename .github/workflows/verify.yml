@@ -61,7 +61,7 @@ jobs:
     # run that published it prints the line whole, and the command that releases the platform refuses a release
     # whose files are others (release/asked.ts).
     container:
-      image: ghcr.io/cocreiamo/job@sha256:6fcce0db0dd14da5284adddbb99f3bb6dd09bfb48d47734964611538d50bbd63 # inputs-b683ac5d61b9cb7f
+      image: ghcr.io/cocreiamo/job@sha256:1eb5c7500d94a29c957112a52aaaf97648fe73c2c4ec9158588deef214679754 # inputs-730f95d5186fcad3
     timeout-minutes: 30
     permissions:
       contents: read
