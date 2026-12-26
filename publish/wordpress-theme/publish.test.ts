@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { parse } from "yaml";
 import { storeOfThisComputer } from "../../lib/fake-platform.ts";
 import { runInTestBeside } from "../../lib/run-in-test.ts";
+import { jobsFor } from "../../lifecycle/lifecycle.ts";
+import { keep } from "../../verify/built-files/built-files.ts";
 
 const write = (path: string, text: string) => {
     mkdirSync(dirname(path), { recursive: true });
@@ -51,12 +54,12 @@ async function pretendSite(t: TestContext) {
         root, online, activate,
         style: () => readFileSync(join(online, "theme/style.css"), "utf8"),
         build: (file: string, text: string) => write(join(root, "built", file), text),
-        publish: (preview = false, repository = "example/site") => runInTestBeside(process.execPath, [join(import.meta.dirname, "publish.ts")], {
+        publish: (preview = false, repository = "example/site", themeFiles = join(root, "built")) => runInTestBeside(process.execPath, [join(import.meta.dirname, "publish.ts")], {
             env: {
                 ...storeOfThisComputer(),
                 PATH: `${join(root, "programs")}:${process.env.PATH}`, HOME: root, RUNNER_TEMP: join(root, "job"), PATIENCE: "10", PREVIEW: String(preview),
                 GITHUB_REPOSITORY: repository, WEBSITE_ADDRESS: `ssh://site@example.com${root}/home/public%20html`, WEBSITE_HOST_KEY: "ssh-ed25519 AAAA",
-                WEBSITE_HOSTING_SSH_KEY: "the-private-key", THEME_FILES: join(root, "built"), COMMIT: "1111111111111111111111111111111111111111",
+                WEBSITE_HOSTING_SSH_KEY: "the-private-key", THEME_FILES: themeFiles, COMMIT: "1111111111111111111111111111111111111111",
             },
         }),
     };
@@ -146,4 +149,39 @@ test("an empty build is refused", async (t) => {
     const { root, publish } = await pretendSite(t);
     rmSync(join(root, "built/theme/style.css"));
     assert.match((await publish()).output, /The build wrote no theme\/style\.css/);
+});
+
+// What main consumes, followed from the event that makes it to the event that reads it: publish/site/publish.test.ts
+// says why, and what of GitHub is taken on trust.
+test("the theme that the build on main wrote is the theme that the site shows, followed from the push to the publish", async (t) => {
+    const { root, online, style, publish } = await pretendSite(t);
+    const steps = (file: string, job: string) => (parse(readFileSync(join(import.meta.dirname, "../../.github/workflows", file), "utf8")) as { jobs: Record<string, { steps: { name?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string> }[] }> }).jobs[job]!.steps;
+    const artifactOf = (file: string, job: string, action: string) => steps(file, job).find((step) => step.uses?.startsWith(`actions/${action}@`))!.with!;
+
+    // The push that the merge queue makes on main, in a repository that declares a theme built in a folder of its own.
+    const declared = 'version: 1\ndomain: { name: a.example, records: {} }\npublish:\n  wordpress-theme: { built-files: out/for-the-server }\nhosting: { address: "ssh://u@h:22/www", host-key: ssh-ed25519 AAAA }\n';
+    const jobs = jobsFor({ name: "push", ref: "refs/heads/main", actor: "trunk-io[bot]", headRef: "", do: "", day: "", old: "", new: "", changed: ["theme/style.css"] }, declared);
+    assert.deepEqual([jobs.verify, jobs["publish-wordpress-theme"]], ["build", "true"]);
+
+    // Verify: the build wrote the folder, and the step after it keeps the folders that Read named.
+    const project = join(root, "project");
+    write(join(project, "out/for-the-server/theme/style.css"), "built on main");
+    write(join(project, "out/for-the-server/theme/functions.php"), "<?php // built on main");
+    write(join(project, "out/for-the-server/vendor/autoload.php"), "<?php // built on main");
+    write(join(project, "theme/style.css"), "the source, not built");
+    const kept = join(root, "runner-temp/built");
+    keep(JSON.parse(jobs["built-files"]) as Record<string, string>, project, kept);
+
+    // From one job to the other, as the artifact that both name; the job then tells the command where it landed.
+    const [uploaded, downloaded] = [artifactOf("verify.yml", "verify", "upload-artifact"), artifactOf("publish.yml", "wordpress-theme", "download-artifact")];
+    assert.equal(downloaded.name, uploaded.name);
+    const workspace = join(root, "workspace");
+    cpSync(kept, join(workspace, downloaded.path!), { recursive: true });
+    const told = steps("publish.yml", "wordpress-theme").find((step) => step.name === "Publish")!.env!.THEME_FILES!;
+    assert.ok(told.startsWith("${{ github.workspace }}/"), told);
+
+    const { status, output } = await publish(false, "example/site", told.replace("${{ github.workspace }}", workspace));
+    assert.equal(status, 0, output);
+    assert.equal(style(), "built on main");
+    assert.equal(readFileSync(join(online, "vendor/autoload.php"), "utf8"), "<?php // built on main");
 });
